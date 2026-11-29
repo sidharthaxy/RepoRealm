@@ -1,4 +1,4 @@
-import { easeVelocity, findPath, moveCircle, MOVE, screenInputToWorld, type AreaLayout, type AreaRef, type Zone } from "@reporealm/shared";
+import { easeVelocity, findPath, moveCircle, MOVE, normalizeHour, screenInputToWorld, type AreaLayout, type AreaRef, type Zone } from "@reporealm/shared";
 import { applySeatFacing, DemoRealm, FAMILIAR_ID, SELF_GUILD, SELF_ID, TAVERN_CHATTER } from "../demo/sim.ts";
 import { GUILDS } from "../demo/realm.ts";
 import { useUi } from "../store/ui.ts";
@@ -53,7 +53,26 @@ export class Game {
       vaultOpen: this.realm.vaultOpen,
       visitor: false,
       epoch: 0,
+      hour: this.state?.hour ?? localHour(),
     };
+  }
+
+  private cycleOrigin: { hour: number; t: number } | null = null;
+
+  /** The viewer's time of day from the clock setting. */
+  private clockHour(): number {
+    const s = ui().settings;
+    if (s.clock === "fixed") {
+      this.cycleOrigin = null;
+      return s.fixedHour;
+    }
+    if (s.clock === "cycle") {
+      // A whole day every 4 minutes, continuing from whatever hour was showing.
+      if (!this.cycleOrigin) this.cycleOrigin = { hour: this.state.hour, t: this.state.time };
+      return normalizeHour(this.cycleOrigin.hour + ((this.state.time - this.cycleOrigin.t) * 24) / 240);
+    }
+    this.cycleOrigin = null;
+    return localHour();
   }
 
   get self(): CharacterEntity {
@@ -166,6 +185,7 @@ export class Game {
     dt = Math.min(0.05, dt);
     let s = this.state;
     s.time += dt;
+    s.hour = this.clockHour();
     if (this.timers.length) {
       const due = this.timers.filter((t) => t.at <= s.time);
       this.timers = this.timers.filter((t) => t.at > s.time);
@@ -304,7 +324,10 @@ export class Game {
           continue;
         }
         if (e.poseUntil && e.poseUntil > t) continue;
-        if (!e.home) continue;
+        if (!e.home) {
+          e.pose = e.idlePose ?? "idle";
+          continue;
+        }
         if (!e.path || e.path.length === 0) {
           e.pose = "idle";
           if ((e.nextWander ?? 0) < t) {
@@ -383,7 +406,7 @@ export class Game {
       return;
     }
     for (const e of this.state.entities.values()) {
-      if (e.kind !== "npc" || e.guild === "tavern") continue;
+      if (e.kind !== "npc" || e.guild === "resident") continue;
       const d = Math.hypot(e.x - me.x, e.y - me.y);
       if (d > 2.1) continue;
       if ((this.encounterSeen.get(e.id) ?? -999) > t - 90) continue;
@@ -515,7 +538,9 @@ export class Game {
     }
     const cur = ui();
     const same = cur.counts.ghosts === counts.ghosts && cur.counts.gremlins === counts.gremlins && cur.counts.liches === counts.liches && cur.counts.spikes === counts.spikes;
-    if (force || !same || cur.roomName !== roomName || cur.hp !== this.hp) ui().set({ counts, roomName, hp: this.hp });
+    // The HUD clock only needs to change once a game minute.
+    const hour = Math.floor(this.state.hour * 60) / 60;
+    if (force || !same || cur.roomName !== roomName || cur.hp !== this.hp || cur.hour !== hour) ui().set({ counts, roomName, hp: this.hp, hour });
   }
 
   /* ---------------- Actions used by the UI ---------------- */
@@ -550,7 +575,7 @@ export class Game {
     me.poseUntil = t + 1.6;
     me.bubble = { kind: kind === "dance" ? "note" : "heart", until: t + 1.6 };
     if (kind === "highfive") {
-      const near = [...this.state.entities.values()].find((e) => e.kind === "npc" && e.guild !== "tavern" && Math.hypot(e.x - me.x, e.y - me.y) < 2.2) as CharacterEntity | undefined;
+      const near = [...this.state.entities.values()].find((e) => e.kind === "npc" && e.guild !== "resident" && Math.hypot(e.x - me.x, e.y - me.y) < 2.2) as CharacterEntity | undefined;
       if (near) this.highFive(near.id);
       else ui().toast("Stand next to someone to high-five.", "chat");
     }
@@ -618,6 +643,11 @@ export class Game {
     const w = r.screenToWorld(cx, cy);
     this.walkTo(w.x, w.y);
   }
+}
+
+function localHour(): number {
+  const now = new Date();
+  return now.getHours() + now.getMinutes() / 60 + now.getSeconds() / 3600;
 }
 
 export function faceVelocity(e: CharacterEntity, vx: number, vy: number): void {

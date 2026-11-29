@@ -1,12 +1,13 @@
-import type { AreaLayout, Prop } from "@reporealm/shared";
-import { hashString } from "@reporealm/shared";
+import type { AreaLayout, DayPhase, Prop } from "@reporealm/shared";
+import { daylightAt, hashString, JACK_VARIANTS, lightIsBurning } from "@reporealm/shared";
+import type { SkyKind } from "../forge/decals.ts";
 import { Application, Container, Graphics, Rectangle, RenderTexture, Sprite, Texture } from "pixi.js";
 import { bakeBackdrop, BAKED_PROPS, wallBlock } from "../forge/ground.ts";
 import { Forge, fogTexture, lightTexture, propArt, toTexture, type SpriteArt } from "../forge/index.ts";
 import { HH, HW, isoX, isoY } from "../forge/iso.ts";
 import { P } from "../forge/palette.ts";
 import { hex } from "../forge/color.ts";
-import { AMBIENT, layoutLights, type LightDef } from "./lights.ts";
+import { ambientFor, AMBIENT, blendColor, FLAME_KINDS, forestVoid, hasDaylight, layoutLights, WINDOW_LIGHT, type LightDef } from "./lights.ts";
 import type { Entity, FxEvent, WorldState } from "./model.ts";
 import { POSE_FRAMES } from "../forge/characters.ts";
 import type { FamiliarPose } from "../forge/monsters.ts";
@@ -44,6 +45,8 @@ interface Particle {
   life: number;
   max: number;
   fade: boolean;
+  /** Downward acceleration in pixels per second squared (0 for smoke). */
+  g: number;
 }
 
 interface Floater {
@@ -102,14 +105,20 @@ export class IsoRenderer {
   private lightSprites: Sprite[] = [];
   private glowSprites: Sprite[] = [];
   private flames: FlameView[] = [];
-  private overlays: { s: Sprite; frames: Texture[]; fps: number }[] = [];
+  private overlays: { s: Sprite; frames: Texture[]; fps: number; sky?: SkyKind }[] = [];
   private staticLabels: { s: Sprite; x: number; y: number; near?: { x: number; y: number; r: number } }[] = [];
   private fog: { s: Sprite; x: number; y: number; room?: string; drift: number; base: number }[] = [];
   private entities = new Map<string, EntityView>();
   private particles: Particle[] = [];
   private floaters: Floater[] = [];
   private seenFx = new WeakSet<FxEvent>();
-  private torchProps = new Map<string, { view: PropView; lit: boolean }>();
+  /** Props whose art changes when their light goes on or off (torches, lanterns, hut windows, jack-o'-lanterns). */
+  private switchProps = new Map<string, { view: PropView; lit: boolean }>();
+  /** True when this Area gets daylight (outdoors, or indoors with a window). */
+  private daylit = false;
+  /** Sun strength used for light switching: 0 at night, and always 0 where no daylight reaches. */
+  private sun = 0;
+  private flyLayer = new Container();
   private vaultViews: PropView[] = [];
   private vaultOpen = false;
   private chestViews = new Map<string, Sprite>();
@@ -149,7 +158,7 @@ export class IsoRenderer {
     this.lightSprite = new Sprite(this.lightRT);
     this.lightSprite.blendMode = "multiply";
     this.glowLayer.blendMode = "add";
-    this.view.addChild(this.sceneSprite, this.lightSprite, this.glowLayer, this.fogLayer, this.labelLayer);
+    this.view.addChild(this.sceneSprite, this.lightSprite, this.glowLayer, this.fogLayer, this.flyLayer, this.labelLayer);
     this.app.stage.addChild(this.view);
     this.resize();
     window.addEventListener("resize", () => this.resize());
@@ -180,7 +189,8 @@ export class IsoRenderer {
   /* ---------------- Area building ---------------- */
 
   private clearArea(): void {
-    for (const c of [this.backdrop, this.backFx, this.objects, this.glowLayer, this.fogLayer, this.labelLayer]) {
+    this.flyers = [];
+    for (const c of [this.backdrop, this.backFx, this.objects, this.glowLayer, this.fogLayer, this.flyLayer, this.labelLayer]) {
       for (const child of c.removeChildren()) child.destroy({ children: true });
     }
     for (const s of this.lightSprites) s.destroy();
@@ -195,7 +205,7 @@ export class IsoRenderer {
     this.entities.clear();
     this.particles = [];
     this.floaters = [];
-    this.torchProps.clear();
+    this.switchProps.clear();
     this.vaultViews = [];
     this.chestViews.clear();
     this.camInit = false;
@@ -207,6 +217,8 @@ export class IsoRenderer {
     this.layout = layout;
     this.layoutId = layout.id;
     this.vaultOpen = state.vaultOpen;
+    this.daylit = hasDaylight(layout);
+    this.sun = this.daylit ? daylightAt(state.hour).sun : 0;
 
     // Backdrop.
     const bd = bakeBackdrop(layout);
@@ -217,8 +229,9 @@ export class IsoRenderer {
       const frames = o.frames.map((f) => toTexture(f));
       const s = new Sprite(frames[0]!);
       s.position.set(o.x - bd.ox, o.y - bd.oy);
+      if (o.sky) s.alpha = 0;
       this.backFx.addChild(s);
-      this.overlays.push({ s, frames, fps: o.fps });
+      this.overlays.push({ s, frames, fps: o.fps, sky: o.sky });
     }
 
     // Free-standing wall blocks (crypt).
@@ -276,7 +289,7 @@ export class IsoRenderer {
         const [x, y] = p.facing ? [isoX(p.i + 0.5, p.j + 1), isoY(p.i + 0.5, p.j + 1, 32)] : [isoX(p.i + 0.5, p.j + 0.5), isoY(p.i + 0.5, p.j + 0.5, 30)];
         this.addStaticLabel(p.label, x, y, p.facing ? hex("#ffd870") : P.glint, { x: p.i + 0.5, y: p.j + 0.5, r: p.facing ? 7 : 3.5 });
       }
-      if (p.kind === "archway" && p.label) this.addStaticLabel(p.label, isoX(p.i + 1, p.j + 1), isoY(p.i + 1, p.j + 1, 40), hex("#ffd870"));
+      if (p.kind === "archway" && p.label) this.addStaticLabel(p.label, isoX(p.i + 1, p.j + 1), isoY(p.i + 1, p.j + 1, 40), hex("#ffd870"), { x: p.i + 1, y: p.j + 1, r: 7 });
     }
     for (const wall of layout.backWalls)
       for (const d of wall.decor) {
@@ -339,7 +352,7 @@ export class IsoRenderer {
   private addProp(p: Prop, state: WorldState): void {
     const layout = state.layout;
     const key = `prop:${layout.id}:${p.kind}:${p.variant ?? 0}:${p.facing ?? ""}:${p.connect ?? 0}:${p.kind === "food" || p.kind === "candle" ? `${p.i},${p.j}` : ""}`;
-    const lit = p.kind === "torch" ? (state.haunt.get(p.room ?? "") ?? 0) < 0.5 : true;
+    const lit = this.isSwitchable(p) ? this.propLit(p, state) : true;
     const open = p.kind === "vault" ? state.vaultOpen : false;
     const art = this.forge.prop(`${key}:${lit}:${open}`, () => propArt(p, layout, { lit, open }));
     if (!art) return;
@@ -373,8 +386,25 @@ export class IsoRenderer {
     const view: PropView = { sprites, prop: p, tall, z };
     this.props.push(view);
     if (tall) for (const s of sprites) this.occluders.push({ s, z, rect: { x: s.x, y: s.y, w: art.w, h: art.h } });
-    if (p.kind === "torch") this.torchProps.set(p.id, { view, lit });
+    if (this.isSwitchable(p)) this.switchProps.set(p.id, { view, lit });
     if (p.kind === "vault") this.vaultViews.push(view);
+  }
+
+  private isSwitchable(p: Prop): boolean {
+    return p.kind === "torch" || p.kind === "lantern" || p.kind === "hut" || (p.kind === "pumpkin" && JACK_VARIANTS.has(p.variant ?? 0));
+  }
+
+  /** Crypt torches follow Room health; everything else burns unless daylight has put it out. */
+  private propLit(p: Prop, state: WorldState): boolean {
+    if (p.kind === "torch") return (state.haunt.get(p.room ?? "") ?? 0) < 0.5;
+    return lightIsBurning(this.sun, p.id);
+  }
+
+  /** Whether a static light is shining right now. */
+  private lightOn(l: LightDef, state: WorldState): boolean {
+    if (l.kind === "torch" && l.room !== undefined) return (state.haunt.get(l.room) ?? 0) < 0.5;
+    if (!FLAME_KINDS.has(l.kind)) return true;
+    return lightIsBurning(this.sun, l.propId ?? `light:${l.seed}`);
   }
 
   private refreshProp(view: PropView, state: WorldState): void {
@@ -591,15 +621,16 @@ export class IsoRenderer {
 
   /* ---------------- Effects ---------------- */
 
-  private spawnParticle(x: number, y: number, vx: number, vy: number, life: number, color: number, size = 1): void {
+  /** Particles glow (additive) by default; pass a normal-blend layer for smoke. */
+  private spawnParticle(x: number, y: number, vx: number, vy: number, life: number, color: number, size = 1, opts: { layer?: Container; gravity?: number } = {}): void {
     if (this.reducedEffects && this.particles.length > 40) return;
     if (this.particles.length > 260) return;
     const s = new Sprite(Texture.WHITE);
     s.width = size;
     s.height = size;
     s.tint = color;
-    this.glowLayer.addChild(s);
-    this.particles.push({ s, x, y, vx, vy, life, max: life, fade: true });
+    (opts.layer ?? this.glowLayer).addChild(s);
+    this.particles.push({ s, x, y, vx, vy, life, max: life, fade: true, g: opts.gravity ?? 6 });
   }
 
   private floatText(text: string, color: number, x: number, y: number): void {
@@ -668,17 +699,12 @@ export class IsoRenderer {
       for (const v of [...this.vaultViews]) this.refreshProp(v, state);
       this.vaultViews = this.props.filter((p) => p.prop.kind === "vault");
     }
-    for (const [, tv] of this.torchProps) {
-      const lit = (state.haunt.get(tv.view.prop.room ?? "") ?? 0) < 0.5;
-      if (lit !== tv.lit) {
-        tv.lit = lit;
-        this.refreshProp(tv.view, state);
-      }
-    }
-    // Re-link torch views after refresh.
-    for (const v of this.props) if (v.prop.kind === "torch") {
-      const tv = this.torchProps.get(v.prop.id);
-      if (tv && tv.view !== v) tv.view = v;
+    // Time of day: only Areas that daylight reaches follow the sun; elsewhere it stays night.
+    const dl = daylightAt(state.hour);
+    this.sun = this.daylit ? dl.sun : 0;
+    for (const [, sv] of this.switchProps) {
+      const lit = this.propLit(sv.view.prop, state);
+      if (lit !== sv.lit) this.refreshProp(sv.view, state);
     }
 
     this.syncEntities(state);
@@ -721,8 +747,14 @@ export class IsoRenderer {
       }
     }
 
-    // Animated overlays and flames.
-    for (const o of this.overlays) o.s.texture = o.frames[Math.floor(t * o.fps) % o.frames.length]!;
+    // Animated overlays; window glass crossfades through the sky keyframes.
+    const skyA = skyAlphas(dl.weights);
+    for (const o of this.overlays) {
+      if (o.sky) {
+        o.s.alpha = skyA[o.sky as Exclude<SkyKind, "night">] ?? 0;
+        o.s.visible = o.s.alpha > 0.01;
+      } else o.s.texture = o.frames[Math.floor(t * o.fps) % o.frames.length]!;
+    }
 
     // Room health drives fills, torches, and fog.
     const hauntOf = (room?: string) => (room === undefined ? 0 : state.haunt.get(room) ?? 0);
@@ -731,21 +763,34 @@ export class IsoRenderer {
       const gs = this.glowSprites[k]!;
       let alpha = l.alpha;
       let radius = l.radius;
+      let tint = l.color;
       const flick = Math.sin(t * 9.1 + l.seed * 1.7) * 0.5 + Math.sin(t * 13.7 + l.seed) * 0.5;
-      if (l.kind === "candle" || l.kind === "torch" || l.kind === "fire" || l.kind === "lantern") {
+      if (FLAME_KINDS.has(l.kind)) {
         alpha *= 0.9 + flick * 0.08;
         radius *= 0.97 + flick * 0.03;
-      }
-      if (l.kind === "magic" || l.kind === "portal") alpha *= 0.85 + Math.sin(t * 2 + l.seed) * 0.15;
-      if (l.room !== undefined) {
-        const h = hauntOf(l.room);
-        if (l.kind === "fill") {
-          alpha *= 1 - h * 0.85;
-          ls.tint = h > 0.5 ? 0x7ac0a0 : l.color;
-        } else if (l.kind === "torch") {
-          alpha *= h < 0.5 ? 1 : 0;
+        if (!this.lightOn(l, state)) {
+          // A cold hearth or campfire keeps a faint ember glow; everything else goes dark.
+          if (l.flame === "hearth" || l.flame === "l") {
+            alpha = 0.14 + flick * 0.03;
+            radius *= 0.3;
+            tint = 0xff5a20;
+          } else alpha = 0;
         }
       }
+      if (l.kind === "magic" || l.kind === "portal") alpha *= 0.85 + Math.sin(t * 2 + l.seed) * 0.15;
+      if (l.kind === "window") {
+        tint = blendColor(dl.weights, WINDOW_LIGHT);
+        alpha *= 1 + dl.sun * 1.1;
+        radius *= 1 + dl.sun * 0.45;
+      } else if (l.kind === "fill" && l.room === undefined && this.daylit) {
+        tint = blendColor(dl.weights, { night: l.color, dawn: 0xffd8c0, day: 0xfff4e4, dusk: 0xffb890 });
+      }
+      if (l.room !== undefined && l.kind === "fill") {
+        const h = hauntOf(l.room);
+        alpha *= 1 - h * 0.85;
+        if (h > 0.5) tint = 0x7ac0a0;
+      }
+      ls.tint = tint;
       ls.position.set(Math.round(l.px + ox), Math.round(l.py + oy));
       ls.scale.set((radius * 2) / 128);
       ls.alpha = alpha;
@@ -757,16 +802,20 @@ export class IsoRenderer {
       }
     });
     for (const f of this.flames) {
-      const h = hauntOf(f.light.room);
-      f.s.visible = !(f.light.kind === "torch" && h >= 0.5);
+      f.s.visible = this.lightOn(f.light, state);
       const frame = Math.floor(t * 10 + f.light.seed) % 6;
       const art = this.forge.flame(f.size, frame);
       f.s.texture = art.tex;
     }
 
-    // Embers rising from big fires.
+    // Embers rising from big fires; a thin curl of smoke from cold ones.
     if (!this.reducedEffects) {
       for (const f of this.flames) {
+        if (!f.s.visible && (f.size === "hearth" || f.size === "l") && Math.random() < dt * 1.4) {
+          const x = (f.light.fx ?? f.light.px) + (Math.random() - 0.5) * 6;
+          const y = (f.light.fy ?? f.light.py) - 4;
+          this.spawnParticle(x, y, (Math.random() - 0.3) * 4, -9 - Math.random() * 4, 2.4, 0x9a96a8, Math.random() < 0.4 ? 2 : 1, { layer: this.fogLayer, gravity: 0 });
+        }
         if (!f.s.visible || (f.size !== "l" && f.size !== "hearth" && f.size !== "m")) continue;
         const rate = f.size === "m" ? 0.6 : 2.2;
         if (Math.random() < rate * dt) {
@@ -812,7 +861,8 @@ export class IsoRenderer {
 
     // Fog drift.
     for (const f of this.fog) {
-      const h = f.room !== undefined ? hauntOf(f.room) : 1;
+      // Haunted Rooms fill with fog; the forest mist thins out in daylight.
+      const h = f.room !== undefined ? hauntOf(f.room) : 1 - this.sun * 0.75;
       const target = this.reducedEffects ? 0 : f.base * h;
       f.s.alpha += (target - f.s.alpha) * Math.min(1, dt * 2);
       f.s.visible = f.s.alpha > 0.01;
@@ -826,7 +876,7 @@ export class IsoRenderer {
         p.s.destroy();
         return false;
       }
-      p.vy += 6 * dt;
+      p.vy += p.g * dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.s.position.set(Math.round(p.x + this.world.x), Math.round(p.y + this.world.y));
@@ -861,13 +911,75 @@ export class IsoRenderer {
     }
 
     // Passes: scene → sceneRT, lights → lightRT.
+    this.updateFlyers(state, dl.weights);
     this.ambient.width = this.viewW + 2;
     this.ambient.height = this.viewH + 2;
-    this.app.renderer.render({ container: this.world, target: this.sceneRT, clear: true, clearColor: layout.theme === "forest" ? [0.035, 0.05, 0.04, 1] : [0.043, 0.039, 0.063, 1] });
+    this.ambient.tint = ambientFor(layout.theme, this.daylit, dl.weights);
+    const clearColor = layout.theme === "forest" ? forestVoid(dl.weights) : ([0.043, 0.039, 0.063, 1] as [number, number, number, number]);
+    this.app.renderer.render({ container: this.world, target: this.sceneRT, clear: true, clearColor });
     this.app.renderer.render({ container: this.lightLayer, target: this.lightRT, clear: true, clearColor: [0, 0, 0, 1] });
   }
 
   private dynSprites: Sprite[] = [];
+  private flyers: { s: Sprite; kind: "witch" | "bat" | "shadow"; k: number }[] = [];
+
+  /**
+   * Cosmetic Halloween flyers, drawn above the lightmap so they read against the dark:
+   * a witch crosses the forest sky at night, and bats circle in the forest after dark and
+   * always in the Crypts. Paths come from the clock, so they never need state.
+   */
+  private updateFlyers(state: WorldState, w: Record<DayPhase, number>): void {
+    const kind = state.layout.kind;
+    const night = w.night + w.dusk * 0.5 > 0.55;
+    const showWitch = kind === "forest" && night && !this.reducedEffects;
+    const batCount = this.reducedEffects ? 0 : kind === "crypt" ? 3 : kind === "forest" && night ? 6 : 0;
+    if (this.flyers.length === 0) {
+      // Her shadow on the ground sells the altitude; it lives in the scene so the lightmap dims it.
+      const shadowArt = this.forge.shadow(18);
+      const shadow = new Sprite(shadowArt.tex);
+      shadow.alpha = 0.35;
+      shadow.zIndex = 1e7;
+      this.objects.addChild(shadow);
+      this.flyers.push({ s: shadow, kind: "shadow", k: 0 });
+      const witch = new Sprite(this.forge.witchFlying(0, false).tex);
+      this.flyLayer.addChild(witch);
+      this.flyers.push({ s: witch, kind: "witch", k: 0 });
+      for (let k = 0; k < 6; k++) {
+        const s = new Sprite(this.forge.bat(0).tex);
+        this.flyLayer.addChild(s);
+        this.flyers.push({ s, kind: "bat", k });
+      }
+    }
+    const t = state.time;
+    const period = 22;
+    const p = (t % period) / 9;
+    const leftward = Math.floor(t / period) % 2 === 1;
+    const span = this.viewW + 80;
+    const wx = this.camX + (leftward ? 1 : -1) * (span / 2 - p * span);
+    const wy = this.camY - this.viewH * 0.4 + Math.sin(p * 7) * 4;
+    for (const f of this.flyers) {
+      if (f.kind === "witch") {
+        f.s.visible = showWitch && p < 1;
+        if (!f.s.visible) continue;
+        const art = this.forge.witchFlying(Math.floor(t * 6) % 2, leftward);
+        f.s.texture = art.tex;
+        f.s.position.set(Math.round(wx - art.ax + this.world.x), Math.round(wy - art.ay + this.world.y));
+      } else if (f.kind === "shadow") {
+        f.s.visible = showWitch && p < 1;
+        // Ground point well below her, in world pixels (the objects layer is in world space).
+        f.s.position.set(Math.round(wx - 9), Math.round(wy + 70));
+      } else {
+        f.s.visible = f.k < batCount;
+        if (!f.s.visible) continue;
+        const ang = t * (1.1 + f.k * 0.17) + f.k * 1.3;
+        const x = this.camX + Math.cos(ang) * (70 + f.k * 16) + Math.sin(t * 0.3 + f.k) * 30;
+        const y = this.camY - 50 + Math.sin(ang * 1.7) * (16 + f.k * 3);
+        const art = this.forge.bat(Math.floor(t * 9 + f.k) % 2);
+        f.s.texture = art.tex;
+        f.s.position.set(Math.round(x - art.ax + this.world.x), Math.round(y - art.ay + this.world.y));
+      }
+    }
+  }
 
   /**
    * Stop name tags from overlapping. The label nearest the camera keeps its place;
@@ -931,4 +1043,25 @@ export class IsoRenderer {
     }
     return best?.id ?? null;
   }
+}
+
+/**
+ * Opacity of the dawn, day and dusk glass overlays over the baked night glass. At most two
+ * keyframes are active at once; the earlier one in draw order (dawn, day, dusk) is opaque
+ * and the later one fades in by its weight, which reproduces the blend exactly.
+ */
+function skyAlphas(w: Record<DayPhase, number>): Record<"dawn" | "day" | "dusk", number> {
+  const out = { dawn: 0, day: 0, dusk: 0 };
+  const order = ["dawn", "day", "dusk"] as const;
+  const active = order.filter((k) => w[k] > 0.001);
+  if (active.length === 0) return out;
+  if (active.length === 1) {
+    const only = active[0]!;
+    // Blending with night (the baked base) or fully this keyframe.
+    out[only] = w.night > 0.001 ? w[only] : 1;
+    return out;
+  }
+  out[active[0]!] = 1;
+  out[active[1]!] = w[active[1]!];
+  return out;
 }

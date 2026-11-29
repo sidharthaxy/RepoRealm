@@ -184,34 +184,94 @@ export function mushroom(variant: number): Art {
   return finish(b);
 }
 
-export function pumpkin(variant: number): Art {
-  const b = canvas(1, 1, 18);
-  const [tx, ty] = [b.ox + isoX(0.5, 0.5), b.oy + isoY(0.5, 0.5)];
-  const big = variant === 3 ? 1.25 : 0.7 + (variant % 3) * 0.18;
-  const w = Math.round(14 * big);
-  const h = Math.round(10 * big);
-  const x0 = tx - w / 2;
-  const y0 = ty - h + 1;
+/**
+ * One pumpkin standing at (cx, bottom). `carved` adds a jack-o'-lantern face that glows
+ * when `lit` and reads as dark hollows when not.
+ */
+function drawPumpkin(buf: PixelBuffer, cx: number, bottom: number, scale: number, carved: boolean, lit: boolean): void {
+  const w = Math.max(6, Math.round(14 * scale));
+  const h = Math.max(5, Math.round(10 * scale));
+  const x0 = cx - w / 2;
+  const y0 = bottom - h + 1;
   for (let y = Math.floor(y0); y < y0 + h; y++)
     for (let x = Math.floor(x0); x < x0 + w; x++) {
-      const dx = (x + 0.5 - tx) / (w / 2);
+      const dx = (x + 0.5 - cx) / (w / 2);
       const dy = (y + 0.5 - (y0 + h / 2)) / (h / 2);
       if (dx * dx + dy * dy > 1) continue;
       const rib = Math.abs(Math.sin(dx * Math.PI * 1.5)) < 0.18;
-      let idx = 3 - dx * 0.9 - dy * 0.6 + (rib ? -1 : 0);
-      b.buf.set(x, y, pick(P.pumpkin, idx));
+      const idx = 3 - dx * 0.9 - dy * 0.6 + (rib ? -1 : 0);
+      buf.set(x, y, pick(P.pumpkin, idx));
     }
-  b.buf.rect(tx - 1, y0 - 2, 2, 3, pick(P.leaf, 2));
-  b.buf.set(tx + 1, y0 - 2, pick(P.leaf, 4));
-  if (variant === 3) {
-    const fy = y0 + h / 2;
-    const glow = pick(P.fire, 4);
-    b.buf.poly([[tx - 5, fy - 2], [tx - 2, fy - 2], [tx - 3.5, fy - 4.5]], glow);
-    b.buf.poly([[tx + 2, fy - 2], [tx + 5, fy - 2], [tx + 3.5, fy - 4.5]], glow);
-    b.buf.rect(tx - 5, fy + 1, 10, 2, glow);
-    b.buf.set(tx - 3, fy + 1, pick(P.pumpkin, 1));
-    b.buf.set(tx + 2, fy + 2, pick(P.pumpkin, 1));
+  // Curly stem.
+  buf.rect(Math.round(cx) - 1, Math.round(y0) - 2, 2, 3, pick(P.leaf, 2));
+  buf.set(Math.round(cx) + 1, Math.round(y0) - 2, pick(P.leaf, 4));
+  buf.set(Math.round(cx) + 2, Math.round(y0) - 3, pick(P.leaf, 3));
+  if (!carved) return;
+  const face = lit ? pick(P.fire, 4) : pick(P.pumpkin, 0);
+  const inner = lit ? pick(P.fire, 5) : P.ink;
+  const fy = y0 + h / 2;
+  const s = scale;
+  const ex = 3.2 * s;
+  // Triangle eyes.
+  for (const side of [-1, 1]) {
+    const c = cx + side * ex;
+    buf.poly(
+      [
+        [c - 1.8 * s, fy - 0.6 * s],
+        [c + 1.8 * s, fy - 0.6 * s],
+        [c, fy - 3.4 * s],
+      ],
+      face,
+    );
   }
+  // Jagged grin with two teeth.
+  const mw = Math.round(9 * s);
+  const mx = Math.round(cx - mw / 2);
+  const my = Math.round(fy + 1 * s);
+  buf.rect(mx, my, mw, Math.max(2, Math.round(2 * s)), face);
+  buf.set(mx - 1, my - 1, face);
+  buf.set(mx + mw, my - 1, face);
+  buf.set(mx + Math.round(mw * 0.3), my, pick(P.pumpkin, 2));
+  buf.set(mx + Math.round(mw * 0.7), my + Math.max(1, Math.round(2 * s)) - 1, pick(P.pumpkin, 2));
+  if (lit) buf.set(Math.round(cx - ex), Math.round(fy - 1.4 * s), inner);
+}
+
+export function pumpkin(variant: number, lit = true, baseZ = 0): Art {
+  const b = canvas(1, 1, 22 + baseZ);
+  const [tx, ty0] = [b.ox + isoX(0.5, 0.5), b.oy + isoY(0.5, 0.5)];
+  const ty = ty0 - baseZ;
+  switch (variant) {
+    case 3:
+      drawPumpkin(b.buf, tx, ty, baseZ > 0 ? 0.75 : 0.95, true, lit);
+      break;
+    case 4:
+      drawPumpkin(b.buf, tx, ty, 1.35, true, lit);
+      break;
+    case 5:
+      drawPumpkin(b.buf, tx + 5, ty - 1, 0.95, false, lit);
+      drawPumpkin(b.buf, tx - 5, ty, 0.8, false, lit);
+      drawPumpkin(b.buf, tx + 1, ty - 7, 0.85, true, lit);
+      drawPumpkin(b.buf, tx + 1, ty + 2, 1.05, false, lit);
+      break;
+    default:
+      drawPumpkin(b.buf, tx, ty, 0.7 + (variant % 3) * 0.18, false, lit);
+  }
+  return finish(b);
+}
+
+/** A witch's broom leaning against a wall (or a hut). */
+export function broom(): Art {
+  const b = canvas(1, 1, 44);
+  const [bx, by] = [b.ox + isoX(0.55, 0.65), b.oy + isoY(0.55, 0.65)];
+  // Handle leaning back toward the wall.
+  const tx = bx + 7;
+  const ty = by - 38;
+  b.buf.line(bx, by - 8, tx, ty, pick(P.wood, 2));
+  b.buf.line(bx + 1, by - 8, tx + 1, ty, pick(P.wood, 4));
+  // Bristles: a fan of straw, bound with twine.
+  for (let k = -4; k <= 4; k++) b.buf.line(bx + 0.5, by - 8, bx + k * 1.1, by, pick(P.thatch, 3 + (k % 2 === 0 ? 1 : 0) - Math.abs(k) * 0.15));
+  b.buf.hline(bx - 2, bx + 3, by - 7, pick(P.crimson, 3));
+  b.buf.hline(bx - 2, bx + 3, by - 6, pick(P.crimson, 1));
   return finish(b);
 }
 
@@ -228,7 +288,7 @@ export function fence(facing: Facing, variant: number): Art {
   return finish(b);
 }
 
-export function hut(variant: number): Art {
+export function hut(variant: number, lit = true): Art {
   const b = canvas(3.6, 3.6, 66, 3);
   const plasterRamp = variant === 1 ? P.plaster : P.plaster;
   const walls = (s: FaceSample) => {
@@ -247,6 +307,7 @@ export function hut(variant: number): Art {
     if (s.face === 2 && Math.abs(s.j - 1.5) < 0.34 && s.z > 9 && s.z < 19) {
       if (Math.abs(s.j - 1.5) > 0.28 || s.z < 10 || s.z > 18) return pick(P.darkWood, 1.6);
       if (Math.abs(s.j - 1.5) < 0.04 || Math.abs(s.z - 14) < 0.6) return pick(P.darkWood, 2);
+      if (!lit) return pick(P.glass, 2 + (s.z > 14 ? 0.8 : 0) + (s.j < 1.4 && s.z > 15 ? 1 : 0));
       return pick(P.fire, 3.6 + (s.z > 14 ? 0.6 : 0));
     }
     let idx = 2.8 + lo + (vnoise(u * 6, s.z * 0.2, 4) > 0.7 ? -0.7 : 0);
@@ -294,7 +355,7 @@ export function hut(variant: number): Art {
   return finish(b);
 }
 
-export function lantern(): Art {
+export function lantern(lit = true): Art {
   const b = canvas(1, 1, 40);
   drawBox(b.buf, b.ox, b.oy, { i0: 0.44, j0: 0.44, i1: 0.56, j1: 0.56, z0: 0, z1: 32 }, solid(P.wood, 2.2));
   drawBox(b.buf, b.ox, b.oy, { i0: 0.47, j0: 0.47, i1: 0.95, j1: 0.53, z0: 30, z1: 32 }, solid(P.wood, 2.6));
@@ -303,6 +364,7 @@ export function lantern(): Art {
     const u = s.face === 1 ? s.i : s.j;
     if (s.z < 21 || s.z > 26.5 || s.edge & EDGE.CORNER) return pick(P.iron, 2.6);
     void u;
+    if (!lit) return pick(P.glass, 2.4 + (s.face === 1 ? 0.8 : 0));
     return pick(P.fire, 3.8 + (s.face === 1 ? 0.6 : 0));
   });
   return finish(b);

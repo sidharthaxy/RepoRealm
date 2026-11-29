@@ -1,7 +1,7 @@
 import type { AreaLayout, BackWall, FloorKind, Prop, WallDecor } from "@reporealm/shared";
 import { hashString } from "@reporealm/shared";
 import { pick, rampFrom, type C } from "./color.ts";
-import { decalColor, portalSwirl } from "./decals.ts";
+import { decalColor, portalSwirl, windowDecal, type SkyKind } from "./decals.ts";
 import { drawBox, EDGE, HH, HW, isoX, isoY, type Shader } from "./iso.ts";
 import { floorColor, foundationColor, themeWallStyle, wallFaceColor, wallTopColor, type WallStyle } from "./materials.ts";
 import { hash3 } from "./noise.ts";
@@ -18,6 +18,8 @@ export interface Overlay {
   x: number;
   y: number;
   fps: number;
+  /** Window glass for this sky; the renderer crossfades these with the time of day. */
+  sky?: SkyKind;
 }
 
 export interface Backdrop {
@@ -143,7 +145,10 @@ export function bakeBackdrop(layout: AreaLayout): Backdrop {
         ? { i0: wall.from, i1: wall.to, j0: -wall.thickness, j1: 0, z0: -slab, z1: wall.height }
         : { i0: -wall.thickness, i1: 0, j0: wall.from, j1: wall.to, z0: -slab, z1: wall.height };
     drawBox(buf, ox, oy, box, shader);
-    for (const d of wall.decor) if (d.kind === "portal") overlays.push(portalOverlay(wall, d, ox, oy));
+    for (const d of wall.decor) {
+      if (d.kind === "portal") overlays.push(portalOverlay(wall, d, ox, oy));
+      if (d.kind === "window") for (const sky of ["dawn", "day", "dusk"] as const) overlays.push(windowOverlay(wall, d, ox, oy, sky));
+    }
   }
 
   const isGround = (i: number, j: number) => {
@@ -269,4 +274,28 @@ export function wallBlock(layout: AreaLayout, i: number, j: number): Art {
       if ((ti < 0.05 && hAt(i - 1, j) >= h) || (tj < 0.05 && hAt(i, j - 1) >= h) || (ti > 0.95 && hAt(i + 1, j) >= h) || (tj > 0.95 && hAt(i, j + 1) >= h)) out.put(px, py, 0);
     }
   return { buf: out, ax: ox, ay: oy };
+}
+
+/** Glass of one window under a given sky. Pixels equal to the baked night version are left empty. */
+function windowOverlay(wall: BackWall, d: WallDecor, ox: number, oy: number, sky: SkyKind): Overlay {
+  const axis = wall.side === "j0" ? ("j" as const) : ("i" as const);
+  const lo = wall.side === "j0" ? 0 : -0.5;
+  const plane = { axis, at: 0, u0: d.at, u1: d.at + d.width, z0: d.z0, z1: d.z1 };
+  const corners: [number, number][] = [];
+  for (const u of [d.at, d.at + d.width])
+    for (const z of [d.z0, d.z1]) {
+      const wi = axis === "j" ? u : 0;
+      const wj = axis === "j" ? 0 : u;
+      corners.push([isoX(wi, wj), isoY(wi, wj, z)]);
+    }
+  const x0 = Math.floor(ox + Math.min(...corners.map((c) => c[0]))) - 1;
+  const y0 = Math.floor(oy + Math.min(...corners.map((c) => c[1]))) - 1;
+  const w = Math.ceil(Math.max(...corners.map((c) => c[0])) - Math.min(...corners.map((c) => c[0]))) + 3;
+  const h = Math.ceil(Math.max(...corners.map((c) => c[1])) - Math.min(...corners.map((c) => c[1]))) + 3;
+  const b = new PixelBuffer(w, h);
+  planeQuad(b, ox - x0, oy - y0, plane, (lx, lz, pw, ph) => {
+    const c = windowDecal(lx, lz, pw, ph, 0, 0, lo, sky);
+    return c === windowDecal(lx, lz, pw, ph, 0, 0, lo, "night") ? 0 : c;
+  });
+  return { frames: [b], x: x0, y: y0, fps: 0, sky };
 }

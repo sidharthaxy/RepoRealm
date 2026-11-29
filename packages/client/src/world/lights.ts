@@ -1,9 +1,9 @@
-import type { AreaLayout, Prop, Theme } from "@reporealm/shared";
+import { JACK_VARIANTS, type AreaLayout, type DayPhase, type Prop, type Theme } from "@reporealm/shared";
 import { isoX, isoY } from "../forge/iso.ts";
 import { surfaceHeight } from "../forge/index.ts";
 import { REPO_COLORS } from "../demo/realm.ts";
 
-export type LightKind = "candle" | "torch" | "fire" | "window" | "magic" | "fill" | "portal" | "lantern";
+export type LightKind = "candle" | "torch" | "fire" | "window" | "magic" | "fill" | "portal" | "lantern" | "jack";
 
 export interface LightDef {
   /** World pixel position (already projected). */
@@ -33,6 +33,62 @@ export const AMBIENT: Record<Theme, number> = {
 };
 
 const at = (i: number, j: number, z: number) => ({ px: isoX(i, j), py: isoY(i, j, z) });
+
+/* ---------------- Time of day ---------------- */
+
+export type PhaseColors = Record<DayPhase, number>;
+
+/** Blend per-phase colours by the sky weights (which sum to 1). */
+export function blendColor(w: Record<DayPhase, number>, c: PhaseColors): number {
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  for (const p of ["night", "dawn", "day", "dusk"] as DayPhase[]) {
+    const k = w[p];
+    if (!k) continue;
+    r += ((c[p] >> 16) & 255) * k;
+    g += ((c[p] >> 8) & 255) * k;
+    b += (c[p] & 255) * k;
+  }
+  return (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(b);
+}
+
+/** Ambient light by phase for Areas that get daylight. The night values match AMBIENT. */
+const AMBIENT_BY_PHASE: Record<Theme, PhaseColors> = {
+  tavern: { night: 0x8c7c8e, dawn: 0xd0b0b4, day: 0xfaf2e4, dusk: 0xc49a90 },
+  hall: { night: 0x8a8296, dawn: 0xccb2ba, day: 0xf6f0e6, dusk: 0xc0989a },
+  crypt: { night: 0x5a6890, dawn: 0x5a6890, day: 0x5a6890, dusk: 0x5a6890 },
+  forest: { night: 0x5c6c86, dawn: 0xe8b8b8, day: 0xfff8ea, dusk: 0xe09a7c },
+};
+
+/** Light falling through windows: moonlight at night, warm sun by day. */
+export const WINDOW_LIGHT: PhaseColors = { night: 0x6a8ad8, dawn: 0xffb8a0, day: 0xfff2d6, dusk: 0xff9a5a };
+
+/** Background beyond the forest's edges. */
+const FOREST_VOID: Record<DayPhase, [number, number, number]> = {
+  night: [0.035, 0.05, 0.04],
+  dawn: [0.13, 0.09, 0.1],
+  day: [0.11, 0.15, 0.1],
+  dusk: [0.12, 0.07, 0.07],
+};
+
+/** Outdoor Areas, and indoor Areas with at least one window, follow the time of day. */
+export function hasDaylight(layout: AreaLayout): boolean {
+  return layout.kind === "forest" || layout.backWalls.some((w) => w.decor.some((d) => d.kind === "window"));
+}
+
+export function ambientFor(theme: Theme, daylit: boolean, w: Record<DayPhase, number>): number {
+  return daylit ? blendColor(w, AMBIENT_BY_PHASE[theme]) : AMBIENT[theme];
+}
+
+export function forestVoid(w: Record<DayPhase, number>): [number, number, number, number] {
+  const out: [number, number, number, number] = [0, 0, 0, 1];
+  for (const p of ["night", "dawn", "day", "dusk"] as DayPhase[]) for (let k = 0; k < 3; k++) out[k] += FOREST_VOID[p][k]! * w[p];
+  return out;
+}
+
+/** Light kinds that are real flames and go out by day where daylight reaches. */
+export const FLAME_KINDS: ReadonlySet<LightKind> = new Set<LightKind>(["candle", "torch", "fire", "lantern", "jack"]);
 
 /** Static lights derived from the layout's props and wall decorations. */
 export function layoutLights(layout: AreaLayout): LightDef[] {
@@ -101,10 +157,10 @@ function lightsForProp(layout: AreaLayout, p: Prop, add: (l: Omit<LightDef, "see
       add({ ...at(ci, cj, 10), radius: layout.theme === "forest" ? 150 : 90, color: 0xff8a30, alpha: 1, kind: "fire", glow: 0.5, flame: "l", ...fxAt(ci, cj, 2), propId: p.id });
       break;
     case "lantern":
-      add({ ...at(p.i + 0.86, p.j + 0.5, 24), radius: 60, color: 0xffb050, alpha: 0.8, kind: "lantern", glow: 0.3 });
+      add({ ...at(p.i + 0.86, p.j + 0.5, 24), radius: 60, color: 0xffb050, alpha: 0.8, kind: "lantern", glow: 0.3, propId: p.id });
       break;
     case "candelabra":
-      add({ ...at(ci, cj, 42), radius: 72, color: 0xffb050, alpha: 0.8, kind: "candle", glow: 0.3 });
+      add({ ...at(ci, cj, 42), radius: 72, color: 0xffb050, alpha: 0.8, kind: "candle", glow: 0.3, propId: p.id });
       for (const u of [0.25, 0.5, 0.72]) add({ ...at(p.i + u, p.j + 0.5, 40), radius: 1, color: 0, alpha: 0, kind: "candle", flame: "s", ...fxAt(p.i + u, p.j + 0.5, 39), propId: p.id });
       break;
     case "waystone":
@@ -113,14 +169,18 @@ function lightsForProp(layout: AreaLayout, p: Prop, add: (l: Omit<LightDef, "see
     case "pillar":
       add({ ...at(ci, cj, 36), radius: 44, color: 0xffa040, alpha: 0.55, kind: "lantern", room: p.room });
       break;
-    case "pumpkin":
-      if (p.variant === 3) add({ ...at(ci, cj, 6), radius: 30, color: 0xff8a30, alpha: 0.6, kind: "candle", glow: 0.2 });
+    case "pumpkin": {
+      const v = p.variant ?? 0;
+      if (!JACK_VARIANTS.has(v)) break;
+      const z = surfaceHeight(layout, p) + (v === 4 ? 8 : v === 5 ? 12 : 5);
+      add({ ...at(ci, cj, z), radius: v === 3 ? 30 : 42, color: 0xff8a30, alpha: 0.7, kind: "jack", glow: 0.22, propId: p.id });
       break;
+    }
     case "mushroom":
       if (p.variant === 2) add({ ...at(ci, cj, 6), radius: 24, color: 0x5ad0ff, alpha: 0.5, kind: "magic", glow: 0.2 });
       break;
     case "hut":
-      add({ ...at(p.i + 2.9, p.j + 1.5, 14), radius: 46, color: 0xffa040, alpha: 0.7, kind: "lantern", glow: 0.15 });
+      add({ ...at(p.i + 2.9, p.j + 1.5, 14), radius: 46, color: 0xffa040, alpha: 0.7, kind: "lantern", glow: 0.15, propId: p.id });
       break;
     case "archway":
       if (p.variant !== 1) add({ ...at(p.i + 1.1, p.j + 1, 18), radius: 50, color: 0xffd090, alpha: 0.5, kind: "fill" });

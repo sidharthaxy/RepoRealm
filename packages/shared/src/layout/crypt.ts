@@ -201,6 +201,18 @@ export function generateCryptLayout(
   occupied.add(key(root.i0 - 1, ej + 1));
   b.zone({ id: "crypt-exit", kind: "exit", i: root.i0, j: ej, w: 1, d: 2, label: "Back to the Guild Hall", target: { kind: "hall", id: "home" } });
 
+  // Halloween: jack-o'-lanterns guard the entrance; a pumpkin pile sits in the Lobby's front corner.
+  for (const [pi, pj, v] of [
+    [root.i0, ej - 1, 3],
+    [root.i0, ej + 2, 4],
+    [root.i0 + root.side - 1, root.j0 + root.side - 1, 5],
+  ] as [number, number, number][]) {
+    if (b.isFree(pi, pj)) {
+      b.prop({ kind: "pumpkin", i: pi, j: pj, variant: v }, { solid: true });
+      occupied.add(key(pi, pj));
+    }
+  }
+
   const staleBefore = input.at - cfg.staleDays * 86_400_000;
   let chestPlaced = false;
 

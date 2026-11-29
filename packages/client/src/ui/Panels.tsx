@@ -1,10 +1,10 @@
-import { CLASS_LABEL } from "@reporealm/shared";
+import { CLASS_LABEL, formatHour } from "@reporealm/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SELF_GUILD, SELF_ID } from "../demo/sim.ts";
 import { GUILDS, PEOPLE } from "../demo/realm.ts";
 import { DEMO_STEPS, DemoScript } from "../game/director.ts";
 import { game } from "../game/Game.ts";
-import { useUi, type DiceResult } from "../store/ui.ts";
+import { useUi, type ClockMode, type DiceResult } from "../store/ui.ts";
 import type { Entity } from "../world/model.ts";
 import { portraitUrl } from "./art.ts";
 import { Btn, Icon, Kbd, Label, Panel } from "./Pixel.tsx";
@@ -419,7 +419,8 @@ export function BountyPanel() {
 export function SettingsPanel() {
   const s = useUi((st) => st.settings);
   const set = useUi((st) => st.setSettings);
-  const row = (label: string, desc: string, key: keyof typeof s) => (
+  type Toggle = "reducedEffects" | "encounters" | "shareLocation" | "names" | "guide";
+  const row = (label: string, desc: string, key: Toggle) => (
     <label className="mb-2 flex cursor-pointer items-center gap-3 bg-parch-50 px-2 py-2">
       <input type="checkbox" checked={s[key]} onChange={(e) => set({ [key]: e.target.checked })} className="h-5 w-5 accent-crimson-500" />
       <div className="flex-1">
@@ -428,10 +429,33 @@ export function SettingsPanel() {
       </div>
     </label>
   );
+  const clocks: { id: ClockMode; label: string; desc: string }[] = [
+    { id: "local", label: "Follow my clock", desc: "Your windows show your own local time." },
+    { id: "cycle", label: "Fast cycle", desc: "A whole day every 4 minutes. Watch the candles light at dusk." },
+    { id: "fixed", label: "Pick an hour", desc: "Hold the world at one time of day." },
+  ];
   return (
     <Modal>
       <Panel title="Settings" onClose={close} icon="gear">
-        {row("Reduced effects", "Turns off glow, fog, and particles.", "reducedEffects")}
+        <Label>Time of day</Label>
+        <div className="mb-3 mt-1 flex flex-col gap-1" role="radiogroup" aria-label="Time of day">
+          {clocks.map((c) => (
+            <label key={c.id} className="flex cursor-pointer items-center gap-3 bg-parch-50 px-2 py-1.5">
+              <input type="radio" name="clock" checked={s.clock === c.id} onChange={() => set({ clock: c.id })} className="h-4 w-4 accent-crimson-500" />
+              <div className="flex-1">
+                <div className="text-[15px] font-semibold">{c.label}</div>
+                <div className="text-[12px] text-parch-700">{c.desc}</div>
+              </div>
+            </label>
+          ))}
+          {s.clock === "fixed" && (
+            <div className="flex items-center gap-3 bg-parch-50 px-2 py-2">
+              <input type="range" min={0} max={23.75} step={0.25} value={s.fixedHour} onChange={(e) => set({ fixedHour: Number(e.target.value) })} className="flex-1 accent-crimson-500" aria-label="Hour of the day" />
+              <span className="w-16 text-right font-pixel text-[13px]">{formatHour(s.fixedHour)}</span>
+            </div>
+          )}
+        </div>
+        {row("Reduced effects", "Turns off glow, fog, particles, and flyers.", "reducedEffects")}
         {row("Encounters", "Let people you bump into in the Tavern say hello.", "encounters")}
         {row("Share my location", "Show which Area you're in on your card. No history is ever stored.", "shareLocation")}
         {row("Name tags", "Show names above characters.", "names")}

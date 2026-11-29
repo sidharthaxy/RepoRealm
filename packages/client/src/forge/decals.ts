@@ -1,5 +1,5 @@
 import type { WallDecor } from "@reporealm/shared";
-import { pick, rampFrom, type C, type Ramp } from "./color.ts";
+import { hex, mix, pick, rampFrom, type C, type Ramp } from "./color.ts";
 import { hash3, vnoise } from "./noise.ts";
 import { P } from "./palette.ts";
 
@@ -28,9 +28,44 @@ export function decalColor(d: WallDecor, lx: number, lz: number, w: number, h: n
       return portalFrameDecal(lx, lz, w, h, px, py, lo, d.color ?? "#4aa0ff");
     case "trophies":
       return trophyDecal(lx, lz, w, h, px, py, lo);
+    case "garland":
+      return garlandDecal(lx, lz, h, lo);
     default:
       return 0;
   }
+}
+
+/**
+ * A Halloween garland: a sagging string between pins with orange and purple pennants,
+ * and a tiny pumpkin every third charm.
+ */
+function garlandDecal(lx: number, lz: number, h: number, lo: number): C {
+  const SEG = 28;
+  const SAG = 5;
+  const stringZ = (x: number) => h - 2 - Math.sin((Math.PI * (((x % SEG) + SEG) % SEG)) / SEG) * SAG;
+  const pinX = ((lx % SEG) + SEG) % SEG;
+  if (pinX < 1.4 && lz > h - 4) return pick(P.brass, 3 + lo);
+  if (Math.abs(lz - stringZ(lx)) < 0.6) return pick(P.darkWood, 1);
+  const STEP = 7;
+  const idx = Math.round(lx / STEP);
+  const cx = idx * STEP;
+  if (((cx % SEG) + SEG) % SEG < 3) return 0;
+  const top = stringZ(cx) - 0.5;
+  const dx = lx - cx;
+  const dz = top - lz;
+  if (dz < 0) return 0;
+  if (idx % 3 === 2) {
+    // Tiny pumpkin charm.
+    const pr = dx * dx + (dz - 3) ** 2 * 1.3;
+    if (pr < 6.5) return pick(P.pumpkin, 3 + lo - (dx > 0.8 ? 1 : 0) + (dz < 2 ? 0.6 : 0));
+    if (Math.abs(dx) < 0.6 && dz < 1) return pick(P.leaf, 3);
+    return 0;
+  }
+  // Pennant: a downward triangle.
+  const half = 2.6 - dz * 0.45;
+  if (dz > 6 || Math.abs(dx) > half) return 0;
+  const r = idx % 3 === 0 ? P.pumpkin : P.violet;
+  return pick(r, 3 + lo - (dx > 0.6 ? 1 : 0) + (dz < 1.2 ? 0.7 : 0));
 }
 
 /** Round-topped arch: distance inside the outline in pixels, or −1 when outside. */
@@ -46,7 +81,57 @@ function archDepth(lx: number, lz: number, w: number, h: number): number {
   return Math.min(r - dist, lx, w - lx);
 }
 
-function windowDecal(lx: number, lz: number, w: number, h: number, px: number, py: number, lo: number): C {
+export type SkyKind = "night" | "dawn" | "day" | "dusk";
+
+/** Sky gradients, bottom → top, quantised into bands like hand-painted pixel skies. */
+const SKY_BANDS: Record<Exclude<SkyKind, "night">, string[]> = {
+  dawn: ["#ffd8a0", "#ffb890", "#f09aa8", "#b88ab8", "#7a7ec0"],
+  day: ["#e4f4ff", "#c4e4ff", "#9ccdf8", "#7ab8f0", "#5aa0e4"],
+  dusk: ["#ffa040", "#f07a48", "#c8506a", "#7a3a7a", "#3a2c6a"],
+};
+
+function skyPixel(kind: SkyKind, lx: number, lz: number, w: number, h: number, mid: number): C {
+  const fx = Math.floor(lx);
+  const fz = Math.floor(lz);
+  if (kind === "night") {
+    if (hash3(fx, fz, 91) > 0.965) return pick(P.snow, 2);
+    // A full moon in the right pane.
+    const mr = (lx - (mid + 5)) ** 2 + (lz - h * 0.72) ** 2;
+    if (mr < 6.5) return mr < 2 ? pick(P.snow, 2) : pick(P.snow, 1.4);
+    const t = lz / h;
+    let idx = 3.4 - t * 1.6;
+    if ((fx + fz) % 7 === 0) idx -= 0.6;
+    if (lx > mid + 2 && lx < mid + 5 && lz > h * 0.6 && lz < h * 0.8) idx += 1.2;
+    return pick(P.glass, idx);
+  }
+  const bands = SKY_BANDS[kind];
+  const t = Math.min(0.999, Math.max(0, (lz - 6) / (h - 8)));
+  let band = Math.floor(t * bands.length);
+  // Checker dither on band edges.
+  const edge = t * bands.length - band;
+  if (edge < 0.18 && band > 0 && (fx + fz) % 2 === 0) band -= 1;
+  let c = hex(bands[band]!);
+  if (kind === "day") {
+    // Soft clouds and a small pale sun.
+    const cloud = vnoise(lx * 0.22, lz * 0.42, 5);
+    if (cloud > 0.66 && lz > h * 0.35) c = hex(cloud > 0.74 ? "#ffffff" : "#eef6ff");
+    const sr = (lx - (mid - 5)) ** 2 + (lz - h * 0.78) ** 2;
+    if (sr < 7) c = hex(sr < 3 ? "#fffbe0" : "#ffeaa0");
+  } else if (kind === "dawn") {
+    const sr = (lx - (mid + 4)) ** 2 + (lz - 9) ** 2;
+    if (sr < 10 && lz > 7) c = hex(sr < 4 ? "#fff6c8" : "#ffe08a");
+  } else if (hash3(fx, fz, 92) > 0.975 && t > 0.6) {
+    c = pick(P.snow, 2);
+  }
+  // Glass reflection streak.
+  if (lx > mid + 2 && lx < mid + 4 && lz > h * 0.6 && lz < h * 0.8) c = mix(c, hex("#ffffff"), 0.35);
+  return c;
+}
+
+/** A window; the glass shows the sky for `sky`. Noise uses local coordinates so overlays line up. */
+export function windowDecal(lx: number, lz: number, w: number, h: number, px: number, py: number, lo: number, sky: SkyKind = "night"): C {
+  void px;
+  void py;
   const dpt = archDepth(lx, lz, w, h);
   if (dpt < 0) return 0;
   if (lz < 3) return pick(P.warmStone, lz < 1 ? 2 + lo : 5 + lo);
@@ -55,15 +140,10 @@ function windowDecal(lx: number, lz: number, w: number, h: number, px: number, p
   if (dpt < 3.8) return pick(P.warmStone, 1 + lo);
   const mid = w / 2;
   if (Math.abs(lx - mid) < 1 || (lz > h * 0.46 && lz < h * 0.46 + 1.6)) return pick(P.darkWood, 2 + lo);
-  // Night sky with falling snow, snow drift at the bottom.
+  // Snow drift on the outside ledge, whatever the time.
   const drift = 5 + Math.sin(lx * 0.7) * 1.4;
   if (lz < drift + 3) return pick(P.snow, lz < drift + 1 ? 2 : 1);
-  if (hash3(px, py, 91) > 0.965) return pick(P.snow, 2);
-  const t = lz / h;
-  let idx = 3.4 - t * 1.6;
-  if ((Math.floor(lx) + Math.floor(lz)) % 7 === 0) idx -= 0.6;
-  if (lx > mid + 2 && lx < mid + 5 && lz > h * 0.6 && lz < h * 0.8) idx += 1.2;
-  return pick(P.glass, idx);
+  return skyPixel(sky, lx, lz, w, h, mid);
 }
 
 function doorDecal(lx: number, lz: number, w: number, h: number, px: number, py: number, lo: number): C {

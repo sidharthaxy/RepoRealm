@@ -8,3 +8,4 @@ export { generateForestLayout, forestSpawnPoints } from "./layout/forest.ts";
 export * from "./physics/movement.ts";
 export { findPath } from "./physics/path.ts";
 export { roomHaunt } from "./domain/haunt.ts";
+export { daylightAt, lightIsBurning, formatHour, describeSky, normalizeHour, PHASE_LABEL, type Daylight, type DayPhase } from "./domain/daylight.ts";

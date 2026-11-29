@@ -41,6 +41,7 @@ export function generateHallLayout(input: HallInput): AreaLayout {
   const afterPortals = 2 + crypts.length * 4;
   j0Decor.push({ kind: "trophies", at: afterPortals, width: 3, z0: 20, z1: 62 });
   j0Decor.push({ kind: "window", at: W - 3, width: 1.6, z0: 16, z1: 62 });
+  j0Decor.push({ kind: "garland", at: 0, width: W, z0: 58, z1: 70 });
   b.backWalls.push({ side: "j0", from: 0, to: W, height: 72, thickness: 0.5, decor: j0Decor });
 
   b.backWalls.push({
@@ -54,7 +55,15 @@ export function generateHallLayout(input: HallInput): AreaLayout {
       { kind: "banner", at: 6.6, width: 0.9, z0: 26, z1: 66, color: input.color, variant: 2 },
       { kind: "gate", at: 9, width: 2, z0: 0, z1: 46, label: "Forest" },
       { kind: "window", at: 13, width: 1.6, z0: 16, z1: 62 },
+      { kind: "garland", at: 0, width: H, z0: 58, z1: 70 },
     ],
+  });
+
+  // Jack-o'-lanterns flank the Tavern door, the Forest gate, and every Portal.
+  for (const j of [2, 5, 8, 11]) b.prop({ kind: "pumpkin", i: 0, j, variant: j % 2 === 0 ? 3 : 4 }, { solid: true });
+  crypts.forEach((_, k) => {
+    const i = 2 + k * 4 + 2;
+    if (i < W - 1) b.prop({ kind: "pumpkin", i, j: 0, variant: 3 }, { solid: true });
   });
 
   b.zone({ id: "hall-tavern-door", kind: "door", i: 0, j: 3, w: 1, d: 2, label: "The Haunted Tavern", target: { kind: "tavern", id: "realm" } });
@@ -83,6 +92,7 @@ export function generateHallLayout(input: HallInput): AreaLayout {
   for (let i = fi; i < W; i++) b.prop({ kind: "rope", i, j: 11, facing: "+j" }, { solid: false });
   for (let j = 11; j < H; j++) b.prop({ kind: "rope", i: fi, j, facing: "+i" }, { solid: false });
   b.zone({ id: "hall-foyer", kind: "foyer", i: fi, j: 11, w: 8, d: 5, label: "Foyer" });
+  b.prop({ kind: "pumpkin", i: W - 1, j: H - 1, variant: 5 }, { solid: true });
 
   const arrivals: Record<string, { x: number; y: number }> = {
     "from:tavern": { x: 1.5, y: 4.0 },

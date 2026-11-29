@@ -71,7 +71,11 @@ export function generateForestLayout(guildId: string): AreaLayout {
     b.prop({ kind: "hut", i: hi, j: hj, w: 3, d: 3, variant: v, facing: "+j" });
     reserve(hi - 1, hj - 1, 5, 6);
     b.prop({ kind: "lantern", i: hi + 3, j: hj + 3 });
+    // A jack-o'-lantern by every door.
+    b.prop({ kind: "pumpkin", i: hi - 1, j: hj + 3, variant: 4 }, { solid: true });
   }
+  // The witch's hut: a broom by the door.
+  b.prop({ kind: "broom", i: 26, j: 25, facing: "+j" }, { solid: false });
 
   // Pumpkin patch with a fence.
   const pi0 = 11;
@@ -90,6 +94,7 @@ export function generateForestLayout(guildId: string): AreaLayout {
       if (hash3(i, j, seed + 3) < 0.75) b.prop({ kind: "pumpkin", i, j, variant: Math.floor(hash3(i, j, seed + 4) * 4) }, { solid: false });
     }
   reserve(pi0 - 1, pj0 - 1, 7, 7);
+  b.prop({ kind: "pumpkin", i: pi0 - 1, j: pj0 + 5, variant: 5 }, { solid: true });
 
   // Small graveyard.
   const gi0 = 4;
@@ -111,6 +116,15 @@ export function generateForestLayout(guildId: string): AreaLayout {
   ] as [number, number][]) {
     b.prop({ kind: "lantern", i: li, j: lj });
     reserved.add(key(li, lj));
+  }
+  // Small jack-o'-lanterns along the paths (path-side tiles are already reserved).
+  for (const [ji, jj] of [
+    [7, 12],
+    [11, 17],
+    [21, 16],
+    [20, 11],
+  ] as [number, number][]) {
+    if (b.isFree(ji, jj)) b.prop({ kind: "pumpkin", i: ji, j: jj, variant: 3 }, { solid: true });
   }
   b.prop({ kind: "board", i: 3, j: 10, w: 2, d: 1 });
   reserve(2, 9, 4, 3);

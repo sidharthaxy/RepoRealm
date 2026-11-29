@@ -185,7 +185,7 @@ export class DemoRealm {
         name: "Old Moss",
         cls: "bard",
         look: LOOKS.barkeep(),
-        guild: "tavern",
+        guild: "resident",
         view: "front",
         flip: false,
         pose: "idle",
@@ -194,6 +194,7 @@ export class DemoRealm {
         home: { x: 1.5, y: 4.5, r: 2.6 },
       };
       m.set(keeper.id, keeper);
+      m.set("hazel", resident("hazel", "Hazel the Hedge Witch", 9.4, 1.6, "warlock", LOOKS.witch("hazel"), "cast"));
       return;
     }
     if (kind === "hall") {
@@ -238,7 +239,10 @@ export class DemoRealm {
       }
       return;
     }
-    if (kind === "forest") this.syncForest(id, m);
+    if (kind === "forest") {
+      m.set("morwen", resident("morwen", "Morwen of the Wood", 16.4, 14.5, "oracle", LOOKS.witch("morwen"), "idle"));
+      this.syncForest(id, m);
+    }
   }
 
   /** Recreate Ghost, Gremlin, and spike entities in a Crypt from realm state. */
@@ -468,6 +472,18 @@ export class DemoRealm {
   hashSeed(id: string): number {
     return hashString(id) % 1000;
   }
+}
+
+/** Scripted residents of the demo world (not coworkers, so no encounters or cards). */
+export const RESIDENTS: Record<string, string> = {
+  moss: "Old Moss",
+  hazel: "Hazel the Hedge Witch",
+  morwen: "Morwen of the Wood",
+};
+
+function resident(id: string, name: string, x: number, y: number, cls: CharacterEntity["cls"], look: Look, idlePose: CharacterEntity["pose"]): CharacterEntity {
+  // Both witches face down-right toward the camera, over their cauldrons.
+  return { id, kind: "npc", x, y, name, cls, look, guild: "resident", view: "front", flip: false, pose: idlePose, idlePose, vx: 0, vy: 0 };
 }
 
 export function applySeatFacing(e: CharacterEntity, facing: Facing): void {

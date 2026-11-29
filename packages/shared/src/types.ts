@@ -39,7 +39,8 @@ export type WallDecorKind =
   | "shield"
   | "portal"
   | "trophies"
-  | "gate";
+  | "gate"
+  | "garland";
 
 export interface WallDecor {
   kind: WallDecorKind;
@@ -106,7 +107,14 @@ export type PropKind =
   | "candelabra"
   | "bench"
   | "plant"
-  | "archway";
+  | "archway"
+  | "broom";
+
+/**
+ * Pumpkin variants: 0–2 plain (small to large), 3 small jack-o'-lantern,
+ * 4 big jack-o'-lantern, 5 pile of pumpkins with a jack-o'-lantern on top.
+ */
+export const JACK_VARIANTS: ReadonlySet<number> = new Set([3, 4, 5]);
 
 export type Facing = "+i" | "-i" | "+j" | "-j";
 

@@ -13,7 +13,7 @@ inclusion: always
 | Server | Node 20+, Express, Socket.io, Prisma + PostgreSQL (Neon), pino, Zod, Octokit (GitHub App), simple-git |
 | Client UI | React, Vite, Tailwind (tokens from `/design`), Zustand |
 | Client world | PixiJS v8 (WebGL), 2:1 isometric diorama rendered at native pixel resolution and scaled by whole numbers with `nearest` filtering; every tile, sprite and UI frame is generated in code by the Sprite Forge (`client/src/forge`). See `design/art-direction.md` |
-| Physics | matter-js, shared by server and client (2D on the X–Z floor plane) |
+| Physics | Tile-grid movement in `shared/src/physics` (circle against solid tiles, eased velocity, A* paths), identical on server and client; no physics engine |
 | Audio | howler |
 | Voice | WebRTC (browser APIs), WebAudio `GainNode`, STUN + managed TURN |
 | Diff / terminal panels | react-diff-view, xterm.js (read-only) |

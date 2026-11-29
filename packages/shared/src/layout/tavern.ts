@@ -28,6 +28,8 @@ export function generateTavernLayout(realmId: string): AreaLayout {
       { kind: "shield", at: 9.1, width: 1.1, z0: 38, z1: 56, color: "#922a2a" },
       { kind: "door", at: 11, width: 2, z0: 0, z1: 46, label: "Guild Hall" },
       { kind: "board", at: 14.4, width: 2.2, z0: 22, z1: 52 },
+      // Listed last so every other decoration draws over it.
+      { kind: "garland", at: 0, width: H, z0: 54, z1: 66 },
     ],
   });
   b.backWalls.push({
@@ -42,6 +44,7 @@ export function generateTavernLayout(realmId: string): AreaLayout {
       { kind: "window", at: 15, width: 1.6, z0: 16, z1: 62 },
       { kind: "banner", at: 18.2, width: 0.9, z0: 24, z1: 66, color: "#5a3a82", variant: 1 },
       { kind: "shield", at: 20.2, width: 1.1, z0: 36, z1: 54, color: "#3a5a8a" },
+      { kind: "garland", at: 0, width: W, z0: 54, z1: 66 },
     ],
   });
 
@@ -64,7 +67,15 @@ export function generateTavernLayout(realmId: string): AreaLayout {
   // Hearth on the top-right wall.
   b.prop({ kind: "fireplace", i: 7, j: 0, w: 3, d: 1 });
   b.prop({ kind: "firewood", i: 6, j: 0 });
+  // Hazel the Hedge Witch brews here; her broom leans on the wall.
   b.prop({ kind: "cauldron", i: 10, j: 1 });
+  b.prop({ kind: "broom", i: 10, j: 0, facing: "+j" }, { solid: false });
+
+  // Halloween: jack-o'-lanterns on the bar, by the door, and a pumpkin pile in the corner.
+  b.prop({ kind: "pumpkin", i: 3, j: 8, variant: 3 }, { solid: false });
+  b.prop({ kind: "pumpkin", i: 0, j: 10, variant: 4 }, { solid: true });
+  b.prop({ kind: "pumpkin", i: 0, j: 13, variant: 3 }, { solid: true });
+  b.prop({ kind: "pumpkin", i: 21, j: 2, variant: 5 }, { solid: true });
 
   // Wall candles.
   b.prop({ kind: "sconce", i: 0, j: 10.4, facing: "+i" });
@@ -106,6 +117,8 @@ export function generateTavernLayout(realmId: string): AreaLayout {
   for (const [i, j, v] of feast) b.prop({ kind: "food", i, j, variant: v });
   b.prop({ kind: "candle", i: 10, j: 7 });
   b.prop({ kind: "candle", i: 13, j: 6 });
+  b.prop({ kind: "pumpkin", i: 11, j: 6, variant: 3 }, { solid: false });
+  b.prop({ kind: "pumpkin", i: 8, j: 7, variant: 3 }, { solid: false });
 
   // Small Tables with topic signs.
   const small: { id: string; i: number; j: number; sign: [number, number] }[] = [

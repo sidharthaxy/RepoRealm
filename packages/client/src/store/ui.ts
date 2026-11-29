@@ -13,7 +13,7 @@ export type Panel =
 export interface Toast {
   id: number;
   text: string;
-  icon: "ghost" | "gremlin" | "lich" | "spike" | "xp" | "familiar" | "flag" | "star" | "door" | "waystone" | "chat" | "dice";
+  icon: "ghost" | "gremlin" | "lich" | "spike" | "xp" | "familiar" | "flag" | "star" | "door" | "waystone" | "chat" | "dice" | "sun" | "moon";
   at: number;
 }
 
@@ -41,12 +41,17 @@ export interface Encounter {
   cls: ClassName;
 }
 
+export type ClockMode = "local" | "cycle" | "fixed";
+
 export interface Settings {
   reducedEffects: boolean;
   encounters: boolean;
   shareLocation: boolean;
   names: boolean;
   guide: boolean;
+  /** local: follow this device's clock; cycle: a whole day every 4 minutes; fixed: `fixedHour`. */
+  clock: ClockMode;
+  fixedHour: number;
 }
 
 export interface DiceResult {
@@ -82,6 +87,8 @@ interface UiState {
   dice: DiceResult | null;
   claimed: string[];
   demoStep: number;
+  /** Time of day shown on the HUD clock. */
+  hour: number;
   set: (p: Partial<UiState>) => void;
   toast: (text: string, icon: Toast["icon"]) => void;
   say: (m: Omit<ChatMessage, "id">) => void;
@@ -111,7 +118,8 @@ export const useUi = create<UiState>((set) => ({
   chat: [],
   channel: "",
   chatFocus: false,
-  settings: { reducedEffects: false, encounters: true, shareLocation: true, names: true, guide: true },
+  settings: { reducedEffects: false, encounters: true, shareLocation: true, names: true, guide: true, clock: "local", fixedHour: 21 },
+  hour: 21,
   dice: null,
   claimed: [],
   demoStep: 0,

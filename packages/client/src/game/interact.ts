@@ -1,4 +1,5 @@
-import type { Zone } from "@reporealm/shared";
+import { daylightAt, describeSky, type Zone } from "@reporealm/shared";
+import { RESIDENTS, SELF_GUILD } from "../demo/sim.ts";
 import { useUi } from "../store/ui.ts";
 import type { CharacterEntity, Entity } from "../world/model.ts";
 import type { Game } from "./Game.ts";
@@ -24,7 +25,8 @@ function entityLabel(e: Entity, game: Game): string | null {
       return `Encounter: ${e.size} creature`;
     case "npc": {
       const p = game.realm.people.get(e.id);
-      return p ? `Talk to ${p.name}` : e.id === "moss" ? "Talk to Old Moss" : null;
+      const resident = RESIDENTS[e.id];
+      return p ? `Talk to ${p.name}` : resident ? `Talk to ${resident}` : null;
     }
     case "chest":
       return e.opened ? null : "Open the loot chest";
@@ -72,6 +74,22 @@ export function describePrompt(game: Game, me: CharacterEntity): Interaction | n
     if (!best || d < best.d) best = { d, it: { label, run: () => runEntity(game, e) } };
   }
   if (best) return best.it;
+  // Windows: walk up to one to see the time of day outside.
+  for (const wall of s.layout.backWalls)
+    for (const d of wall.decor) {
+      if (d.kind !== "window") continue;
+      const mid = d.at + d.width / 2;
+      const [wx, wy] = wall.side === "j0" ? [mid, 0.6] : [0.6, mid];
+      if (Math.hypot(me.x - wx, me.y - wy) > 1.9) continue;
+      return {
+        label: "Look out of the window",
+        run: () => {
+          const text = describeSky(s.hour);
+          ui().toast(text, daylightAt(s.hour).sun > 0.5 ? "sun" : "moon");
+          ui().say({ channel: ui().channel, from: "Window", body: text, tone: "system" });
+        },
+      };
+    }
   for (const z of s.layout.zones) {
     const pad = z.kind === "table" ? 0.4 : z.kind === "portal" || z.kind === "door" || z.kind === "exit" ? 0.6 : 0.2;
     if (!inZone(z, me.x, me.y, pad)) continue;
@@ -89,6 +107,22 @@ function runEntity(game: Game, e: Entity): void {
     if (e.id === "moss") {
       e.bubble = { kind: "heart", until: game.state.time + 3 };
       ui().say({ channel: "#tavern", from: "Old Moss", body: "One pumpkin ale, on the house. The Tables have topic signs, sit where you like.", tone: "person" });
+      return;
+    }
+    if (e.id === "hazel") {
+      // Her fortune reads real state (read-only): counts and one open bug from the pool.
+      const c = game.realm.guildCounts(SELF_GUILD);
+      const pool = game.realm.openPool(SELF_GUILD, SELF_GUILD);
+      const pick = pool[Math.floor(game.state.time) % Math.max(1, pool.length)];
+      e.bubble = { kind: "dots", until: game.state.time + 3 };
+      const tail = pick ? ` The bubbles favour ${pick.title} (size ${pick.size}).` : " The bubbles are clear tonight.";
+      ui().say({ channel: "#tavern", from: "Hazel the Hedge Witch", body: `*stirs the cauldron* ${c.ghosts} Ghosts and ${c.gremlins} Gremlins stir in your Crypts.${tail}`, tone: "person" });
+      return;
+    }
+    if (e.id === "morwen") {
+      e.bubble = { kind: "question", until: game.state.time + 3 };
+      ui().say({ channel: ui().channel, from: "Morwen of the Wood", body: "Lost, little Ghost Hunter? Let the bones choose your quest.", tone: "person" });
+      ui().set({ panel: { kind: "bounty" } });
       return;
     }
     ui().set({ panel: { kind: "card", personId: e.id } });

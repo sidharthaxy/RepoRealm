@@ -2,11 +2,11 @@ import type { AreaLayout, Prop } from "@reporealm/shared";
 import { Texture, TextureStyle } from "pixi.js";
 import { CHAR_AX, CHAR_AY, drawCharacter, type Look, type Pose, type View } from "./characters.ts";
 import { bubble, flame, heroArrow, heroRing, ring, shadow, spikeTrap, type BubbleKind, type FlameSize } from "./fx.ts";
-import { creature, familiar, ghost, gremlin, lich, type CreatureSize, type FamiliarPose } from "./monsters.ts";
+import { bat, creature, familiar, ghost, gremlin, lich, witchFlying, type CreatureSize, type FamiliarPose } from "./monsters.ts";
 import type { PixelBuffer } from "./pixel.ts";
 import type { Art } from "./props/common.ts";
 import { archway, bones, brazier, chest, cobweb, grave, pillar, vaultDoor, wallTorch } from "./props/crypt.ts";
-import { bush, campfire, deadTree, fence, hut, lantern, log, mushroom, pine, pumpkin, rock, tree } from "./props/forest.ts";
+import { broom, bush, campfire, deadTree, fence, hut, lantern, log, mushroom, pine, pumpkin, rock, tree } from "./props/forest.ts";
 import { bench, barrel, candelabra, candle, cauldron, chair, counter, crate, firewood, food, plant, signPost, standingBoard, stool, table, velvetRope, waystone } from "./props/tavern.ts";
 import { pixelText } from "./text.ts";
 import { P } from "./palette.ts";
@@ -101,13 +101,15 @@ export function propArt(p: Prop, layout: AreaLayout, state: { lit?: boolean; ope
     case "mushroom":
       return mushroom(v);
     case "pumpkin":
-      return pumpkin(v);
+      return pumpkin(v, state.lit ?? true, surfaceHeight(layout, p));
+    case "broom":
+      return broom();
     case "fence":
       return fence(p.facing ?? "+j", v);
     case "hut":
-      return hut(v);
+      return hut(v, state.lit ?? true);
     case "lantern":
-      return lantern();
+      return lantern(state.lit ?? true);
     case "log":
       return log(p.facing ?? "+j");
     case "rope":
@@ -196,6 +198,17 @@ export class Forge {
 
   ring(frame: number): SpriteArt {
     return this.art(`ring:${frame}`, () => ring(frame));
+  }
+
+  witchFlying(frame: number, flip: boolean): SpriteArt {
+    return this.art(`witchfly:${frame}:${flip}`, () => {
+      const a = witchFlying(frame);
+      return flip ? { buf: a.buf.flipX(), ax: a.buf.w - 1 - a.ax, ay: a.ay } : a;
+    });
+  }
+
+  bat(frame: number): SpriteArt {
+    return this.art(`bat:${frame}`, () => bat(frame));
   }
 
   heroArrow(): SpriteArt {

@@ -8,7 +8,7 @@ Built for **Kiroween 2026** (category: Frankenstein).
 
 ## Status
 
-This is the client prototype. It runs entirely in the browser on the demo Realm **Hollowmere Inc.**, with scripted activity standing in for the server. The server, CLI, ACP Familiar bridge, and MCP server described in `.kiro/specs/` are not built yet.
+This is the client prototype. It runs entirely in the browser on the demo Realm **Hollowmere Inc.**, with scripted activity standing in for the server. The server, CLI, ACP Familiar bridge, and MCP server are specified in `.kiro/specs/repo-realm/` (requirements, design, and a dated task plan) and not built yet.
 
 ## Run it
 
@@ -30,11 +30,18 @@ Open http://localhost:5173 and choose **Enter as Guest** (or go straight to http
 | F | Summon your Kiro Familiar (inside a Crypt) |
 | Q, 1–4 | Emotes, high-five |
 | C | Your Adventurer Card |
+| E at a window | Look outside: the time and the sky |
 | Enter | Chat |
 | + / − or mouse wheel | Zoom |
 | Esc | Settings |
 
 The **Demo guide** panel on the right plays the demo moments in order: a broken test raises a Ghost, a fix banishes it, a failing PR summons the Merge Lich, fixes open the Vault, Kiro asks permission to run tests, then the Tavern and Roll the Dice in the Forest.
+
+## Time of day and Halloween
+
+The world follows your own clock. Windows show the sky outside (night with a moon and snow, dawn, day, dusk), and the Haunted Forest brightens by day. Wherever daylight reaches (outdoors, or a room with a window), the hearth, candles, lanterns and jack-o'-lanterns go out while the sun is up and light one by one at dusk; a cold hearth smoulders and smokes. Crypts are underground with no windows, so their torches stay lit at every hour unless a Room is haunted. Click the clock under the counters to switch to **Fast cycle** (a whole day every 4 minutes) or pick an hour.
+
+For Kiroween the world is dressed with jack-o'-lanterns, pumpkin piles and garlands. Hazel the Hedge Witch brews at the Tavern cauldron and reads your Guild's fortune from its real Ghosts and Gremlins. Morwen of the Wood keeps the Forest campfire and will roll the dice for your next quest. At night a witch on a broomstick crosses the Forest sky and bats circle overhead.
 
 ## How the art works
 

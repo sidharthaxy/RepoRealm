@@ -1,3 +1,4 @@
+import { daylightAt, formatHour, PHASE_LABEL } from "@reporealm/shared";
 import { useEffect, useState } from "react";
 import { game } from "../game/Game.ts";
 import { useUi } from "../store/ui.ts";
@@ -76,7 +77,28 @@ export function Counters() {
         ))}
       </div>
       <div className="ink-text-sm pr-1 font-pixel text-[10px] text-parch-300">{areaKind === "crypt" ? "IN THIS CRYPT" : "ACROSS YOUR GUILD'S CRYPTS"}</div>
+      <Clock />
     </div>
+  );
+}
+
+/** Time of day. Windows and the outdoors show it too; click to change the clock. */
+export function Clock() {
+  const hour = useUi((s) => s.hour);
+  const areaKind = useUi((s) => s.areaKind);
+  const dl = daylightAt(hour);
+  const underground = areaKind === "crypt";
+  return (
+    <button
+      onClick={() => useUi.getState().set({ panel: { kind: "settings" } })}
+      className="mt-1 flex cursor-pointer items-center gap-2 border-0 bg-ink/55 px-2.5 py-1 shadow-[0_0_0_2px_#1a1220]"
+      title="Time of day (click to change the clock)"
+      aria-label={`Time of day: ${formatHour(hour)}, ${PHASE_LABEL[dl.phase]}`}
+    >
+      <Icon name={dl.phase === "night" ? "moon" : "sun"} size={18} />
+      <span className="ink-text font-pixel text-[13px] text-glint">{formatHour(hour)}</span>
+      <span className="ink-text-sm font-pixel text-[10px] text-parch-300">{PHASE_LABEL[dl.phase].toUpperCase()}{underground ? " · UNDERGROUND" : ""}</span>
+    </button>
   );
 }
 

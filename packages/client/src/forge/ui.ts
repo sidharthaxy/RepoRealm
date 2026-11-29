@@ -185,7 +185,10 @@ export type IconName =
   | "star"
   | "lock"
   | "scroll"
-  | "creature";
+  | "creature"
+  | "sun"
+  | "moon"
+  | "pumpkin";
 
 /** 16 × 16 icons, drawn small and scaled by CSS. */
 export function icon(name: IconName): PixelBuffer {
@@ -339,6 +342,32 @@ export function icon(name: IconName): PixelBuffer {
       b.rect(3, 7, 10, 8, P.gold[3]!);
       b.ring(4, 1, 8, 10, P.iron[4]!);
       b.rect(7, 10, 2, 3, P.ink);
+      b.outline(P.ink);
+      break;
+    case "sun":
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        b.line(8 + Math.cos(a) * 5, 8 + Math.sin(a) * 5, 8 + Math.cos(a) * 7, 8 + Math.sin(a) * 7, P.gold[4]!);
+      }
+      b.ellipse(4, 4, 8, 8, P.gold[4]!);
+      b.ellipse(5, 5, 4, 4, P.gold[5]!);
+      b.outline(P.ink);
+      break;
+    case "moon":
+      b.ellipse(2, 2, 12, 12, P.snow[2]!);
+      b.ellipse(6, 0, 11, 11, 0);
+      for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if (b.get(x, y) !== 0 && (x - 6) ** 2 + (y - 5) ** 2 < 30) b.put(x, y, 0);
+      b.put(4, 9, P.snow[0]!);
+      b.put(5, 11, P.snow[0]!);
+      b.outline(P.ink);
+      break;
+    case "pumpkin":
+      b.ellipse(1, 4, 14, 11, P.pumpkin[3]!);
+      for (const x of [5, 8, 11]) b.vline(x, 5, 13, P.pumpkin[2]!);
+      b.rect(7, 1, 2, 4, P.leaf[3]!);
+      b.poly([[3, 9], [6, 9], [4.5, 6]], P.fire[4]!);
+      b.poly([[10, 9], [13, 9], [11.5, 6]], P.fire[4]!);
+      b.rect(4, 11, 8, 2, P.fire[4]!);
       b.outline(P.ink);
       break;
   }

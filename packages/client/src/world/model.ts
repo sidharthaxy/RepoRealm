@@ -31,6 +31,8 @@ export interface CharacterEntity extends Base {
   path?: { x: number; y: number }[];
   /** Pose held until this time (emotes). */
   poseUntil?: number;
+  /** Pose a stationary resident holds when idle (a witch casting over her cauldron). */
+  idlePose?: Pose;
   /** Wander home and radius for idle NPCs. */
   home?: { x: number; y: number; r: number };
   nextWander?: number;
@@ -135,4 +137,6 @@ export interface WorldState {
   /** Whether the local player is a visitor (Foyer only). */
   visitor: boolean;
   epoch: number;
+  /** Time of day for this viewer, 0–24. Windows and the outdoors follow it. */
+  hour: number;
 }

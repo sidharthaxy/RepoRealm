@@ -330,6 +330,97 @@ export function lich(frame: number): MonsterArt {
   return { buf: b, ax: 30, ay: 64 };
 }
 
+/** A witch on a broomstick, flying right (mirror for left). Two frames of cape and hem. */
+export function witchFlying(frame: number): MonsterArt {
+  // Draw into a scratch buffer with 9 px of headroom for the hat tip, then return it.
+  const out = new PixelBuffer(34, 30);
+  const b = {
+    line: (x0: number, y0: number, x1: number, y1: number, c: number) => out.line(x0, y0 + 9, x1, y1 + 9, c),
+    vline: (x: number, y0: number, y1: number, c: number) => out.vline(x, y0 + 9, y1 + 9, c),
+    hline: (x0: number, x1: number, y: number, c: number) => out.hline(x0, x1, y + 9, c),
+    rect: (x: number, y: number, w: number, h: number, c: number) => out.rect(x, y + 9, w, h, c),
+    set: (x: number, y: number, c: number) => out.set(x, y + 9, c),
+    ellipse: (x: number, y: number, w: number, h: number, c: number) => out.ellipse(x, y + 9, w, h, c),
+    poly: (pts: [number, number][], c: number) => out.poly(pts.map(([x, y]) => [x, y + 9] as [number, number]), c),
+    rim: (c: number, dx: number, dy: number) => out.rim(c, dx, dy),
+    outline: (c: number) => out.outline(c),
+  };
+  const f = frame % 2;
+  // Broom: handle and a fan of straw at the back.
+  b.line(4, 15, 31, 12, P.wood[2]!);
+  b.line(4, 16, 31, 13, P.wood[3]!);
+  for (let k = 0; k < 6; k++) b.line(5, 15, 0, 11 + k * 1.6 + f * 0.6, P.thatch[3 - (k % 2)]!);
+  b.vline(5, 13, 17, P.crimson[3]!);
+  // Cape streaming behind.
+  b.poly(
+    [
+      [14, 6],
+      [17, 6],
+      [16, 13],
+      [6, 12 - f * 2],
+      [9, 9],
+    ],
+    P.violet[1]!,
+  );
+  // Robe over the broom, a pointed boot in front.
+  b.poly(
+    [
+      [14, 5],
+      [20, 5],
+      [22, 14],
+      [12, 14],
+    ],
+    P.violet[2]!,
+  );
+  b.rect(21, 14, 4, 2, P.iron[1]!);
+  b.set(25, 14, P.iron[1]!);
+  // Arm gripping the handle.
+  b.line(19, 7, 24, 12, P.violet[2]!);
+  b.rect(24, 11, 2, 2, P.gremlin[3]!);
+  // Head (green-skinned) and long hair.
+  b.ellipse(15, 0, 7, 7, P.gremlin[3]!);
+  b.set(20, 3, P.ink);
+  b.set(21, 5, P.gremlin[2]!);
+  b.rect(13, 2, 3, 7 + f, P.iron[1]!);
+  // Pointed hat bent backward.
+  b.ellipse(12, 0, 13, 3, P.iron[1]!);
+  b.poly(
+    [
+      [14, 1],
+      [21, 1],
+      [12, -7],
+    ],
+    P.iron[1]!,
+  );
+  b.hline(15, 20, 0, P.pumpkin[3]!);
+  b.rim(P.violet[3]!, -1, -1);
+  b.outline(P.ink);
+  return { buf: out, ax: 17, ay: 20 };
+}
+
+/** A small bat, wings up (frame 0) or down (frame 1). */
+export function bat(frame: number): MonsterArt {
+  const b = new PixelBuffer(13, 7);
+  const c = P.violet[0]!;
+  b.rect(5, 2, 3, 3, c);
+  b.set(5, 1, c);
+  b.set(7, 1, c);
+  if (frame % 2 === 0) {
+    b.line(4, 3, 0, 0, c);
+    b.line(4, 4, 1, 2, c);
+    b.line(8, 3, 12, 0, c);
+    b.line(8, 4, 11, 2, c);
+  } else {
+    b.line(4, 3, 0, 5, c);
+    b.line(4, 2, 1, 4, c);
+    b.line(8, 3, 12, 5, c);
+    b.line(8, 2, 11, 4, c);
+  }
+  b.set(5, 3, P.crimson[4]!);
+  b.set(7, 3, P.crimson[4]!);
+  return { buf: b, ax: 6, ay: 3 };
+}
+
 export type CreatureSize = "S" | "M" | "L";
 
 export function creature(size: CreatureSize, frame: number): MonsterArt {

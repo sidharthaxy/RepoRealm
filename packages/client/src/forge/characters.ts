@@ -17,7 +17,7 @@ export const POSE_FRAMES: Record<Pose, number> = { idle: 2, walk: 4, sit: 1, cas
 export type HairStyle = "spiky" | "long" | "bob" | "bun" | "pony" | "bald" | "curly" | "swept";
 export type Outfit = "tunic" | "robe" | "apron" | "vest";
 export type Hat = "none" | "wizard" | "hood" | "feather" | "goggles" | "circlet" | "witch" | "bandana";
-export type Item = "none" | "sword" | "staff" | "lute" | "wrench" | "wand" | "soulflame" | "mug";
+export type Item = "none" | "sword" | "staff" | "lute" | "wrench" | "wand" | "soulflame" | "mug" | "broom";
 
 export interface Look {
   skin: Ramp;
@@ -42,6 +42,9 @@ export const SKINS: Ramp[] = [
   ramp("#3a1e14", "#6e3e24", "#94583a", "#b87a54"),
   ramp("#24120c", "#4a2818", "#6a3c24", "#8c5636"),
 ];
+
+/** Kept out of SKINS so no Adventurer is ever drawn green by accident. */
+const GREEN_SKIN: Ramp = ramp("#1e3a14", "#3e6a24", "#6ea23a", "#9ccb52");
 
 export const HAIRS: Record<string, Ramp> = {
   orange: ramp("#5a1a08", "#a8401a", "#e8702a", "#ffa850"),
@@ -72,6 +75,8 @@ const CLOTH: Record<string, Ramp> = {
   gray: ramp("#1c1c24", "#34343e", "#50505e", "#747488"),
   cream: ramp("#6e5a3e", "#a8906a", "#d8c49a", "#f4e6c4"),
   plum: ramp("#2a0e24", "#4a1a40", "#7a2a62", "#a84a8a"),
+  orange: ramp("#4a1a08", "#8a3410", "#c85a18", "#f08a2a"),
+  moss: ramp("#14240f", "#2e4e1e", "#4a7a2a", "#6ea23a"),
 };
 
 /** The default costume for each Class. Hair and skin come from the person. */
@@ -130,6 +135,23 @@ export const LOOKS = {
       hatColor: CLOTH.red!,
       beard: true,
       item: "mug",
+    };
+  },
+  /** The two resident witches: Hazel brews in the Tavern, Morwen keeps the Haunted Forest. */
+  witch(who: "hazel" | "morwen"): Look {
+    const forest = who === "morwen";
+    return {
+      skin: forest ? GREEN_SKIN : SKINS[0]!,
+      hair: forest ? HAIRS.black! : HAIRS.red!,
+      hairStyle: "long",
+      top: forest ? CLOTH.black! : CLOTH.plum!,
+      bottom: CLOTH.black!,
+      boots: CLOTH.black!,
+      accent: forest ? CLOTH.moss! : CLOTH.orange!,
+      outfit: "robe",
+      hat: "witch",
+      hatColor: forest ? CLOTH.black! : CLOTH.violet!,
+      item: forest ? "broom" : "soulflame",
     };
   },
   withHair(look: Look, hair: keyof typeof HAIRS, style: HairStyle, skin = 0): Look {
@@ -475,16 +497,23 @@ function hatLayer(look: Look, view: View, b: number): PixelBuffer {
       break;
     }
     case "witch": {
-      l.ellipse(0, y + 1, 24, 5, r[2]!);
+      // Wide brim, a tall cone with a crooked tip, and a band with a gold buckle.
+      l.ellipse(0, y + 1, 25, 5, r[2]!);
       l.poly(
         [
           [6, y + 3],
           [18, y + 3],
-          [9, y - 12],
+          [13, y - 7],
+          [8, y - 13],
+          [10, y - 6],
         ],
         r[2]!,
       );
       shade(l, r);
+      l.rect(6, y + 1, 12, 2, look.accent[2]!);
+      l.hline(6, 17, y + 1, look.accent[3]!);
+      l.rect(11, y + 1, 3, 2, P.gold[4]!);
+      l.set(12, y + 1, P.ink);
       break;
     }
     case "bandana": {
@@ -721,6 +750,17 @@ function itemLayer(look: Look, view: View, g: Geo, pose: Pose, frame: number): {
       front.rect(hx, hy - 1, 4, 5, P.wood[3]!);
       front.rect(hx, hy - 2, 4, 1, P.paper[4]!);
       front.vline(hx + 4, hy, hy + 2, P.wood[2]!);
+      break;
+    }
+    case "broom": {
+      // Held upright beside the body: a long handle and a straw head on the floor.
+      const t = view === "front" ? front : behind;
+      const bx = hx + 1;
+      const top = Math.round(nearUp ? hy - 8 : y - 12);
+      t.vline(bx, top, 31, P.wood[3]!);
+      t.vline(bx + 1, top + 1, 31, P.wood[2]!);
+      for (let k = -3; k <= 3; k++) t.line(bx, 31, bx + k, 36, P.thatch[3 + (k % 2 === 0 ? 1 : 0)]!);
+      t.hline(bx - 1, bx + 2, 31, P.crimson[3]!);
       break;
     }
     default:

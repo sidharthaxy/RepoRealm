@@ -152,7 +152,42 @@ Every tile, prop, character, icon, and UI frame is drawn at start-up by determin
 4. Characters are built from layers (legs, body, arms, head, face, hair or hat, held item) driven by a Class costume and a frame number.
 5. Fonts come from Fontsource packages (SIL OFL), listed in `assets/LICENSES.md`.
 
-## 10. Screens
+## 10. Time of day
+
+The world follows the viewer's own clock by default. Settings offer **Follow my clock**, **Fast cycle** (a whole day every 4 minutes), and **Pick an hour**. The HUD shows a clock chip with a sun or moon icon, the time, and the phase.
+
+| Phase | Hours | Sky in the windows | Light through the windows |
+|---|---|---|---|
+| Night | 20:00–05:00 | deep blue glass, full moon, falling snow | cold moonlight (#6a8ad8) |
+| Dawn | 05:00–08:00, peak 06:30 | pink to lavender bands, a low sun | rose (#ffb8a0) |
+| Day | 08:00–17:00 | pale blue bands, soft clouds, a small sun | warm sun (#fff2d6), wider and brighter |
+| Dusk | 17:00–20:00, peak 18:30 | orange to violet bands, first stars | amber (#ff9a5a) |
+
+Skies are quantised into five bands with a checker dither on band edges, so they read as painted pixel art rather than gradients. The window frame, mullions, and the snow on the outer ledge never change; only the glass crossfades between keyframes.
+
+**Where daylight reaches.** Outdoors (the Haunted Forest), and indoor Areas with at least one window (the Tavern, every Guild Hall). Crypts are underground with no windows: their lighting never changes with the clock, and their torches answer only to Room health.
+
+**Fire follows daylight.** In a daylit Area, candles, sconces, candelabras, the hearth, campfires, lanterns, hut windows, and jack-o'-lanterns burn only while the sun is below their own threshold (0.25 to 0.5, chosen by a hash of the light), so at dusk they come on one by one and at dawn they go out one by one. A cold hearth or campfire keeps a faint ember glow and sends up a thin curl of smoke. Magic light never changes: Portals, Waystones, cauldrons, Ghosts, and the Kiro Familiar glow at any hour.
+
+**Ambient.** Daylit Areas blend their ambient light between night and day values (Tavern #8c7c8e → #faf2e4, Hall #8a8296 → #f6f0e6, Forest #5c6c86 → #fff8ea), with rose at dawn and amber at dusk. Forest mist thins by about three-quarters in full daylight.
+
+**Looking outside.** Standing at a window and pressing E describes the sky and time ("Dusk, 18:20. The sky over Hollowmere burns orange, and the lamps are being lit.").
+
+## 11. Halloween dressing
+
+| Element | Where | Notes |
+|---|---|---|
+| Jack-o'-lanterns | Tavern bar and feast table, beside the Tavern door; Guild Hall beside the Tavern door, Forest gate, and every Portal; Crypt Lobby entrance; Forest hut doors and path sides | small (variant 3), big (4), and a pumpkin pile topped with a jack (5); triangle eyes and a toothy grin that glow when lit and read as dark hollows when not |
+| Garlands | along both back walls of the Tavern and every Guild Hall | sagging string between brass pins; orange and purple pennants with a tiny pumpkin every third charm |
+| Hazel the Hedge Witch | Tavern, at the cauldron beside the hearth | plum robe, violet witch hat with an orange band and gold buckle, green magic in hand; talk to her for a fortune drawn from your Guild's real Ghost and Gremlin counts |
+| Morwen of the Wood | Haunted Forest, at the campfire pot | green skin, black robe and hat with a moss band, holds a broom; talk to her to open Roll the Dice |
+| Brooms | leaning by Hazel's cauldron and at the witch's hut | straw fan bound with red twine |
+| Flying witch | Forest sky at night | crosses the view every 22 seconds with a ground shadow; drawn above the lightmap so she reads against the dark |
+| Bats | Forest after dark, Crypts always | small violet silhouettes with red eyes, circling |
+
+Residents are scripted characters, not coworkers: they never trigger encounters, cards, or high-fives.
+
+## 12. Screens
 
 | Screen | Contents |
 |---|---|
