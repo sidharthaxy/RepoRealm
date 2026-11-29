@@ -1,0 +1,934 @@
+import type { AreaLayout, Prop } from "@reporealm/shared";
+import { hashString } from "@reporealm/shared";
+import { Application, Container, Graphics, Rectangle, RenderTexture, Sprite, Texture } from "pixi.js";
+import { bakeBackdrop, BAKED_PROPS, wallBlock } from "../forge/ground.ts";
+import { Forge, fogTexture, lightTexture, propArt, toTexture, type SpriteArt } from "../forge/index.ts";
+import { HH, HW, isoX, isoY } from "../forge/iso.ts";
+import { P } from "../forge/palette.ts";
+import { hex } from "../forge/color.ts";
+import { AMBIENT, layoutLights, type LightDef } from "./lights.ts";
+import type { Entity, FxEvent, WorldState } from "./model.ts";
+import { POSE_FRAMES } from "../forge/characters.ts";
+import type { FamiliarPose } from "../forge/monsters.ts";
+
+const NATIVE_W = 480;
+const NATIVE_H = 270;
+
+interface PropView {
+  sprites: Sprite[];
+  prop: Prop;
+  tall: boolean;
+  z: number;
+}
+
+interface EntityView {
+  root: Container;
+  body: Sprite;
+  shadow: Sprite;
+  name?: Sprite;
+  nameText?: string;
+  bubble?: Sprite;
+  bubbleKind?: string;
+  bar?: Graphics;
+  badge?: Sprite;
+  ring?: Sprite;
+  seed: number;
+}
+
+interface Particle {
+  s: Sprite;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  max: number;
+  fade: boolean;
+}
+
+interface Floater {
+  s: Sprite;
+  x: number;
+  y: number;
+  life: number;
+}
+
+interface FlameView {
+  s: Sprite;
+  light: LightDef;
+  size: "s" | "m" | "l" | "hearth";
+}
+
+interface Occluder {
+  s: Sprite;
+  z: number;
+  rect: { x: number; y: number; w: number; h: number };
+}
+
+/** Draws WorldState. Owns no game state. */
+export class IsoRenderer {
+  readonly app = new Application();
+  readonly forge = new Forge();
+  private host!: HTMLElement;
+  private dpr = 1;
+  private zoomDev = 3;
+  zoomBias = 0;
+  private viewW = NATIVE_W;
+  private viewH = NATIVE_H;
+
+  private sceneRT!: RenderTexture;
+  private lightRT!: RenderTexture;
+  private view = new Container();
+  private sceneSprite!: Sprite;
+  private lightSprite!: Sprite;
+  private glowLayer = new Container();
+  private fogLayer = new Container();
+  private labelLayer = new Container();
+
+  private world = new Container();
+  private backdrop = new Container();
+  private backFx = new Container();
+  private objects = new Container();
+  private lightLayer = new Container();
+  private ambient = new Sprite(Texture.WHITE);
+  private lightTex!: Texture;
+  private fogTex!: Texture;
+
+  private layoutId = "";
+  private layout: AreaLayout | null = null;
+  private props: PropView[] = [];
+  private occluders: Occluder[] = [];
+  private lights: LightDef[] = [];
+  private lightSprites: Sprite[] = [];
+  private glowSprites: Sprite[] = [];
+  private flames: FlameView[] = [];
+  private overlays: { s: Sprite; frames: Texture[]; fps: number }[] = [];
+  private staticLabels: { s: Sprite; x: number; y: number; near?: { x: number; y: number; r: number } }[] = [];
+  private fog: { s: Sprite; x: number; y: number; room?: string; drift: number; base: number }[] = [];
+  private entities = new Map<string, EntityView>();
+  private particles: Particle[] = [];
+  private floaters: Floater[] = [];
+  private seenFx = new WeakSet<FxEvent>();
+  private torchProps = new Map<string, { view: PropView; lit: boolean }>();
+  private vaultViews: PropView[] = [];
+  private vaultOpen = false;
+  private chestViews = new Map<string, Sprite>();
+
+  camX = 0;
+  camY = 0;
+  private camInit = false;
+  reducedEffects = false;
+  showNames = true;
+
+  async init(host: HTMLElement): Promise<void> {
+    this.host = host;
+    this.dpr = Math.min(3, window.devicePixelRatio || 1);
+    await this.app.init({
+      resizeTo: host,
+      background: "#0b0a10",
+      antialias: false,
+      resolution: this.dpr,
+      autoDensity: true,
+      preference: "webgl",
+    });
+    host.appendChild(this.app.canvas);
+    this.app.canvas.style.imageRendering = "pixelated";
+
+    this.lightTex = Texture.from(lightTexture());
+    this.lightTex.source.scaleMode = "linear";
+    this.fogTex = Texture.from(fogTexture());
+    this.fogTex.source.scaleMode = "linear";
+
+    this.world.addChild(this.backdrop, this.backFx, this.objects);
+    this.objects.sortableChildren = true;
+    this.lightLayer.addChild(this.ambient);
+
+    this.sceneRT = RenderTexture.create({ width: NATIVE_W + 2, height: NATIVE_H + 2, scaleMode: "nearest" });
+    this.lightRT = RenderTexture.create({ width: NATIVE_W + 2, height: NATIVE_H + 2, scaleMode: "nearest" });
+    this.sceneSprite = new Sprite(this.sceneRT);
+    this.lightSprite = new Sprite(this.lightRT);
+    this.lightSprite.blendMode = "multiply";
+    this.glowLayer.blendMode = "add";
+    this.view.addChild(this.sceneSprite, this.lightSprite, this.glowLayer, this.fogLayer, this.labelLayer);
+    this.app.stage.addChild(this.view);
+    this.resize();
+    window.addEventListener("resize", () => this.resize());
+  }
+
+  private resize(): void {
+    const w = this.host.clientWidth;
+    const h = this.host.clientHeight;
+    const auto = Math.max(2, Math.floor(Math.min((w * this.dpr) / NATIVE_W, (h * this.dpr) / NATIVE_H)));
+    this.zoomDev = Math.max(2, auto + this.zoomBias);
+    const zoom = this.zoomDev / this.dpr;
+    this.viewW = Math.ceil(w / zoom) + 1;
+    this.viewH = Math.ceil(h / zoom) + 1;
+    this.sceneRT.resize(this.viewW + 2, this.viewH + 2);
+    this.lightRT.resize(this.viewW + 2, this.viewH + 2);
+    this.view.scale.set(zoom);
+  }
+
+  setZoomBias(delta: number): void {
+    this.zoomBias = Math.max(-1, Math.min(3, this.zoomBias + delta));
+    this.resize();
+  }
+
+  get zoom(): number {
+    return this.zoomDev / this.dpr;
+  }
+
+  /* ---------------- Area building ---------------- */
+
+  private clearArea(): void {
+    for (const c of [this.backdrop, this.backFx, this.objects, this.glowLayer, this.fogLayer, this.labelLayer]) {
+      for (const child of c.removeChildren()) child.destroy({ children: true });
+    }
+    for (const s of this.lightSprites) s.destroy();
+    this.lightSprites = [];
+    this.glowSprites = [];
+    this.props = [];
+    this.occluders = [];
+    this.flames = [];
+    this.overlays = [];
+    this.staticLabels = [];
+    this.fog = [];
+    this.entities.clear();
+    this.particles = [];
+    this.floaters = [];
+    this.torchProps.clear();
+    this.vaultViews = [];
+    this.chestViews.clear();
+    this.camInit = false;
+  }
+
+  private buildArea(state: WorldState): void {
+    this.clearArea();
+    const layout = state.layout;
+    this.layout = layout;
+    this.layoutId = layout.id;
+    this.vaultOpen = state.vaultOpen;
+
+    // Backdrop.
+    const bd = bakeBackdrop(layout);
+    const bdSprite = new Sprite(toTexture(bd.buf));
+    bdSprite.position.set(-bd.ox, -bd.oy);
+    this.backdrop.addChild(bdSprite);
+    for (const o of bd.overlays) {
+      const frames = o.frames.map((f) => toTexture(f));
+      const s = new Sprite(frames[0]!);
+      s.position.set(o.x - bd.ox, o.y - bd.oy);
+      this.backFx.addChild(s);
+      this.overlays.push({ s, frames, fps: o.fps });
+    }
+
+    // Free-standing wall blocks (crypt).
+    for (let j = 0; j < layout.h; j++)
+      for (let i = 0; i < layout.w; i++) {
+        if (!layout.wallH[j * layout.w + i]) continue;
+        const a = wallBlock(layout, i, j);
+        const s = new Sprite(toTexture(a.buf));
+        const z = (i + j + 1) * 100;
+        s.position.set(Math.round(isoX(i, j) - a.ax), Math.round(isoY(i, j) - a.ay));
+        s.zIndex = z;
+        this.objects.addChild(s);
+        if (layout.wallH[j * layout.w + i]! > 20) this.occluders.push({ s, z, rect: { x: s.x, y: s.y, w: a.buf.w, h: a.buf.h } });
+      }
+
+    // Props.
+    for (const p of layout.props) {
+      if (BAKED_PROPS.has(p.kind)) continue;
+      this.addProp(p, state);
+    }
+
+    // Static lights and flames.
+    this.lights = layoutLights(layout);
+    for (const l of this.lights) {
+      const ls = new Sprite(this.lightTex);
+      ls.anchor.set(0.5);
+      ls.blendMode = "add";
+      ls.tint = l.color;
+      this.lightLayer.addChild(ls);
+      this.lightSprites.push(ls);
+      const gs = new Sprite(this.lightTex);
+      gs.anchor.set(0.5);
+      gs.tint = l.color;
+      gs.visible = !!l.glow;
+      this.glowLayer.addChild(gs);
+      this.glowSprites.push(gs);
+      if (l.flame) {
+        const art = this.forge.flame(l.flame, 0);
+        const fs = new Sprite(art.tex);
+        const fx = l.fx ?? l.px;
+        const fy = l.fy ?? l.py;
+        fs.position.set(Math.round(fx - art.ax), Math.round(fy - art.ay));
+        const owner = l.propId ? this.props.find((v) => v.prop.id === l.propId) : undefined;
+        if (owner) {
+          fs.zIndex = owner.z + 3;
+          this.objects.addChild(fs);
+        } else this.backFx.addChild(fs);
+        this.flames.push({ s: fs, light: l, size: l.flame });
+      }
+    }
+
+    // Static world labels: topic signs, Room signs, portals, doors.
+    for (const p of layout.props) {
+      if (p.kind === "sign" && p.label) {
+        const [x, y] = p.facing ? [isoX(p.i + 0.5, p.j + 1), isoY(p.i + 0.5, p.j + 1, 32)] : [isoX(p.i + 0.5, p.j + 0.5), isoY(p.i + 0.5, p.j + 0.5, 30)];
+        this.addStaticLabel(p.label, x, y, p.facing ? hex("#ffd870") : P.glint, { x: p.i + 0.5, y: p.j + 0.5, r: p.facing ? 7 : 3.5 });
+      }
+      if (p.kind === "archway" && p.label) this.addStaticLabel(p.label, isoX(p.i + 1, p.j + 1), isoY(p.i + 1, p.j + 1, 40), hex("#ffd870"));
+    }
+    for (const wall of layout.backWalls)
+      for (const d of wall.decor) {
+        if (!d.label) continue;
+        const mid = d.at + d.width / 2;
+        const [wi, wj] = wall.side === "j0" ? [mid, 0] : [0, mid];
+        // Door and portal names fade in as you approach, so they never crowd the HUD.
+        const nearPt = wall.side === "j0" ? { x: mid, y: 1.5, r: 7 } : { x: 1.5, y: mid, r: 7 };
+        this.addStaticLabel(d.label, isoX(wi, wj), isoY(wi, wj, d.z1 + 6), d.kind === "portal" ? hex("#9ad8ff") : hex("#ffd870"), nearPt);
+      }
+
+    // Fog.
+    const fogCount = layout.theme === "forest" ? 26 : layout.theme === "crypt" ? 0 : 0;
+    for (let k = 0; k < fogCount; k++) {
+      const i = (hashString(`${layout.id}:fog:${k}`) % 1000) / 1000;
+      const j = (hashString(`${layout.id}:fog2:${k}`) % 1000) / 1000;
+      this.addFog(isoX(i * layout.w, j * layout.h), isoY(i * layout.w, j * layout.h, 4), 0.16, undefined, k);
+    }
+    for (const r of layout.rooms) {
+      for (let k = 0; k < 5; k++) {
+        const h1 = (hashString(`${r.id}:f${k}`) % 1000) / 1000;
+        const h2 = (hashString(`${r.id}:g${k}`) % 1000) / 1000;
+        this.addFog(isoX(r.i + 1 + h1 * (r.w - 2), r.j + 1 + h2 * (r.d - 2)), isoY(r.i + 1 + h1 * (r.w - 2), r.j + 1 + h2 * (r.d - 2), 3), 0.42, r.id, k);
+      }
+    }
+    this.ambient.tint = AMBIENT[layout.theme];
+  }
+
+  private addFog(x: number, y: number, base: number, room: string | undefined, k: number): void {
+    const s = new Sprite(this.fogTex);
+    s.anchor.set(0.5);
+    s.scale.set(1.6 + (k % 3) * 0.5);
+    s.tint = room !== undefined ? 0x9ad0a0 : 0xa8b8c8;
+    s.alpha = 0;
+    this.fogLayer.addChild(s);
+    this.fog.push({ s, x, y, room, drift: k * 1.7, base });
+  }
+
+  private addStaticLabel(text: string, x: number, y: number, color: number, near?: { x: number; y: number; r: number }): void {
+    const art = this.forge.text(text, color);
+    const s = new Sprite(art.tex);
+    s.anchor.set(0.5, 1);
+    this.labelLayer.addChild(s);
+    this.staticLabels.push({ s, x, y, near });
+  }
+
+  private propZ(p: Prop): number {
+    const w = p.w ?? 1;
+    const d = p.d ?? 1;
+    let z = (p.i + w / 2 + p.j + d / 2) * 100;
+    if (p.kind === "chair") z += p.facing === "-j" || p.facing === "-i" ? 20 : -5;
+    if (p.kind === "food" || p.kind === "candle") z += 4;
+    if (p.kind === "bones" || p.kind === "cobweb") z -= 40;
+    if (p.kind === "torch" || p.kind === "sign") z = (p.i + p.j + 1.6) * 100;
+    if (p.kind === "vault") z = (p.i + p.j + 1) * 100 + 5;
+    if (p.kind === "archway") z = (p.i + p.j + 1) * 100 + 5;
+    return z;
+  }
+
+  private addProp(p: Prop, state: WorldState): void {
+    const layout = state.layout;
+    const key = `prop:${layout.id}:${p.kind}:${p.variant ?? 0}:${p.facing ?? ""}:${p.connect ?? 0}:${p.kind === "food" || p.kind === "candle" ? `${p.i},${p.j}` : ""}`;
+    const lit = p.kind === "torch" ? (state.haunt.get(p.room ?? "") ?? 0) < 0.5 : true;
+    const open = p.kind === "vault" ? state.vaultOpen : false;
+    const art = this.forge.prop(`${key}:${lit}:${open}`, () => propArt(p, layout, { lit, open }));
+    if (!art) return;
+    const z = this.propZ(p);
+    const sprites: Sprite[] = [];
+    const baseX = Math.round(isoX(p.i, p.j) - art.ax);
+    const baseY = Math.round(isoY(p.i, p.j) - art.ay);
+    if (p.kind === "vault" || p.kind === "archway") {
+      // Slice wide wall-mounted art into one strip per wall tile so it sorts with the wall.
+      const n = p.kind === "vault" ? p.w ?? 3 : p.d ?? 2;
+      for (let k = 0; k < n; k++) {
+        const [x0, x1] = p.kind === "vault" ? [art.ax + isoX(k, 0) - HW, art.ax + isoX(k + 1, 0) + HW] : [art.ax + isoX(0, k + 1) - 2, art.ax + isoX(0, k) + HW + 4];
+        const fx = Math.max(0, Math.floor(x0));
+        const fw = Math.min(art.w, Math.ceil(x1)) - fx;
+        if (fw <= 0) continue;
+        const tex = new Texture({ source: art.tex.source, frame: new Rectangle(fx, 0, fw, art.h) });
+        const s = new Sprite(tex);
+        s.position.set(baseX + fx, baseY);
+        s.zIndex = p.kind === "vault" ? (p.i + k + p.j + 1) * 100 + 5 : (p.i + p.j + k + 1) * 100 + 5;
+        this.objects.addChild(s);
+        sprites.push(s);
+      }
+    } else {
+      const s = new Sprite(art.tex);
+      s.position.set(baseX, baseY);
+      s.zIndex = z;
+      this.objects.addChild(s);
+      sprites.push(s);
+    }
+    const tall = ["tree", "pine", "deadtree", "pillar", "hut", "board", "waystone", "candelabra", "lantern"].includes(p.kind);
+    const view: PropView = { sprites, prop: p, tall, z };
+    this.props.push(view);
+    if (tall) for (const s of sprites) this.occluders.push({ s, z, rect: { x: s.x, y: s.y, w: art.w, h: art.h } });
+    if (p.kind === "torch") this.torchProps.set(p.id, { view, lit });
+    if (p.kind === "vault") this.vaultViews.push(view);
+  }
+
+  private refreshProp(view: PropView, state: WorldState): void {
+    for (const s of view.sprites) s.destroy();
+    this.props = this.props.filter((v) => v !== view);
+    this.occluders = this.occluders.filter((o) => !view.sprites.includes(o.s));
+    this.addProp(view.prop, state);
+  }
+
+  /* ---------------- Entities ---------------- */
+
+  private entityView(e: Entity): EntityView {
+    let v = this.entities.get(e.id);
+    if (v) return v;
+    const root = new Container();
+    const shadowW = e.kind === "lich" ? 30 : e.kind === "creature" && e.size === "L" ? 26 : e.kind === "spike" || e.kind === "chest" ? 0 : 14;
+    const shadow = new Sprite(shadowW ? this.forge.shadow(shadowW).tex : Texture.EMPTY);
+    shadow.alpha = 0.45;
+    if (shadowW) shadow.position.set(-Math.floor(shadowW / 2), -Math.floor(shadowW * 0.21));
+    const body = new Sprite(Texture.EMPTY);
+    root.addChild(shadow, body);
+    this.objects.addChild(root);
+    v = { root, body, shadow, seed: hashString(e.id) % 1000 };
+    this.entities.set(e.id, v);
+    return v;
+  }
+
+  private setBody(v: EntityView, art: SpriteArt, dy = 0): void {
+    v.body.texture = art.tex;
+    v.body.position.set(-art.ax, -art.ay + Math.round(dy));
+  }
+
+  private syncEntities(state: WorldState): void {
+    const t = state.time;
+    const seen = new Set<string>();
+    const me = state.entities.get(state.selfId);
+    const near = (e: Entity, r: number) => !!me && Math.hypot(e.x - me.x, e.y - me.y) < r;
+    for (const e of state.entities.values()) {
+      seen.add(e.id);
+      const v = this.entityView(e);
+      const px = Math.round(isoX(e.x, e.y));
+      const py = Math.round(isoY(e.x, e.y));
+      v.root.position.set(px, py);
+      v.root.zIndex = (e.x + e.y) * 100 + (e.kind === "spike" ? -40 : 10);
+      let label: string | undefined;
+      let labelColor = P.glint;
+      let labelZ = 34;
+      let bubbleKind: string | undefined;
+      switch (e.kind) {
+        case "player":
+        case "npc": {
+          const frames = POSE_FRAMES[e.pose];
+          const fps = e.pose === "walk" ? 8 : e.pose === "idle" ? 1.6 : e.pose === "sit" ? 1.2 : 6;
+          const frame = Math.floor(t * fps + v.seed) % frames;
+          this.setBody(v, this.forge.character(e.id, e.look, e.view, e.pose, frame, e.flip));
+          label = this.showNames && e.kind === "npc" && (near(e, 2.8) || state.highlight === e.id) ? e.name : undefined;
+          labelColor = P.glint;
+          v.shadow.visible = e.pose !== "sit";
+          if (e.bubble && e.bubble.until > t) bubbleKind = e.bubble.kind;
+          if (e.kind === "player") {
+            // Green ring at the feet and a bobbing arrow overhead, like the reference HUD.
+            if (!v.badge) {
+              const ringArt = this.forge.heroRing();
+              const ring = new Sprite(ringArt.tex);
+              ring.position.set(-ringArt.ax, -ringArt.ay);
+              ring.alpha = 0.85;
+              v.root.addChildAt(ring, 0);
+              const arrowArt = this.forge.heroArrow();
+              v.badge = new Sprite(arrowArt.tex);
+              v.badge.pivot.set(arrowArt.ax, arrowArt.ay);
+              this.labelLayer.addChild(v.badge);
+            }
+            const marker = v.badge as Sprite & { wx?: number; wy?: number };
+            marker.wx = px;
+            marker.wy = py - 38 - (e.pose === "sit" ? -4 : 0) + Math.round(Math.sin(t * 4) * 1.5);
+            marker.visible = !bubbleKind;
+          }
+          break;
+        }
+        case "ghost": {
+          const frame = Math.floor(t * 6 + v.seed) % 4;
+          const bob = Math.sin(t * 2.2 + v.seed) * 2 - 7;
+          this.setBody(v, this.forge.ghost(frame), bob);
+          v.body.alpha = 0.9;
+          v.shadow.alpha = 0.3;
+          label = e.claimant ? "claimed" : undefined;
+          labelColor = hex("#9ad8ff");
+          labelZ = 34;
+          break;
+        }
+        case "gremlin":
+          this.setBody(v, this.forge.gremlin(Math.floor(t * 3 + v.seed) % 2, e.flip));
+          label = near(e, 3) || state.highlight === e.id ? `#${e.number}` : undefined;
+          labelColor = hex("#9ccb52");
+          break;
+        case "lich":
+          this.setBody(v, this.forge.lich(Math.floor(t * 2) % 2), Math.sin(t * 1.4) * 1.5);
+          labelZ = 74;
+          break;
+        case "spike": {
+          const cyc = (t * 0.9 + v.seed / 97) % 2.4;
+          const stage = cyc < 1.2 ? 0 : cyc < 1.3 ? 1 : cyc < 2.3 ? 2 : 1;
+          this.setBody(v, this.forge.spike(stage));
+          v.body.position.set(-this.forge.spike(stage).ax + isoX(-0.5, -0.5), -this.forge.spike(stage).ay + isoY(-0.5, -0.5));
+          break;
+        }
+        case "familiar": {
+          const pose: FamiliarPose = e.action === "ask" ? "ask" : e.action === "study" ? "study" : e.action === "cast" ? "cast" : e.action === "attack" ? "attack" : "idle";
+          this.setBody(v, this.forge.familiar(Math.floor(t * 8 + v.seed) % 3, pose, e.flip), Math.sin(t * 3 + v.seed) * 2 - 9);
+          label = e.action !== "follow" ? e.name : undefined;
+          labelColor = hex("#b88aff");
+          labelZ = 42;
+          if (e.bubble && e.bubble.until > t) bubbleKind = e.bubble.kind;
+          if (e.action === "ask") bubbleKind = "alert";
+          break;
+        }
+        case "creature":
+          this.setBody(v, this.forge.creature(e.size, Math.floor(t * 4 + v.seed) % 2, e.flip), e.size === "S" ? 0 : Math.abs(Math.sin(t * 4 + v.seed)) * -2);
+          label = near(e, 3.2) || state.highlight === e.id ? `size ${e.size}` : undefined;
+          labelColor = hex("#ffb444");
+          labelZ = e.size === "L" ? 34 : 28;
+          break;
+        case "chest": {
+          let s = this.chestViews.get(e.id);
+          const art = this.forge.prop(`chest:${e.opened}`, () => propArt({ id: e.id, kind: "chest", i: 0, j: 0 }, state.layout, { open: e.opened }));
+          if (art) {
+            if (!s) {
+              s = v.body;
+              this.chestViews.set(e.id, s);
+            }
+            v.body.texture = art.tex;
+            v.body.position.set(-art.ax + isoX(-0.5, -0.5), -art.ay + isoY(-0.5, -0.5));
+          }
+          break;
+        }
+      }
+      this.syncLabel(v, label, labelColor, px, py - labelZ);
+      this.syncBubble(v, bubbleKind, px, py - labelZ - 6);
+      this.syncBar(v, e, px, py - labelZ);
+      const highlighted = state.highlight === e.id;
+      if (highlighted && !v.ring) {
+        v.ring = new Sprite(this.forge.ring(0).tex);
+        v.ring.position.set(-14, -7);
+        v.root.addChildAt(v.ring, 0);
+      }
+      if (v.ring) {
+        v.ring.visible = highlighted;
+        v.ring.texture = this.forge.ring(Math.floor(t * 3) % 2).tex;
+      }
+    }
+    for (const [id, v] of this.entities) {
+      if (seen.has(id)) continue;
+      v.root.destroy({ children: true });
+      v.name?.destroy();
+      v.bubble?.destroy();
+      v.bar?.destroy();
+      v.badge?.destroy();
+      this.entities.delete(id);
+    }
+  }
+
+  private syncLabel(v: EntityView, text: string | undefined, color: number, x: number, y: number): void {
+    if (!text) {
+      if (v.name) v.name.visible = false;
+      return;
+    }
+    if (!v.name || v.nameText !== `${color}:${text}`) {
+      v.name?.destroy();
+      const art = this.forge.text(text, color);
+      v.name = new Sprite(art.tex);
+      v.name.anchor.set(0.5, 1);
+      v.nameText = `${color}:${text}`;
+      this.labelLayer.addChild(v.name);
+    }
+    v.name.visible = true;
+    (v.name as Sprite & { wx?: number; wy?: number }).wx = x;
+    (v.name as Sprite & { wx?: number; wy?: number }).wy = y;
+  }
+
+  private syncBubble(v: EntityView, kind: string | undefined, x: number, y: number): void {
+    if (!kind) {
+      if (v.bubble) v.bubble.visible = false;
+      return;
+    }
+    if (!v.bubble || v.bubbleKind !== kind) {
+      v.bubble?.destroy();
+      const art = this.forge.bubble(kind as never);
+      v.bubble = new Sprite(art.tex);
+      v.bubble.pivot.set(art.ax, art.ay);
+      v.bubbleKind = kind;
+      this.labelLayer.addChild(v.bubble);
+    }
+    v.bubble.visible = true;
+    (v.bubble as Sprite & { wx?: number; wy?: number }).wx = x + 6;
+    (v.bubble as Sprite & { wx?: number; wy?: number }).wy = y;
+  }
+
+  private syncBar(v: EntityView, e: Entity, x: number, y: number): void {
+    if (e.kind !== "lich") return;
+    if (!v.bar) {
+      v.bar = new Graphics();
+      this.labelLayer.addChild(v.bar);
+    }
+    const w = 40;
+    const fill = Math.round((w - 2) * (e.hp / Math.max(1, e.maxHp)));
+    v.bar.clear();
+    v.bar.rect(0, 0, w, 5).fill(0x1a1220);
+    v.bar.rect(1, 1, w - 2, 3).fill(0x3a1a3a);
+    if (fill > 0) v.bar.rect(1, 1, fill, 3).fill(0xc040c8);
+    if (fill > 0) v.bar.rect(1, 1, fill, 1).fill(0xf08af0);
+    (v.bar as Graphics & { wx?: number; wy?: number }).wx = x - w / 2;
+    (v.bar as Graphics & { wx?: number; wy?: number }).wy = y - 4;
+  }
+
+  /* ---------------- Effects ---------------- */
+
+  private spawnParticle(x: number, y: number, vx: number, vy: number, life: number, color: number, size = 1): void {
+    if (this.reducedEffects && this.particles.length > 40) return;
+    if (this.particles.length > 260) return;
+    const s = new Sprite(Texture.WHITE);
+    s.width = size;
+    s.height = size;
+    s.tint = color;
+    this.glowLayer.addChild(s);
+    this.particles.push({ s, x, y, vx, vy, life, max: life, fade: true });
+  }
+
+  private floatText(text: string, color: number, x: number, y: number): void {
+    const art = this.forge.text(text, color);
+    const s = new Sprite(art.tex);
+    s.anchor.set(0.5, 1);
+    this.labelLayer.addChild(s);
+    this.floaters.push({ s, x, y, life: 1.4 });
+  }
+
+  private handleFx(state: WorldState): void {
+    for (const f of state.fx) {
+      if (this.seenFx.has(f)) continue;
+      this.seenFx.add(f);
+      const x = isoX(f.x, f.y);
+      const y = isoY(f.x, f.y, 12);
+      const burst = (n: number, color: number, speed: number, life: number) => {
+        for (let k = 0; k < n; k++) {
+          const a = (k / n) * Math.PI * 2 + Math.random() * 0.3;
+          this.spawnParticle(x, y, Math.cos(a) * speed * (0.5 + Math.random()), Math.sin(a) * speed * 0.6 - speed * 0.4, life * (0.6 + Math.random() * 0.6), color, k % 4 === 0 ? 2 : 1);
+        }
+      };
+      switch (f.kind) {
+        case "banish":
+          burst(40, 0xd8f4f4, 38, 1.1);
+          burst(16, 0xffd870, 26, 1.3);
+          this.floatText(f.text ?? "Banished!", hex("#9ad8ff"), x, y - 18);
+          break;
+        case "hit":
+          burst(22, 0xc040c8, 34, 0.9);
+          this.floatText(f.text ?? "-1", hex("#ff6a8a"), x, y - 52);
+          break;
+        case "teleport":
+          for (let k = 0; k < 36; k++) this.spawnParticle(x + Math.cos(k) * 10, y + 10, Math.cos(k) * 4, -20 - Math.random() * 30, 1, 0x5ad0ff, 1);
+          break;
+        case "sparkle":
+        case "highfive":
+          burst(24, 0xffd870, 30, 0.9);
+          if (f.text) this.floatText(f.text, hex("#ffd870"), x, y - 30);
+          break;
+        case "vault":
+          burst(70, 0xffd870, 50, 1.6);
+          this.floatText(f.text ?? "The Vault opens!", hex("#ffd870"), x, y - 40);
+          break;
+        case "fizzle":
+          burst(10, 0x8a8aa0, 14, 0.8);
+          this.floatText(f.text ?? "fizzle", hex("#a8a8c0"), x, y - 30);
+          break;
+        case "claim":
+          burst(12, 0xffd870, 20, 0.7);
+          this.floatText(f.text ?? "Claimed", hex("#ffd870"), x, y - 30);
+          break;
+      }
+    }
+  }
+
+  /* ---------------- Frame ---------------- */
+
+  render(state: WorldState, dt: number): void {
+    if (state.layout.id !== this.layoutId) this.buildArea(state);
+    const layout = state.layout;
+    const t = state.time;
+
+    if (state.vaultOpen !== this.vaultOpen) {
+      this.vaultOpen = state.vaultOpen;
+      for (const v of [...this.vaultViews]) this.refreshProp(v, state);
+      this.vaultViews = this.props.filter((p) => p.prop.kind === "vault");
+    }
+    for (const [, tv] of this.torchProps) {
+      const lit = (state.haunt.get(tv.view.prop.room ?? "") ?? 0) < 0.5;
+      if (lit !== tv.lit) {
+        tv.lit = lit;
+        this.refreshProp(tv.view, state);
+      }
+    }
+    // Re-link torch views after refresh.
+    for (const v of this.props) if (v.prop.kind === "torch") {
+      const tv = this.torchProps.get(v.prop.id);
+      if (tv && tv.view !== v) tv.view = v;
+    }
+
+    this.syncEntities(state);
+    this.handleFx(state);
+
+    // Camera follows the player with a little lag.
+    const self = state.entities.get(state.selfId);
+    if (self) {
+      const tx = isoX(self.x, self.y);
+      const ty = isoY(self.x, self.y) - 18;
+      if (!this.camInit) {
+        this.camX = tx;
+        this.camY = ty;
+        this.camInit = true;
+      } else {
+        const k = 1 - Math.exp(-dt * 6);
+        this.camX += (tx - this.camX) * k;
+        this.camY += (ty - this.camY) * k;
+      }
+    }
+    const ix = Math.floor(this.camX);
+    const iy = Math.floor(this.camY);
+    const fx = this.camX - ix;
+    const fy = this.camY - iy;
+    const ox = Math.floor(this.viewW / 2) - ix + 1;
+    const oy = Math.floor(this.viewH / 2) - iy + 1;
+    this.world.position.set(ox, oy);
+    const zoom = this.zoom;
+    this.view.position.set(Math.round((-fx - 1) * zoom * this.dpr) / this.dpr, Math.round((-fy - 1) * zoom * this.dpr) / this.dpr);
+
+    // Occluders in front of the player fade out.
+    if (self) {
+      const sx = isoX(self.x, self.y);
+      const sy = isoY(self.x, self.y);
+      const sz = (self.x + self.y) * 100 + 10;
+      for (const o of this.occluders) {
+        const over = o.z > sz && sx > o.rect.x && sx < o.rect.x + o.rect.w && sy - 24 < o.rect.y + o.rect.h && sy > o.rect.y;
+        const target = over ? 0.42 : 1;
+        o.s.alpha += (target - o.s.alpha) * Math.min(1, dt * 8);
+      }
+    }
+
+    // Animated overlays and flames.
+    for (const o of this.overlays) o.s.texture = o.frames[Math.floor(t * o.fps) % o.frames.length]!;
+
+    // Room health drives fills, torches, and fog.
+    const hauntOf = (room?: string) => (room === undefined ? 0 : state.haunt.get(room) ?? 0);
+    this.lights.forEach((l, k) => {
+      const ls = this.lightSprites[k]!;
+      const gs = this.glowSprites[k]!;
+      let alpha = l.alpha;
+      let radius = l.radius;
+      const flick = Math.sin(t * 9.1 + l.seed * 1.7) * 0.5 + Math.sin(t * 13.7 + l.seed) * 0.5;
+      if (l.kind === "candle" || l.kind === "torch" || l.kind === "fire" || l.kind === "lantern") {
+        alpha *= 0.9 + flick * 0.08;
+        radius *= 0.97 + flick * 0.03;
+      }
+      if (l.kind === "magic" || l.kind === "portal") alpha *= 0.85 + Math.sin(t * 2 + l.seed) * 0.15;
+      if (l.room !== undefined) {
+        const h = hauntOf(l.room);
+        if (l.kind === "fill") {
+          alpha *= 1 - h * 0.85;
+          ls.tint = h > 0.5 ? 0x7ac0a0 : l.color;
+        } else if (l.kind === "torch") {
+          alpha *= h < 0.5 ? 1 : 0;
+        }
+      }
+      ls.position.set(Math.round(l.px + ox), Math.round(l.py + oy));
+      ls.scale.set((radius * 2) / 128);
+      ls.alpha = alpha;
+      gs.visible = !!l.glow && !this.reducedEffects && alpha > 0.05;
+      if (gs.visible) {
+        gs.position.set(Math.round(l.px + this.world.x), Math.round(l.py + this.world.y));
+        gs.scale.set((radius * 0.7) / 128);
+        gs.alpha = (l.glow ?? 0) * (0.85 + flick * 0.15) * (alpha / l.alpha);
+      }
+    });
+    for (const f of this.flames) {
+      const h = hauntOf(f.light.room);
+      f.s.visible = !(f.light.kind === "torch" && h >= 0.5);
+      const frame = Math.floor(t * 10 + f.light.seed) % 6;
+      const art = this.forge.flame(f.size, frame);
+      f.s.texture = art.tex;
+    }
+
+    // Embers rising from big fires.
+    if (!this.reducedEffects) {
+      for (const f of this.flames) {
+        if (!f.s.visible || (f.size !== "l" && f.size !== "hearth" && f.size !== "m")) continue;
+        const rate = f.size === "m" ? 0.6 : 2.2;
+        if (Math.random() < rate * dt) {
+          const x = (f.light.fx ?? f.light.px) + (Math.random() - 0.5) * 10;
+          const y = (f.light.fy ?? f.light.py) - 10;
+          this.spawnParticle(x, y, (Math.random() - 0.5) * 6, -14 - Math.random() * 12, 1.4 + Math.random(), 0xffa040, 1);
+        }
+      }
+      // Ghost wisps.
+      for (const e of state.entities.values()) {
+        if (e.kind === "ghost" && Math.random() < dt * 1.5) this.spawnParticle(isoX(e.x, e.y) + (Math.random() - 0.5) * 14, isoY(e.x, e.y) - 10, 0, -8, 1.2, 0x9ad0d8, 1);
+        if (e.kind === "familiar" && Math.random() < dt * 4) this.spawnParticle(isoX(e.x, e.y) + (Math.random() - 0.5) * 8, isoY(e.x, e.y) - 16, 0, -10, 0.8, 0xb88aff, 1);
+      }
+    }
+
+    // Dynamic lights for magical entities.
+    const dyn: { x: number; y: number; r: number; c: number; a: number }[] = [];
+    for (const e of state.entities.values()) {
+      const x = isoX(e.x, e.y);
+      const y = isoY(e.x, e.y);
+      if (e.kind === "ghost") dyn.push({ x, y: y - 10, r: 40, c: 0x9ad8e8, a: 0.55 });
+      else if (e.kind === "familiar") dyn.push({ x, y: y - 14, r: 56, c: 0x9046ff, a: 0.8 });
+      else if (e.kind === "lich") dyn.push({ x, y: y - 30, r: 90, c: 0xb050e0, a: 0.7 });
+      else if (e.kind === "creature" && e.size === "M") dyn.push({ x, y: y - 10, r: 34, c: 0xff8a30, a: 0.6 });
+      else if (e.kind === "player") dyn.push({ x, y: y - 14, r: 46, c: 0xffe0b0, a: 0.28 });
+    }
+    while (this.dynSprites.length < dyn.length) {
+      const s = new Sprite(this.lightTex);
+      s.anchor.set(0.5);
+      s.blendMode = "add";
+      this.lightLayer.addChild(s);
+      this.dynSprites.push(s);
+    }
+    this.dynSprites.forEach((s, k) => {
+      const d = dyn[k];
+      s.visible = !!d;
+      if (!d) return;
+      s.position.set(Math.round(d.x + ox), Math.round(d.y + oy));
+      s.scale.set((d.r * 2) / 128);
+      s.tint = d.c;
+      s.alpha = d.a;
+    });
+
+    // Fog drift.
+    for (const f of this.fog) {
+      const h = f.room !== undefined ? hauntOf(f.room) : 1;
+      const target = this.reducedEffects ? 0 : f.base * h;
+      f.s.alpha += (target - f.s.alpha) * Math.min(1, dt * 2);
+      f.s.visible = f.s.alpha > 0.01;
+      f.s.position.set(Math.round(f.x + Math.sin(t * 0.3 + f.drift) * 10 + this.world.x), Math.round(f.y + Math.cos(t * 0.23 + f.drift) * 4 + this.world.y));
+    }
+
+    // Particles and floating text.
+    this.particles = this.particles.filter((p) => {
+      p.life -= dt;
+      if (p.life <= 0) {
+        p.s.destroy();
+        return false;
+      }
+      p.vy += 6 * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.s.position.set(Math.round(p.x + this.world.x), Math.round(p.y + this.world.y));
+      p.s.alpha = p.fade ? Math.min(1, p.life / p.max * 1.5) : 1;
+      return true;
+    });
+    this.floaters = this.floaters.filter((f) => {
+      f.life -= dt;
+      if (f.life <= 0) {
+        f.s.destroy();
+        return false;
+      }
+      f.y -= dt * 14;
+      f.s.position.set(Math.round(f.x + this.world.x), Math.round(f.y + this.world.y));
+      f.s.alpha = Math.min(1, f.life * 1.5);
+      return true;
+    });
+
+    // Labels follow the world offset.
+    for (const l of this.staticLabels) {
+      l.s.position.set(Math.round(l.x + this.world.x), Math.round(l.y + this.world.y));
+      if (l.near) {
+        const vis = !!self && Math.hypot(self.x - l.near.x, self.y - l.near.y) < l.near.r;
+        l.s.alpha += ((vis ? 1 : 0) - l.s.alpha) * Math.min(1, dt * 6);
+        l.s.visible = l.s.alpha > 0.02;
+      }
+    }
+    this.declutterNames();
+    for (const child of this.labelLayer.children) {
+      const c = child as Container & { wx?: number; wy?: number; dy?: number };
+      if (c.wx !== undefined && c.wy !== undefined) c.position.set(Math.round(c.wx + this.world.x), Math.round(c.wy + (c.dy ?? 0) + this.world.y));
+    }
+
+    // Passes: scene → sceneRT, lights → lightRT.
+    this.ambient.width = this.viewW + 2;
+    this.ambient.height = this.viewH + 2;
+    this.app.renderer.render({ container: this.world, target: this.sceneRT, clear: true, clearColor: layout.theme === "forest" ? [0.035, 0.05, 0.04, 1] : [0.043, 0.039, 0.063, 1] });
+    this.app.renderer.render({ container: this.lightLayer, target: this.lightRT, clear: true, clearColor: [0, 0, 0, 1] });
+  }
+
+  private dynSprites: Sprite[] = [];
+
+  /**
+   * Stop name tags from overlapping. The label nearest the camera keeps its place;
+   * any label that collides with one already placed moves up a line.
+   */
+  private declutterNames(): void {
+    type Tag = Sprite & { wx?: number; wy?: number; dy?: number };
+    const tags: Tag[] = [];
+    for (const v of this.entities.values()) {
+      const n = v.name as Tag | undefined;
+      if (n && n.visible && n.wx !== undefined && n.wy !== undefined) tags.push(n);
+    }
+    tags.sort((a, b) => b.wy! - a.wy!);
+    const placed: { x0: number; x1: number; y0: number; y1: number }[] = [];
+    for (const tag of tags) {
+      const w = tag.texture.width;
+      const h = tag.texture.height;
+      const x0 = tag.wx! - w / 2 - 1;
+      const x1 = tag.wx! + w / 2 + 1;
+      let dy = 0;
+      for (let tries = 0; tries < 6; tries++) {
+        const y0 = tag.wy! + dy - h;
+        const y1 = tag.wy! + dy;
+        const hit = placed.some((p) => x0 < p.x1 && x1 > p.x0 && y0 < p.y1 && y1 > p.y0);
+        if (!hit) break;
+        dy -= h + 1;
+      }
+      tag.dy = dy;
+      placed.push({ x0, x1, y0: tag.wy! + dy - h, y1: tag.wy! + dy });
+    }
+  }
+
+  /** Convert a pointer position (CSS pixels in the host) to world tile coordinates. */
+  screenToWorld(cx: number, cy: number): { x: number; y: number } {
+    const zoom = this.zoom;
+    const nx = (cx - this.view.x) / zoom;
+    const ny = (cy - this.view.y) / zoom;
+    const wx = nx - this.world.x;
+    const wy = ny - this.world.y;
+    const a = wy / HH;
+    const b = wx / HW;
+    return { x: (a + b) / 2, y: (a - b) / 2 };
+  }
+
+  /** The entity under a pointer position, if any (topmost first). */
+  pick(cx: number, cy: number, state: WorldState): string | null {
+    const zoom = this.zoom;
+    const nx = (cx - this.view.x) / zoom - this.world.x;
+    const ny = (cy - this.view.y) / zoom - this.world.y;
+    let best: { id: string; z: number } | null = null;
+    for (const e of state.entities.values()) {
+      if (e.id === state.selfId) continue;
+      const v = this.entities.get(e.id);
+      if (!v) continue;
+      const bx = v.root.x + v.body.x;
+      const by = v.root.y + v.body.y;
+      const tex = v.body.texture;
+      if (nx >= bx - 2 && nx <= bx + tex.width + 2 && ny >= by - 2 && ny <= by + tex.height + 2) {
+        if (!best || v.root.zIndex > best.z) best = { id: e.id, z: v.root.zIndex };
+      }
+    }
+    return best?.id ?? null;
+  }
+}

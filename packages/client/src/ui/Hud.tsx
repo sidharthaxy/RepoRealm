@@ -1,0 +1,171 @@
+import { useEffect, useState } from "react";
+import { game } from "../game/Game.ts";
+import { useUi } from "../store/ui.ts";
+import { portraitUrl } from "./art.ts";
+import { Icon, Kbd, Scroll } from "./Pixel.tsx";
+
+const LEVEL_XP = 120;
+
+export function levelOf(xp: number): { level: number; pips: number } {
+  const level = Math.floor(xp / LEVEL_XP) + 1;
+  const pips = Math.floor(((xp % LEVEL_XP) / LEVEL_XP) * 5);
+  return { level, pips };
+}
+
+export function TopLeft() {
+  const hp = useUi((s) => s.hp);
+  const xp = useUi((s) => s.xp);
+  const areaKind = useUi((s) => s.areaKind);
+  const { level, pips } = levelOf(xp);
+  const hearts = 6;
+  const per = 100 / hearts;
+  const back = () => {
+    if (areaKind === "hall") useUi.getState().set({ screen: "title" });
+    else game.travel({ kind: "hall", id: "home" }, areaKind === "tavern" ? "from:tavern" : areaKind === "forest" ? "from:forest" : "from:waystone");
+  };
+  return (
+    <div className="pointer-events-auto absolute left-4 top-4 flex items-start gap-3">
+      <button onClick={back} className="mt-3 cursor-pointer border-0 bg-transparent p-0" aria-label={areaKind === "hall" ? "Back to the title screen" : "Back to your Guild Hall"} title={areaKind === "hall" ? "Title screen" : "Back to your Guild Hall"}>
+        <Icon name="back" size={36} />
+      </button>
+      <div className="frame frame-wood p-0" style={{ borderWidth: "calc(5 * var(--px))" }}>
+        <img src={portraitUrl("hero", game.realm.heroLook)} alt="Your Adventurer" className="pixel block" style={{ width: "calc(24 * var(--px) * 1.2)", height: "calc(24 * var(--px) * 1.2)" }} />
+      </div>
+      <div className="flex flex-col gap-1 pt-1">
+        <div className="flex gap-[3px]" role="meter" aria-label="Health" aria-valuenow={hp} aria-valuemin={0} aria-valuemax={100}>
+          {Array.from({ length: hearts }, (_, k) => {
+            const v = hp - k * per;
+            const kind = v >= per * 0.75 ? "full" : v > per * 0.25 ? "half" : "empty";
+            return <div key={k} className="heart" style={{ backgroundImage: `var(--heart-${kind})` }} />;
+          })}
+        </div>
+        <div className="flex items-center gap-[3px]" aria-label={`Level ${level}, ${pips} of 5 toward the next level`}>
+          {Array.from({ length: 5 }, (_, k) => (
+            <div key={k} className="pip" style={{ backgroundImage: k < pips ? "var(--pip-on)" : "var(--pip-off)" }} />
+          ))}
+          <span className="ink-text-sm ml-2 font-pixel text-[12px] text-mana">LV {level}</span>
+        </div>
+        <div className="ink-text-sm text-[14px] font-semibold text-glint">
+          Wandering Soul #7 <span className="text-parch-300">· Ghost Hunter · Frontend</span>
+        </div>
+        <div className="sr-only">HP {hp} of 100</div>
+      </div>
+    </div>
+  );
+}
+
+export function Counters() {
+  const c = useUi((s) => s.counts);
+  const xp = useUi((s) => s.xp);
+  const areaKind = useUi((s) => s.areaKind);
+  const items: { icon: Parameters<typeof Icon>[0]["name"]; value: number | string; label: string }[] = [
+    { icon: "ghost", value: c.ghosts, label: "Ghosts (failing tests)" },
+    { icon: "gremlin", value: c.gremlins, label: "Gremlins (open issues)" },
+    { icon: "lich", value: c.liches, label: "Merge Liches (failing PRs)" },
+    { icon: "spike", value: c.spikes, label: "Spike traps (lint errors)" },
+    { icon: "xp", value: xp, label: "Your XP" },
+  ];
+  return (
+    <div className="pointer-events-auto absolute right-4 top-4 flex flex-col items-end gap-1">
+      <div className="flex items-center gap-4 rounded-none bg-ink/55 px-3 py-1.5 shadow-[0_0_0_2px_#1a1220,inset_0_2px_0_rgb(255_246_216/0.08)]">
+        {items.map((it) => (
+          <div key={it.icon} className="flex items-center gap-1.5" title={it.label} aria-label={`${it.label}: ${it.value}`}>
+            <Icon name={it.icon} size={22} />
+            <span className="ink-text font-pixel text-[15px] text-glint">{it.value}</span>
+          </div>
+        ))}
+      </div>
+      <div className="ink-text-sm pr-1 font-pixel text-[10px] text-parch-300">{areaKind === "crypt" ? "IN THIS CRYPT" : "ACROSS YOUR GUILD'S CRYPTS"}</div>
+    </div>
+  );
+}
+
+export function AreaBanner() {
+  const key = useUi((s) => s.bannerKey);
+  const name = useUi((s) => s.areaName);
+  const [show, setShow] = useState(0);
+  useEffect(() => {
+    if (!key) return;
+    setShow(key);
+    const t = window.setTimeout(() => setShow(0), 3400);
+    return () => window.clearTimeout(t);
+  }, [key]);
+  return (
+    <>
+      {show !== 0 && (
+        <div key={show} className="banner-anim pointer-events-none absolute bottom-[11%] left-1/2 -translate-x-1/2">
+          <Scroll>
+            <span className="ink-text whitespace-nowrap px-6 text-[clamp(26px,3.2vw,44px)] font-bold italic uppercase tracking-wide text-glint">{name}</span>
+          </Scroll>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function RoomLabel() {
+  const name = useUi((s) => s.areaName);
+  const room = useUi((s) => s.roomName);
+  return (
+    <div className="pointer-events-none absolute left-1/2 top-4 -translate-x-1/2 text-center">
+      <div className="ink-text text-[18px] font-bold text-parch-100">{name}</div>
+      {room && <div className="ink-text-sm font-pixel text-[12px] text-ghost">ROOM {room}</div>}
+    </div>
+  );
+}
+
+export function Prompt() {
+  const prompt = useUi((s) => s.prompt);
+  const panel = useUi((s) => s.panel);
+  if (!prompt || panel) return null;
+  return (
+    <div className="pointer-events-auto absolute bottom-[26%] left-1/2 flex -translate-x-1/2 cursor-pointer items-center gap-2 bg-ink/80 px-3 py-1.5 shadow-[0_0_0_2px_#1a1220]" onClick={() => game.interact()} role="button" aria-label={prompt.label}>
+      <Kbd>{prompt.key}</Kbd>
+      <span className="ink-text-sm text-[15px] font-semibold text-glint">{prompt.label}</span>
+    </div>
+  );
+}
+
+export function Toasts() {
+  const toasts = useUi((s) => s.toasts);
+  const [now, setNow] = useState(performance.now());
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(performance.now()), 500);
+    return () => window.clearInterval(t);
+  }, []);
+  const live = toasts.filter((t) => now - t.at < 5200);
+  return (
+    <div className="pointer-events-none absolute left-1/2 top-[70px] flex -translate-x-1/2 flex-col items-center gap-2" aria-live="polite">
+      {live.map((t) => (
+        <div key={t.id} className="toast-anim frame frame-parchment flex items-center gap-2 px-1 py-0 text-[15px] font-semibold" style={{ borderWidth: "calc(5 * var(--px))" }}>
+          <Icon name={t.icon === "dice" ? "dice" : t.icon === "chat" ? "chat" : t.icon} size={20} />
+          <span>{t.text}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const ACTIONS: { key: string; icon: Parameters<typeof Icon>[0]["name"]; label: string; run: () => void; tone?: string }[] = [
+  { key: "T", icon: "waystone", label: "Waystone", run: () => useUi.getState().set({ panel: { kind: "directory" } }) },
+  { key: "B", icon: "bounty", label: "Bounty", run: () => useUi.getState().set({ panel: { kind: "bounty" } }) },
+  { key: "Q", icon: "emote", label: "Emote", run: () => useUi.getState().set({ panel: { kind: "emotes" } }) },
+  { key: "F", icon: "familiar", label: "Familiar", run: () => game.director.summon(), tone: "spirit" },
+  { key: "C", icon: "card", label: "Card", run: () => useUi.getState().set({ panel: { kind: "card", personId: "you" } }) },
+  { key: "Esc", icon: "gear", label: "Settings", run: () => useUi.getState().set({ panel: { kind: "settings" } }) },
+];
+
+export function ActionBar() {
+  return (
+    <div className="pointer-events-auto absolute bottom-4 right-4 flex gap-2" role="toolbar" aria-label="Actions">
+      {ACTIONS.map((a) => (
+        <button key={a.key} onClick={a.run} className={`btn btn-${a.tone ?? "wood"} flex h-auto flex-col items-center !px-1 py-1`} style={{ width: "calc(22 * var(--px))" }} title={`${a.label} (${a.key})`} aria-label={`${a.label} (${a.key})`}>
+          <span className="flex flex-col items-center gap-1">
+            <Icon name={a.icon} size={26} />
+            <span className="ink-text-sm font-pixel text-[9px] text-parch-100">{a.key}</span>
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}

@@ -1,0 +1,105 @@
+import type { AreaLayout, WallDecor } from "../types.ts";
+import { LayoutBuilder } from "./builder.ts";
+
+export interface HallInput {
+  guildId: string;
+  guildName: string;
+  /** Guild banner colour (hex). */
+  color: string;
+  /** Repositories this Guild can open, one Portal each. */
+  crypts: { repo: string; color: string }[];
+}
+
+/**
+ * A Guild Hall. Portals to the Guild's Crypts line the top-right wall (sorted by repo
+ * name); the Tavern door and the Forest gate are on the top-left wall; the Foyer for
+ * visitors is the front corner behind a velvet rope.
+ */
+export function generateHallLayout(input: HallInput): AreaLayout {
+  const crypts = [...input.crypts].sort((a, b) => a.repo.localeCompare(b.repo));
+  const W = Math.max(18, 6 + crypts.length * 4 + 6);
+  const H = 16;
+  const b = new LayoutBuilder(W, H, "hallwood");
+  b.fillFloor(W - 8, 11, 8, 5, "stone");
+
+  const j0Decor: WallDecor[] = [];
+  crypts.forEach((c, k) => {
+    const at = 2 + k * 4;
+    j0Decor.push({ kind: "portal", at, width: 2, z0: 0, z1: 52, color: c.color, label: c.repo });
+    j0Decor.push({ kind: "banner", at: at + 2.55, width: 0.9, z0: 26, z1: 66, color: input.color, variant: 2 });
+    b.zone({
+      id: `portal-${c.repo}`,
+      kind: "portal",
+      i: at,
+      j: 0,
+      w: 2,
+      d: 1,
+      label: c.repo,
+      target: { kind: "crypt", id: c.repo },
+    });
+  });
+  const afterPortals = 2 + crypts.length * 4;
+  j0Decor.push({ kind: "trophies", at: afterPortals, width: 3, z0: 20, z1: 62 });
+  j0Decor.push({ kind: "window", at: W - 3, width: 1.6, z0: 16, z1: 62 });
+  b.backWalls.push({ side: "j0", from: 0, to: W, height: 72, thickness: 0.5, decor: j0Decor });
+
+  b.backWalls.push({
+    side: "i0",
+    from: -0.5,
+    to: H,
+    height: 72,
+    thickness: 0.5,
+    decor: [
+      { kind: "door", at: 3, width: 2, z0: 0, z1: 46, label: "Tavern" },
+      { kind: "banner", at: 6.6, width: 0.9, z0: 26, z1: 66, color: input.color, variant: 2 },
+      { kind: "gate", at: 9, width: 2, z0: 0, z1: 46, label: "Forest" },
+      { kind: "window", at: 13, width: 1.6, z0: 16, z1: 62 },
+    ],
+  });
+
+  b.zone({ id: "hall-tavern-door", kind: "door", i: 0, j: 3, w: 1, d: 2, label: "The Haunted Tavern", target: { kind: "tavern", id: "realm" } });
+  b.zone({ id: "hall-forest-gate", kind: "door", i: 0, j: 9, w: 1, d: 2, label: "The Haunted Forest", target: { kind: "forest", id: input.guildId } });
+
+  // Centre: rug runner, Waystone, Bounty Board.
+  const cx = Math.floor(W / 2) - 1;
+  b.prop({ kind: "rug", i: 2, j: 6, w: W - 4, d: 3, variant: 1, color: input.color }, { solid: false });
+  b.prop({ kind: "waystone", i: cx, j: 7 });
+  b.zone({ id: "hall-waystone", kind: "waystone", i: cx - 1, j: 6, w: 3, d: 3, label: "Waystone" });
+  b.prop({ kind: "board", i: cx + 4, j: 3, w: 2, d: 1 });
+  b.zone({ id: "hall-board", kind: "board", i: cx + 3, j: 3, w: 4, d: 2, label: "Bounty Board" });
+
+  // Candelabras, benches, plants.
+  b.prop({ kind: "candelabra", i: 1, j: 1 });
+  b.prop({ kind: "candelabra", i: W - 2, j: 1 });
+  b.prop({ kind: "candelabra", i: 1, j: 13 });
+  b.prop({ kind: "bench", i: 3, j: 11, w: 2, d: 1 });
+  b.prop({ kind: "bench", i: cx - 1, j: 11, w: 2, d: 1 });
+  b.prop({ kind: "plant", i: W - 1, j: 5 });
+  b.prop({ kind: "plant", i: 1, j: 6 });
+  b.prop({ kind: "barrel", i: W - 1, j: 0 });
+
+  // Foyer: the front corner, behind a velvet rope (members walk through it).
+  const fi = W - 8;
+  for (let i = fi; i < W; i++) b.prop({ kind: "rope", i, j: 11, facing: "+j" }, { solid: false });
+  for (let j = 11; j < H; j++) b.prop({ kind: "rope", i: fi, j, facing: "+i" }, { solid: false });
+  b.zone({ id: "hall-foyer", kind: "foyer", i: fi, j: 11, w: 8, d: 5, label: "Foyer" });
+
+  const arrivals: Record<string, { x: number; y: number }> = {
+    "from:tavern": { x: 1.5, y: 4.0 },
+    "from:forest": { x: 1.5, y: 10.0 },
+    "from:waystone": { x: cx + 0.5, y: 9.4 },
+    "from:foyer": { x: W - 4, y: 13.5 },
+  };
+  crypts.forEach((c, k) => {
+    arrivals[`from:crypt:${c.repo}`] = { x: 2 + k * 4 + 1, y: 1.5 };
+  });
+
+  return b.build({
+    id: `hall:${input.guildId}`,
+    kind: "hall",
+    name: `${input.guildName} Guild Hall`,
+    theme: "hall",
+    spawn: { x: cx + 0.5, y: 9.4 },
+    arrivals,
+  });
+}

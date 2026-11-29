@@ -1,0 +1,123 @@
+import type { AreaKind, ClassName } from "@reporealm/shared";
+import { create } from "zustand";
+
+export type Panel =
+  | { kind: "inspect"; id: string }
+  | { kind: "card"; personId: string }
+  | { kind: "directory" }
+  | { kind: "bounty" }
+  | { kind: "settings" }
+  | { kind: "emotes" }
+  | null;
+
+export interface Toast {
+  id: number;
+  text: string;
+  icon: "ghost" | "gremlin" | "lich" | "spike" | "xp" | "familiar" | "flag" | "star" | "door" | "waystone" | "chat" | "dice";
+  at: number;
+}
+
+export interface ChatMessage {
+  id: number;
+  channel: string;
+  from: string;
+  body: string;
+  tone: "person" | "familiar" | "system";
+}
+
+export interface PermissionRequest {
+  requestId: string;
+  familiarName: string;
+  title: string;
+  kind: string;
+  room: string;
+  deadline: number;
+}
+
+export interface Encounter {
+  personId: string;
+  name: string;
+  guild: string;
+  cls: ClassName;
+}
+
+export interface Settings {
+  reducedEffects: boolean;
+  encounters: boolean;
+  shareLocation: boolean;
+  names: boolean;
+  guide: boolean;
+}
+
+export interface DiceResult {
+  itemKey: string;
+  title: string;
+  repo: string;
+  size: "S" | "M" | "L";
+  source: "issue" | "ghost";
+  ref: string;
+}
+
+interface UiState {
+  screen: "title" | "world";
+  areaId: string;
+  areaKind: AreaKind;
+  areaName: string;
+  roomName: string;
+  bannerKey: number;
+  fading: boolean;
+  hp: number;
+  maxHp: number;
+  xp: number;
+  counts: { ghosts: number; gremlins: number; liches: number; spikes: number };
+  panel: Panel;
+  prompt: { label: string; key: string } | null;
+  permission: PermissionRequest | null;
+  encounter: Encounter | null;
+  toasts: Toast[];
+  chat: ChatMessage[];
+  channel: string;
+  chatFocus: boolean;
+  settings: Settings;
+  dice: DiceResult | null;
+  claimed: string[];
+  demoStep: number;
+  set: (p: Partial<UiState>) => void;
+  toast: (text: string, icon: Toast["icon"]) => void;
+  say: (m: Omit<ChatMessage, "id">) => void;
+  setSettings: (p: Partial<Settings>) => void;
+}
+
+let toastId = 1;
+let chatId = 1;
+
+export const useUi = create<UiState>((set) => ({
+  screen: "title",
+  areaId: "",
+  areaKind: "hall",
+  areaName: "",
+  roomName: "",
+  bannerKey: 0,
+  fading: false,
+  hp: 100,
+  maxHp: 100,
+  xp: 465,
+  counts: { ghosts: 0, gremlins: 0, liches: 0, spikes: 0 },
+  panel: null,
+  prompt: null,
+  permission: null,
+  encounter: null,
+  toasts: [],
+  chat: [],
+  channel: "",
+  chatFocus: false,
+  settings: { reducedEffects: false, encounters: true, shareLocation: true, names: true, guide: true },
+  dice: null,
+  claimed: [],
+  demoStep: 0,
+  set: (p) => set(p),
+  toast: (text, icon) =>
+    set((s) => ({ toasts: [...s.toasts.slice(-3), { id: toastId++, text, icon, at: performance.now() }] })),
+  say: (m) => set((s) => ({ chat: [...s.chat.slice(-60), { ...m, id: chatId++ }] })),
+  setSettings: (p) => set((s) => ({ settings: { ...s.settings, ...p } })),
+}));

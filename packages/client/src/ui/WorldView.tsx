@@ -1,0 +1,169 @@
+import { useEffect, useRef, useState } from "react";
+import { game } from "../game/Game.ts";
+import { isTyping } from "../game/input.ts";
+import { loadPixelFont } from "../forge/text.ts";
+import { useUi } from "../store/ui.ts";
+import { IsoRenderer } from "../world/renderer.ts";
+import { ActionBar, AreaBanner, Counters, Prompt, RoomLabel, Toasts, TopLeft } from "./Hud.tsx";
+import { BountyPanel, CardPanel, ChatPanel, DemoGuide, DirectoryPanel, EmotePanel, EncounterPrompt, InspectPanel, PermissionPrompt, SettingsPanel } from "./Panels.tsx";
+
+let renderer: IsoRenderer | null = null;
+let started = false;
+
+export function WorldView() {
+  const host = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(false);
+  const panel = useUi((s) => s.panel);
+  const fading = useUi((s) => s.fading);
+  const settings = useUi((s) => s.settings);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      await loadPixelFont();
+      if (!host.current || cancelled) return;
+      if (!renderer) {
+        renderer = new IsoRenderer();
+        await renderer.init(host.current);
+        game.renderer = renderer;
+        if (!started) {
+          game.start();
+          started = true;
+        }
+        let lastError = "";
+        renderer.app.ticker.add((tk) => {
+          const dt = tk.deltaMS / 1000;
+          try {
+            game.tick(dt);
+            renderer!.render(game.state, dt);
+          } catch (err) {
+            // Keep the loop alive; report each distinct error once.
+            const msg = err instanceof Error ? `${err.message}\n${err.stack ?? ""}` : String(err);
+            if (msg !== lastError) console.error("[frame]", msg);
+            lastError = msg;
+          }
+        });
+      } else {
+        host.current.appendChild(renderer.app.canvas);
+      }
+      setReady(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!renderer) return;
+    renderer.reducedEffects = settings.reducedEffects;
+    renderer.showNames = settings.names;
+  }, [settings, ready]);
+
+  useEffect(() => {
+    game.input.enabled = !panel || panel.kind === "emotes";
+  }, [panel]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (isTyping(e)) return;
+      const s = useUi.getState();
+      const k = e.key.toLowerCase();
+      if (s.permission && (k === "y" || k === "n")) {
+        game.director.decide(k === "y");
+        return;
+      }
+      if (k === "escape") {
+        if (s.panel) s.set({ panel: null });
+        else s.set({ panel: { kind: "settings" } });
+        game.state.highlight = undefined;
+        return;
+      }
+      if (s.panel && s.panel.kind !== "emotes") return;
+      switch (k) {
+        case "e":
+          game.interact();
+          break;
+        case "t":
+          s.set({ panel: { kind: "directory" } });
+          break;
+        case "b":
+          s.set({ panel: { kind: "bounty" } });
+          break;
+        case "f":
+          game.director.summon();
+          break;
+        case "c":
+          s.set({ panel: { kind: "card", personId: "you" } });
+          break;
+        case "q":
+          s.set({ panel: s.panel ? null : { kind: "emotes" } });
+          break;
+        case "1":
+          game.emote("wave");
+          break;
+        case "2":
+          game.emote("cheer");
+          break;
+        case "3":
+          game.emote("dance");
+          break;
+        case "4":
+          game.emote("highfive");
+          break;
+        case "enter":
+          e.preventDefault();
+          s.set({ chatFocus: true });
+          break;
+        case "=":
+        case "+":
+          renderer?.setZoomBias(1);
+          break;
+        case "-":
+          renderer?.setZoomBias(-1);
+          break;
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const onPointer = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    game.clickWorld(e.clientX - r.left, e.clientY - r.top);
+  };
+
+  const onWheel = (e: React.WheelEvent) => {
+    renderer?.setZoomBias(e.deltaY < 0 ? 1 : -1);
+  };
+
+  return (
+    <div className="relative h-full w-full select-none">
+      <div ref={host} className="absolute inset-0" onMouseDown={onPointer} onWheel={onWheel} />
+      <div className="pointer-events-none absolute inset-0" style={{ boxShadow: "inset 0 0 160px 40px rgb(5 4 10 / 0.75)" }} />
+      {ready && (
+        <div className="pointer-events-none absolute inset-0">
+          <TopLeft />
+          <Counters />
+          <RoomLabel />
+          <Toasts />
+          <DemoGuide />
+          <Prompt />
+          <EncounterPrompt />
+          <PermissionPrompt />
+          <ChatPanel />
+          <ActionBar />
+          <AreaBanner />
+          {panel?.kind === "inspect" && <InspectPanel id={panel.id} />}
+          {panel?.kind === "card" && <CardPanel personId={panel.personId} />}
+          {panel?.kind === "directory" && <DirectoryPanel />}
+          {panel?.kind === "bounty" && <BountyPanel />}
+          {panel?.kind === "settings" && <SettingsPanel />}
+          {panel?.kind === "emotes" && <EmotePanel />}
+        </div>
+      )}
+      <div className="pointer-events-none absolute inset-0 bg-void transition-opacity duration-300" style={{ opacity: fading || !ready ? 1 : 0 }} />
+      {!ready && <div className="ink-text absolute inset-0 flex items-center justify-center text-[22px]">Forging the realm…</div>}
+    </div>
+  );
+}

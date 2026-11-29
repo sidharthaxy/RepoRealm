@@ -1,0 +1,217 @@
+import type { ClassName, RepoFile } from "@reporealm/shared";
+
+/** Fixed "now" for the Demo Realm, so layouts and Gravestones never change between visits. */
+export const DEMO_NOW = Date.UTC(2026, 10, 29, 18, 0, 0);
+const DAY = 86_400_000;
+const recent = (d: number) => DEMO_NOW - d * DAY;
+
+export interface DemoGuild {
+  id: string;
+  name: string;
+  color: string;
+  emblem: number;
+  foyer: "open" | "knock" | "hidden";
+  repos: string[];
+  motto: string;
+  trophies: string[];
+  slack: string;
+}
+
+export const GUILDS: DemoGuild[] = [
+  {
+    id: "frontend",
+    name: "Frontend",
+    color: "#7e58ae",
+    emblem: 1,
+    foyer: "open",
+    repos: ["hollowmere-api", "hollowmere-web"],
+    motto: "We make the lanterns glow.",
+    trophies: ["Lich Slayer · PR #31", "Blood Moon Hunt · 1st", "Clean Crypt · 7 days"],
+    slack: "#team-frontend",
+  },
+  {
+    id: "backend",
+    name: "Backend",
+    color: "#3e7244",
+    emblem: 2,
+    foyer: "open",
+    repos: ["hollowmere-api"],
+    motto: "Every request returns home.",
+    trophies: ["Lich Slayer · PR #12", "Zero Ghosts · 3 days"],
+    slack: "#team-backend",
+  },
+  {
+    id: "platform",
+    name: "Platform",
+    color: "#c8401a",
+    emblem: 3,
+    foyer: "knock",
+    repos: ["hollowmere-infra"],
+    motto: "Keep the fires lit.",
+    trophies: ["Blood Moon Hunt · 2nd", "Uptime Wardens"],
+    slack: "#team-platform",
+  },
+  {
+    id: "security",
+    name: "Security",
+    color: "#22408a",
+    emblem: 0,
+    foyer: "hidden",
+    repos: [],
+    motto: "",
+    trophies: [],
+    slack: "#team-security",
+  },
+];
+
+export const REPO_COLORS: Record<string, string> = {
+  "hollowmere-web": "#4aa0ff",
+  "hollowmere-api": "#6ea23a",
+  "hollowmere-infra": "#f07a22",
+};
+
+const f = (path: string, bytes: number, daysAgo: number): RepoFile => ({ path, bytes, lastModified: recent(daysAgo) });
+
+export const REPOS: Record<string, RepoFile[]> = {
+  "hollowmere-web": [
+    f("README.md", 4200, 3),
+    f("package.json", 1800, 2),
+    f("vite.config.ts", 900, 40),
+    f("index.html", 700, 120),
+    f("src/main.tsx", 1200, 15),
+    f("src/App.tsx", 6800, 4),
+    f("src/components/CandleButton.tsx", 3400, 1),
+    f("src/components/CandleButton.test.tsx", 2100, 1),
+    f("src/components/Cauldron.tsx", 9800, 2),
+    f("src/components/PumpkinCard.tsx", 4100, 9),
+    f("src/components/Lantern.tsx", 2500, 130),
+    f("src/routes/checkout.tsx", 12000, 1),
+    f("src/routes/checkout.test.tsx", 5200, 1),
+    f("src/routes/home.tsx", 3000, 22),
+    f("src/lib/brew.ts", 7400, 5),
+    f("src/lib/brew.test.ts", 3300, 5),
+    f("src/lib/moon.ts", 1500, 200),
+    f("tests/haunted-checkout.spec.ts", 6100, 2),
+    f("tests/setup.ts", 800, 60),
+    f("docs/legacy-spells.md", 9000, 400),
+    f("docs/runbook.md", 3000, 150),
+  ],
+  "hollowmere-api": [
+    f("README.md", 3000, 6),
+    f("package.json", 1500, 3),
+    f("src/server.ts", 5200, 3),
+    f("src/routes/orders.ts", 8800, 1),
+    f("src/routes/webhooks.ts", 7100, 4),
+    f("src/auth/tokens.ts", 6400, 2),
+    f("src/auth/tokens.test.ts", 4000, 2),
+    f("src/db/schema.ts", 9100, 30),
+    f("src/db/migrate.ts", 2000, 300),
+    f("tests/orders.test.ts", 5000, 1),
+  ],
+  "hollowmere-infra": [
+    f("README.md", 2000, 10),
+    f("terraform/main.tf", 9000, 7),
+    f("terraform/variables.tf", 2400, 100),
+    f("k8s/web.yaml", 3100, 4),
+    f("k8s/api.yaml", 3300, 4),
+    f("scripts/deploy.sh", 1800, 200),
+  ],
+};
+
+export interface DemoPerson {
+  id: string;
+  name: string;
+  cls: ClassName;
+  guild: string;
+  guildmaster?: boolean;
+  tz: string;
+  status: string;
+  quest: string;
+  questRepo: string;
+  trophies: string[];
+  hair: string;
+  hairStyle: "spiky" | "long" | "bob" | "bun" | "pony" | "bald" | "curly" | "swept";
+  skin: number;
+}
+
+export const PEOPLE: DemoPerson[] = [
+  { id: "mira", name: "Mira Vex", cls: "illusionist", guild: "frontend", guildmaster: true, tz: "Europe/Lisbon", status: "Reviewing the lantern redesign", quest: "Raid #44 · Moonlit theme", questRepo: "hollowmere-web", trophies: ["Lich Slayer ×3"], hair: "violet", hairStyle: "long", skin: 0 },
+  { id: "theo", name: "Theo Park", cls: "bard", guild: "frontend", tz: "Asia/Seoul", status: "Writing the release notes", quest: "Gremlin #34 · Lantern flickers in Safari", questRepo: "hollowmere-web", trophies: ["Blood Moon · 1st"], hair: "black", hairStyle: "swept", skin: 1 },
+  { id: "ada", name: "Ada Quill", cls: "artificer", guild: "frontend", tz: "Europe/London", status: "Pairing on the checkout ghost", quest: "Ghost · checkout › rejects cursed coupons", questRepo: "hollowmere-web", trophies: ["Clean Crypt"], hair: "red", hairStyle: "bun", skin: 0 },
+  { id: "rowan", name: "Rowan Ash", cls: "warlock", guild: "backend", guildmaster: true, tz: "America/New_York", status: "On call this week", quest: "Raid #58 · Idempotent webhooks", questRepo: "hollowmere-api", trophies: ["Lich Slayer ×2"], hair: "white", hairStyle: "spiky", skin: 2 },
+  { id: "juno", name: "Juno Sato", cls: "oracle", guild: "backend", tz: "Asia/Kolkata", status: "Refactoring the auth crypt", quest: "Ghost · tokens › rejects revoked", questRepo: "hollowmere-api", trophies: ["Blood Moon · 2nd"], hair: "blue", hairStyle: "long", skin: 0 },
+  { id: "bram", name: "Bram Holt", cls: "artificer", guild: "backend", tz: "Europe/Berlin", status: "Coffee first", quest: "Gremlin #57 · Retry webhook deliveries", questRepo: "hollowmere-api", trophies: [], hair: "brown", hairStyle: "curly", skin: 1 },
+  { id: "sable", name: "Sable Okafor", cls: "ghost-hunter", guild: "platform", guildmaster: true, tz: "Africa/Lagos", status: "Migrating the cluster", quest: "Gremlin #8 · Rotate the TLS wards", questRepo: "hollowmere-infra", trophies: ["Uptime Warden"], hair: "black", hairStyle: "bun", skin: 3 },
+  { id: "iris", name: "Iris Lund", cls: "oracle", guild: "platform", tz: "Europe/Stockholm", status: "Sealed until 3 pm", quest: "On a quest", questRepo: "hollowmere-infra", trophies: [], hair: "blonde", hairStyle: "bob", skin: 0 },
+  { id: "kip", name: "Kip Moreau", cls: "bard", guild: "platform", tz: "America/Montreal", status: "Ask me about Terraform", quest: "Spike trap · deploy.sh", questRepo: "hollowmere-infra", trophies: ["Clean Crypt"], hair: "pink", hairStyle: "pony", skin: 1 },
+];
+
+export interface DemoGhost {
+  repo: string;
+  testId: string;
+  testFile: string;
+  message: string;
+  claimant?: string;
+}
+
+export const GHOSTS: DemoGhost[] = [
+  { repo: "hollowmere-web", testFile: "src/components/CandleButton.test.tsx", testId: "src/components/CandleButton.test.tsx > CandleButton > lights on hover", message: "AssertionError: expected 'lit' to be 'flicker'" },
+  { repo: "hollowmere-web", testFile: "src/routes/checkout.test.tsx", testId: "src/routes/checkout.test.tsx > checkout > rejects cursed coupons", message: "AssertionError: expected 200 to be 403" },
+  { repo: "hollowmere-web", testFile: "tests/haunted-checkout.spec.ts", testId: "tests/haunted-checkout.spec.ts > haunted checkout > survives midnight", message: "TimeoutError: waiting for 'Pay' exceeded 5000 ms" },
+  { repo: "hollowmere-api", testFile: "src/auth/tokens.test.ts", testId: "src/auth/tokens.test.ts > tokens > rejects revoked", message: "AssertionError: expected true to be false" },
+];
+
+/** The failing test a "broken save" adds in the demo script. */
+export const SCRIPTED_GHOST: DemoGhost = {
+  repo: "hollowmere-web",
+  testFile: "src/lib/brew.test.ts",
+  testId: "src/lib/brew.test.ts > brew > steeps for three minutes",
+  message: "AssertionError: expected 120 to be 180",
+};
+
+export interface DemoIssue {
+  repo: string;
+  number: number;
+  title: string;
+  labels: string[];
+  room: string;
+}
+
+export const ISSUES: DemoIssue[] = [
+  { repo: "hollowmere-web", number: 13, title: "Checkout breaks at midnight", labels: ["bug", "area:src/routes"], room: "src/routes" },
+  { repo: "hollowmere-web", number: 21, title: "Fog too thick on mobile", labels: ["good first issue", "size:S"], room: "src/components" },
+  { repo: "hollowmere-web", number: 34, title: "Lantern flickers in Safari", labels: ["help wanted", "size:M"], room: "src/components" },
+  { repo: "hollowmere-web", number: 40, title: "Brew timer drifts by a second", labels: ["bug"], room: "src/lib" },
+  { repo: "hollowmere-api", number: 57, title: "Retry webhook deliveries", labels: ["help wanted", "size:L"], room: "src/routes" },
+  { repo: "hollowmere-api", number: 61, title: "Orders endpoint returns stale totals", labels: ["bug"], room: "src/routes" },
+  { repo: "hollowmere-infra", number: 8, title: "Rotate the TLS wards", labels: ["good first issue", "size:S"], room: "terraform" },
+];
+
+export const LINT: { repo: string; file: string; errors: number; room: string }[] = [
+  { repo: "hollowmere-web", file: "src/components/Cauldron.tsx", errors: 3, room: "src/components" },
+  { repo: "hollowmere-web", file: "src/lib/brew.ts", errors: 1, room: "src/lib" },
+  { repo: "hollowmere-infra", file: "scripts/deploy.sh", errors: 2, room: "scripts" },
+];
+
+export interface DemoPr {
+  repo: string;
+  number: number;
+  title: string;
+  failing: string[];
+}
+
+export const PRS: DemoPr[] = [
+  {
+    repo: "hollowmere-web",
+    number: 42,
+    title: "Add pumpkin spice checkout",
+    failing: [
+      "src/routes/checkout.test.tsx > checkout > applies spice discount",
+      "src/routes/checkout.test.tsx > checkout > rounds to the nearest copper",
+      "src/routes/checkout.test.tsx > checkout > rejects cursed coupons",
+      "tests/haunted-checkout.spec.ts > haunted checkout > survives midnight",
+    ],
+  },
+];
+
+export const OPEN_LABELS = ["good first issue", "help wanted"];

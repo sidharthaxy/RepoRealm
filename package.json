@@ -1,0 +1,18 @@
+{
+  "name": "reporealm",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @reporealm/client dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "preview": "pnpm --filter @reporealm/client preview"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2"
+  }
+}

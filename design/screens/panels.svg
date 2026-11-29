@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 760" width="1280" height="760" shape-rendering="crispEdges" font-family="Pixelify Sans, Silkscreen, monospace">
+  <defs>
+    <g id="parch">
+      <rect width="100%" height="100%" fill="#e8d5a8"/>
+    </g>
+  </defs>
+  <rect width="1280" height="760" fill="#0b0a10"/>
+
+  <!-- Ghost inspect card -->
+  <g transform="translate(24 24)">
+    <rect width="392" height="330" fill="#4a2a18" stroke="#1a1220" stroke-width="4"/>
+    <rect x="8" y="8" width="376" height="314" fill="#e8d5a8"/>
+    <rect x="8" y="8" width="376" height="40" fill="#cdb07a"/>
+    <circle cx="34" cy="28" r="12" fill="#d8f4f4" stroke="#1a1220" stroke-width="3"/>
+    <text x="54" y="35" font-size="20" font-weight="700" fill="#1a1220">Ghost · failing test</text>
+    <text x="20" y="76" font-size="13" fill="#6e5236">TEST</text>
+    <text x="20" y="96" font-size="15" fill="#1a1220">src/components/CandleButton.test.tsx</text>
+    <text x="20" y="116" font-size="15" fill="#1a1220">› CandleButton › lights on hover</text>
+    <text x="20" y="146" font-size="13" fill="#6e5236">FAILURE</text>
+    <rect x="20" y="154" width="352" height="54" fill="#2a1810"/>
+    <text x="30" y="176" font-size="13" fill="#ffb444" font-family="Silkscreen, monospace">EXPECTED "LIT" TO BE</text>
+    <text x="30" y="196" font-size="13" fill="#ffb444" font-family="Silkscreen, monospace">"FLICKER"</text>
+    <text x="20" y="232" font-size="13" fill="#6e5236">ROOM src/components · UNCLAIMED</text>
+    <rect x="20" y="248" width="110" height="40" fill="#922a2a" stroke="#1a1220" stroke-width="3"/><text x="75" y="274" font-size="15" text-anchor="middle" fill="#ffd870">Claim</text>
+    <rect x="138" y="248" width="130" height="40" fill="#2a5ad0" stroke="#1a1220" stroke-width="3"/><text x="203" y="274" font-size="15" text-anchor="middle" fill="#e8faff">Summon Familiar</text>
+    <rect x="276" y="248" width="96" height="40" fill="#6b3e22" stroke="#1a1220" stroke-width="3"/><text x="324" y="274" font-size="15" text-anchor="middle" fill="#fff6d8">GitHub ↗</text>
+    <text x="20" y="310" font-size="12" fill="#6e5236">Damage only comes from a real passing test run.</text>
+  </g>
+
+  <!-- Adventurer card -->
+  <g transform="translate(444 24)">
+    <rect width="392" height="330" fill="#4a2a18" stroke="#1a1220" stroke-width="4"/>
+    <rect x="8" y="8" width="376" height="314" fill="#e8d5a8"/>
+    <rect x="20" y="20" width="96" height="96" fill="#6e604f" stroke="#1a1220" stroke-width="4"/>
+    <rect x="40" y="36" width="56" height="64" fill="#f0b48a"/><rect x="34" y="28" width="68" height="22" fill="#a02428"/>
+    <text x="132" y="44" font-size="22" font-weight="700" fill="#1a1220">Juno Sato</text>
+    <text x="132" y="68" font-size="15" fill="#6e5236">Oracle · Backend Guild</text>
+    <text x="132" y="90" font-size="15" fill="#6e5236">Local time 18:42 (IST)</text>
+    <text x="132" y="112" font-size="14" fill="#1a1220">"Refactoring the auth crypt"</text>
+    <text x="20" y="146" font-size="13" fill="#6e5236">CURRENT QUEST</text>
+    <rect x="20" y="154" width="352" height="40" fill="#f4e6c0" stroke="#a8875a" stroke-width="2"/>
+    <text x="32" y="179" font-size="14" fill="#1a1220">Gremlin #31 · Session expires at midnight</text>
+    <text x="20" y="220" font-size="13" fill="#6e5236">TROPHIES</text>
+    <text x="20" y="242" font-size="14" fill="#1a1220">Lich Slayer ×2 · Blood Moon 2nd</text>
+    <rect x="20" y="268" width="110" height="40" fill="#6b3e22" stroke="#1a1220" stroke-width="3"/><text x="75" y="294" font-size="15" text-anchor="middle" fill="#fff6d8">Wave</text>
+    <rect x="138" y="268" width="110" height="40" fill="#922a2a" stroke="#1a1220" stroke-width="3"/><text x="193" y="294" font-size="15" text-anchor="middle" fill="#ffd870">High-five</text>
+    <rect x="256" y="268" width="116" height="40" fill="#6b3e22" stroke="#1a1220" stroke-width="3"/><text x="314" y="294" font-size="15" text-anchor="middle" fill="#fff6d8">Invite</text>
+  </g>
+
+  <!-- Familiar permission -->
+  <g transform="translate(864 24)">
+    <rect width="392" height="330" fill="#1a2a6a" stroke="#1a1220" stroke-width="4"/>
+    <rect x="8" y="8" width="376" height="314" fill="#e8d5a8"/>
+    <rect x="8" y="8" width="376" height="40" fill="#9ad8ff"/>
+    <text x="20" y="35" font-size="20" font-weight="700" fill="#1a1220">✋ Wisp asks permission</text>
+    <text x="20" y="80" font-size="13" fill="#6e5236">ACTION</text>
+    <text x="20" y="102" font-size="16" fill="#1a1220">Run: pnpm rr test --changed</text>
+    <text x="20" y="124" font-size="16" fill="#1a1220">src/components/CandleButton.tsx</text>
+    <text x="20" y="160" font-size="13" fill="#6e5236">KIND · EXECUTE   ROOM · src/components</text>
+    <text x="20" y="196" font-size="13" fill="#6e5236">Answer here or in the terminal. Auto-deny in 1:52.</text>
+    <rect x="20" y="226" width="170" height="48" fill="#3a7a2a" stroke="#1a1220" stroke-width="3"/><text x="105" y="256" font-size="18" text-anchor="middle" fill="#fff6d8">Allow once (Y)</text>
+    <rect x="202" y="226" width="170" height="48" fill="#922a2a" stroke="#1a1220" stroke-width="3"/><text x="287" y="256" font-size="18" text-anchor="middle" fill="#fff6d8">Deny (N)</text>
+  </g>
+
+  <!-- Waystone directory -->
+  <g transform="translate(24 384)">
+    <rect width="600" height="352" fill="#4a2a18" stroke="#1a1220" stroke-width="4"/>
+    <rect x="8" y="8" width="584" height="336" fill="#e8d5a8"/>
+    <text x="20" y="40" font-size="22" font-weight="700" fill="#1a1220">Waystone Directory</text>
+    <rect x="20" y="54" width="560" height="34" fill="#f4e6c0" stroke="#a8875a" stroke-width="2"/><text x="32" y="77" font-size="15" fill="#6e5236">Search guilds, people, crypts…</text>
+    <g font-size="15" fill="#1a1220">
+      <rect x="20" y="100" width="560" height="52" fill="#f4e6c0"/><rect x="28" y="108" width="36" height="36" fill="#5a3a82"/><text x="76" y="124">Frontend Guild · your hall</text><text x="76" y="144" font-size="12" fill="#6e5236">4 online · 1 lich · 6 trophies</text><text x="560" y="132" text-anchor="end" fill="#922a2a">Travel</text>
+      <rect x="20" y="160" width="560" height="52" fill="#f4e6c0"/><rect x="28" y="168" width="36" height="36" fill="#2e4e1e"/><text x="76" y="184">Backend Guild · Foyer open</text><text x="76" y="204" font-size="12" fill="#6e5236">3 online · ally (shares hollowmere-api)</text><text x="560" y="192" text-anchor="end" fill="#922a2a">Travel</text>
+      <rect x="20" y="220" width="560" height="52" fill="#f4e6c0"/><rect x="28" y="228" width="36" height="36" fill="#c8401a"/><text x="76" y="244">Platform Guild · knock to enter</text><text x="76" y="264" font-size="12" fill="#6e5236">2 online · 0 liches · 3 trophies</text><text x="560" y="252" text-anchor="end" fill="#922a2a">Knock</text>
+      <rect x="20" y="280" width="560" height="52" fill="#f4e6c0"/><rect x="28" y="288" width="36" height="36" fill="#922a2a"/><text x="76" y="304">The Haunted Tavern</text><text x="76" y="324" font-size="12" fill="#6e5236">9 inside · walk through the one door</text><text x="560" y="312" text-anchor="end" fill="#922a2a">Travel</text>
+    </g>
+  </g>
+
+  <!-- Bounty board -->
+  <g transform="translate(652 384)">
+    <rect width="604" height="352" fill="#4a2a18" stroke="#1a1220" stroke-width="4"/>
+    <rect x="8" y="8" width="588" height="336" fill="#6b3e22"/>
+    <text x="20" y="40" font-size="22" font-weight="700" fill="#fff6d8" stroke="#1a1220" stroke-width="4" paint-order="stroke">Bounty Board</text>
+    <g font-size="14" fill="#1a1220">
+      <rect x="20" y="60" width="180" height="120" fill="#e8d5a8" transform="rotate(-2 110 120)"/><text x="32" y="86">S · good first issue</text><text x="32" y="110">#57 Fog too thick</text><text x="32" y="130">on mobile</text><text x="32" y="166" fill="#922a2a">Vanquish</text>
+      <rect x="212" y="60" width="180" height="120" fill="#e8d5a8" transform="rotate(1.5 302 120)"/><text x="224" y="86">M · help wanted</text><text x="224" y="110">#61 Retry webhook</text><text x="224" y="130">deliveries</text><text x="224" y="166" fill="#922a2a">Vanquish</text>
+      <rect x="404" y="60" width="180" height="120" fill="#e8d5a8" transform="rotate(-1 494 120)"/><text x="416" y="86">Ghost · unclaimed</text><text x="416" y="110">api › tokens ›</text><text x="416" y="130">rejects revoked</text><text x="416" y="166" fill="#922a2a">Vanquish</text>
+    </g>
+    <rect x="20" y="200" width="564" height="2" fill="#2a1810"/>
+    <text x="20" y="236" font-size="15" fill="#e8d5a8">Size</text>
+    <rect x="70" y="216" width="40" height="30" fill="#e0a83a" stroke="#1a1220" stroke-width="3"/><text x="90" y="237" font-size="14" text-anchor="middle">S</text>
+    <rect x="116" y="216" width="40" height="30" fill="#8c5530" stroke="#1a1220" stroke-width="3"/><text x="136" y="237" font-size="14" text-anchor="middle" fill="#fff6d8">M</text>
+    <rect x="162" y="216" width="40" height="30" fill="#8c5530" stroke="#1a1220" stroke-width="3"/><text x="182" y="237" font-size="14" text-anchor="middle" fill="#fff6d8">L</text>
+    <rect x="170" y="270" width="264" height="56" fill="#922a2a" stroke="#1a1220" stroke-width="4"/>
+    <text x="302" y="306" font-size="24" font-weight="700" text-anchor="middle" fill="#ffd870" stroke="#1a1220" stroke-width="4" paint-order="stroke">🎲 Roll the Dice</text>
+  </g>
+</svg>

@@ -1,0 +1,47 @@
+/* RepoRealm design tokens (Tailwind v4 @theme). See design/art-direction.md. */
+@theme {
+  --font-ui: "Pixelify Sans", system-ui, sans-serif;
+  --font-pixel: "Silkscreen", ui-monospace, monospace;
+
+  /* Base */
+  --color-void: #0b0a10;
+  --color-ink: #1a1220;
+  --color-glint: #fff6d8;
+
+  /* Parchment */
+  --color-parch-50: #f4e6c0;
+  --color-parch-100: #e8d5a8;
+  --color-parch-200: #dcc290;
+  --color-parch-300: #cdb07a;
+  --color-parch-500: #a8875a;
+  --color-parch-700: #6e5236;
+
+  /* Wood */
+  --color-wood-900: #2a1810;
+  --color-wood-800: #3a2216;
+  --color-wood-700: #4a2a18;
+  --color-wood-600: #6b3e22;
+  --color-wood-500: #8c5530;
+  --color-wood-400: #ad6f40;
+  --color-wood-300: #c98e58;
+
+  /* Accents */
+  --color-crimson-700: #6a1c22;
+  --color-crimson-500: #922a2a;
+  --color-crimson-400: #b8443a;
+  --color-gold-500: #e0a83a;
+  --color-gold-300: #ffd870;
+  --color-heart: #e0303a;
+  --color-mana: #3a8ef0;
+  --color-mana-dim: #23395e;
+  --color-ghost: #9ad0d8;
+  --color-gremlin: #6ea23a;
+  --color-lich: #c040c8;
+  --color-spike: #c8c8d0;
+  --color-familiar: #b88aff;
+  --color-kiro: #9046ff;
+  --color-ok: #7ac74f;
+  --color-warn: #ffb444;
+
+  --radius-px: 0px;
+}
