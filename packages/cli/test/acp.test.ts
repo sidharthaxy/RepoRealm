@@ -5,7 +5,7 @@ import { Readable, Writable } from "node:stream";
 import * as acp from "@agentclientprotocol/sdk";
 import { BridgeActionSchema } from "@reporealm/shared/schemas";
 import { describe, expect, it } from "vitest";
-import { AcpMapper, clip, tail, type AcpUpdate } from "../src/acp/mapping.ts";
+import { AcpMapper, clip, inferKind, scrub, tail, type AcpUpdate } from "../src/acp/mapping.ts";
 import { promptFor } from "../src/acp/prompts.ts";
 
 const ROOT = "/work/spellbook";
@@ -112,4 +112,43 @@ describe("the fake ACP agent", () => {
     expect(r.stop).toBe("end_turn");
     expect(r.seen.at(-1)).toBe("tool_call_update:failed");
   }, 20_000);
+});
+
+describe("Kiro CLI updates (no ACP kind; titles and shell input instead)", () => {
+  it("infers the action from Kiro's tool titles and shell input", () => {
+    expect(inferKind({ title: "Run Command", kind: "other", rawInput: { command: "ls" } })).toBe("cast");
+    expect(inferKind({ title: "cd /work/spellbook && pnpm vitest run" })).toBe("cast");
+    expect(inferKind({ title: "Replace in File" })).toBe("attack");
+    expect(inferKind({ title: "Create File" })).toBe("attack");
+    expect(inferKind({ title: "Read File" })).toBe("study");
+    expect(inferKind({ title: "Search Files" })).toBe("study");
+    expect(inferKind({ title: "Thinking" })).toBe("channel");
+    expect(inferKind({ kind: "edit", title: "Run Command" })).toBe("attack"); // a real ACP kind wins
+  });
+
+  it("maps a Kiro session to casts, attacks, and endings", () => {
+    const m = new AcpMapper(ROOT);
+    const kinds = [
+      { sessionUpdate: "tool_call", toolCallId: "a", title: "Run Command", rawInput: { command: "cat src/lib/brew.ts" }, status: "pending" },
+      { sessionUpdate: "tool_call_update", toolCallId: "a", status: "completed" },
+      { sessionUpdate: "tool_call", toolCallId: "b", title: "Replace in File", locations: [{ path: `${ROOT}/src/lib/brew.ts` }], status: "pending" },
+      { sessionUpdate: "tool_call_update", toolCallId: "b", status: "completed" },
+    ].map((u) => m.map(u as AcpUpdate, 0));
+    expect(kinds.map((a) => a?.kind)).toEqual(["cast", "success", "attack", "success"]);
+    expect(kinds[2]).toMatchObject({ path: "src/lib/brew.ts" });
+  });
+
+  it("titles carry no absolute paths and no leading cd", () => {
+    expect(scrub(`cd ${ROOT} && cat ${ROOT}/src/lib/brew.ts /Users/ada/.ssh/config`, ROOT)).toBe("cat src/lib/brew.ts …");
+    expect(scrub("line one\nsecret line two", ROOT)).toBe("line one");
+    const a = new AcpMapper(ROOT).map({ sessionUpdate: "tool_call", toolCallId: "c", title: `cd ${ROOT} && pnpm rr test --changed ${ROOT}/src/lib/brew.test.ts`, status: "pending" }, 0);
+    expect(a?.title).toBe("pnpm rr test --changed src/lib/brew.test.ts");
+    expect(a?.title).not.toContain("/work");
+  });
+
+  it("summon prompts use the rr command the bridge passes", () => {
+    const p = promptFor({ kind: "ghost", repo: "o/web", testId: "src/a.test.ts > brew > steeps", testFile: "src/a.test.ts", message: "boom", room: "src" }, 'node "/x/rr.mjs"');
+    expect(p).toContain('`node "/x/rr.mjs" test --changed src/a.test.ts`');
+    expect(p).not.toContain("pnpm rr");
+  });
 });

@@ -1,11 +1,12 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { createInterface } from "node:readline";
 import { Readable, Writable } from "node:stream";
+import { fileURLToPath } from "node:url";
 import * as acp from "@agentclientprotocol/sdk";
 import type { BridgeAction, BridgeToServerEvents, ServerToBridgeEvents, SummonTarget } from "@reporealm/shared";
 import { io, type Socket } from "socket.io-client";
 import { toRepoPath } from "../git.ts";
-import { AcpMapper, clip, type AcpUpdate } from "./mapping.ts";
+import { AcpMapper, clip, inferKind, scrub, type AcpUpdate } from "./mapping.ts";
 import { promptFor } from "./prompts.ts";
 
 /**
@@ -31,7 +32,12 @@ export interface BridgeOptions {
   /** Read y/n answers and prompts from this stream (the terminal). */
   stdin?: NodeJS.ReadableStream | null;
   permissionTimeoutMs?: number;
+  /** How the agent should run `rr` in this repository; default: this CLI's own launcher. */
+  rrCommand?: string;
 }
+
+/** `node "<this checkout>/packages/cli/bin/rr.mjs"`: works in any repository on this machine. */
+export const RR_COMMAND = `node "${fileURLToPath(new URL("../../bin/rr.mjs", import.meta.url))}"`;
 
 export class AgentMissingError extends Error {}
 
@@ -54,8 +60,9 @@ export class FamiliarBridge {
 
   /** Connect to the Server, start the agent, and stay up until `stop()`. */
   async start(): Promise<void> {
-    await this.connectServer();
+    // The agent first: the Familiar appears in the world only once Kiro can take a summon.
     await this.startAgent();
+    await this.connectServer();
     this.listenTerminal();
   }
 
@@ -94,9 +101,10 @@ export class FamiliarBridge {
       });
       s.on("familiar:summon", (target, ack) => {
         if (this.busy) return ack({ accepted: false, reason: "Kiro is already working on something. Wait for it to finish." });
+        if (!this.ctx) return ack({ accepted: false, reason: "Kiro is still starting. Try again in a moment." });
         ack({ accepted: true });
         this.log(`Summoned: ${describe(target)}`);
-        void this.run(promptFor(target));
+        void this.run(promptFor(target, this.o.rrCommand ?? RR_COMMAND));
       });
       s.on("familiar:decision", ({ requestId, allow }) => this.answer(requestId, allow, "world"));
     });
@@ -177,8 +185,10 @@ export class FamiliarBridge {
     const requestId = `p${++this.requestSeq}`;
     const tc = p.toolCall as unknown as AcpUpdate;
     const path = tc.locations?.map((l) => toRepoPath(this.o.cwd, l.path, this.o.cwd)).find(Boolean) ?? undefined;
-    const title = clip((tc.title ?? "Run a tool").split("\n")[0]!);
-    this.socket?.emit("familiar:permission", { requestId, title, kind: tc.kind ?? "other", ...(path ? { path } : {}) });
+    const title = scrub(tc.title ?? "", this.o.cwd) || "Run a tool";
+    const inferred = inferKind(tc);
+    const kind = tc.kind && tc.kind !== "other" ? tc.kind : inferred === "cast" ? "execute" : inferred === "attack" ? "edit" : inferred === "study" ? "read" : "other";
+    this.socket?.emit("familiar:permission", { requestId, title, kind, ...(path ? { path } : {}) });
     this.log(`Kiro asks permission: ${title}  [y = allow once, n = deny] (or answer in RepoRealm)`);
     const allow = await new Promise<boolean>((resolve) => {
       const timer = setTimeout(() => this.answer(requestId, false, "timeout"), this.o.permissionTimeoutMs ?? PERMISSION_TIMEOUT_MS);

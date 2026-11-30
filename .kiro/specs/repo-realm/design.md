@@ -352,6 +352,8 @@ Layouts are fetched by REST (`GET /api/areas/:id/layout`, ETag = layout version)
 | `agent_message_chunk` | `speak` (last 80 characters, at most every 2 s) | current |
 | status `completed` / `failed` | `success` / `fizzle` | — |
 
+When an agent leaves out `kind` or sends `other` (the Kiro CLI does, with titles such as "Run Command" and "Replace in File" and `rawInput.command` for shell calls), `inferKind` reads the title and input shape instead. Titles are scrubbed before they leave the machine: first line only, the repository root made relative, any other absolute path replaced with "…", a leading `cd <dir> &&` dropped, 80 characters at most. Summon prompts tell the agent to run `rr` with the bridge's own launcher (`node "<checkout>/packages/cli/bin/rr.mjs"`), so repositories without an `rr` script work.
+
 5. `requestPermission`: forward `{ requestId, title, kind, options }`, await `familiar:decision` or a terminal answer; deny after 2 minutes.
 6. **Prompt templates:** Ghost (repo, Test_ID, message, "run `pnpm rr test --changed <file>`"), Gremlin (issue title, body excerpt, labels), Merge_Lich (PR title, failing Test_IDs). Each ends with "Use the reporealm MCP tools to report progress."
 7. Only `{ kind, path, title ≤ 80, status }` leaves the machine. Non-ending actions are capped at 5 per second (the Server also rate-limits).

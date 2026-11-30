@@ -1,3 +1,4 @@
+import { realpathSync } from "node:fs";
 import type { BridgeAction } from "@reporealm/shared";
 import { toRepoPath } from "../git.ts";
 
@@ -18,6 +19,8 @@ export interface AcpUpdate {
   status?: string | null;
   locations?: { path: string }[] | null;
   entries?: { content: string; status?: string }[];
+  /** Read only to tell a shell command from other tools when `kind` is missing; never sent. */
+  rawInput?: unknown;
 }
 
 interface ToolState {
@@ -43,7 +46,7 @@ export function tail(s: string, n = TITLE_MAX): string {
   return `…${sp > 0 && sp < 20 ? cut.slice(sp + 1) : cut}`;
 }
 
-function toolKind(kind: string | null | undefined): BridgeAction["kind"] {
+function toolKind(kind: string | null | undefined): BridgeAction["kind"] | null {
   switch (kind) {
     case "read":
     case "search":
@@ -54,15 +57,56 @@ function toolKind(kind: string | null | undefined): BridgeAction["kind"] {
       return "attack";
     case "execute":
       return "cast";
-    default:
+    case "think":
+    case "fetch":
+    case "other":
       return "channel";
+    default:
+      return null;
   }
 }
 
-/** A tool title says what the tool does, but may embed a command line or file contents; keep its first line, clipped. */
-function safeTitle(title: string | null | undefined, kind: BridgeAction["kind"], path: string | undefined): string {
-  const first = (title ?? "").split("\n")[0] ?? "";
-  if (first.trim()) return clip(first);
+/**
+ * Agents that leave out the ACP `kind` (Kiro titles its tools "Run Command", "Replace in File",
+ * …, and a shell call carries `rawInput.command`): infer it from the title and input shape.
+ */
+export function inferKind(u: Pick<AcpUpdate, "kind" | "title" | "rawInput">): BridgeAction["kind"] {
+  const k = toolKind(u.kind);
+  if (k && u.kind !== "other") return k;
+  const input = u.rawInput && typeof u.rawInput === "object" ? (u.rawInput as Record<string, unknown>) : {};
+  const t = (u.title ?? "").toLowerCase();
+  if (typeof input.command === "string" || /\b(run|execute|shell|bash|command|terminal)\b/.test(t)) return "cast";
+  if (/\b(replace|write|edit|create|delete|remove|move|rename|patch|apply|append|insert)\b/.test(t)) return "attack";
+  if (/\b(read|view|open|search|find|grep|glob|list|look)\b/.test(t)) return "study";
+  return k ?? "channel";
+}
+
+/**
+ * Text that may go to the Server as a title: one line, no absolute paths (the repository root
+ * becomes relative, anything else "…"), no leading `cd <dir> &&`, clipped to 80 characters.
+ */
+export function scrub(text: string, root: string, n = TITLE_MAX): string {
+  let s = (text.split("\n")[0] ?? "").trim();
+  const roots = [root, realRoot(root)].filter((r, i, a) => r && a.indexOf(r) === i).sort((a, b) => b.length - a.length);
+  for (const r of roots) s = s.split(`${r}/`).join("").split(r).join(".");
+  s = s.replace(/^cd\s+\S+\s*(&&|;)\s*/, "");
+  // Only absolute paths: a path that starts a token (not the middle of `src/lib/brew.ts`).
+  s = s.replace(/(^|[\s'"`=(,])(?:file:\/\/)?(?:\/[^\s/:'"`()]+){2,}\/?/g, "$1…");
+  return clip(s, n);
+}
+
+function realRoot(root: string): string {
+  try {
+    return realpathSync(root);
+  } catch {
+    return root;
+  }
+}
+
+/** A tool title says what the tool does, but may embed a command line or file contents; keep its first line, scrubbed. */
+function safeTitle(title: string | null | undefined, kind: BridgeAction["kind"], path: string | undefined, root: string): string {
+  const first = scrub(title ?? "", root);
+  if (first) return first;
   const verb = kind === "study" ? "Reading" : kind === "attack" ? "Editing" : kind === "cast" ? "Running a command" : "Working";
   return clip(path ? `${verb} ${path}` : verb);
 }
@@ -88,7 +132,7 @@ export class AcpMapper {
     switch (u.sessionUpdate) {
       case "plan": {
         const first = u.entries?.find((e) => e.status !== "completed") ?? u.entries?.[0];
-        return first ? { kind: "plan", title: clip(first.content), status: "in_progress" } : null;
+        return first ? { kind: "plan", title: scrub(first.content, this.root), status: "in_progress" } : null;
       }
       case "agent_thought_chunk":
         return null;
@@ -97,15 +141,15 @@ export class AcpMapper {
         this.speech = (this.speech + u.content.text).slice(-400);
         if (now - this.lastSpokeAt < SPEAK_EVERY_MS) return null;
         this.lastSpokeAt = now;
-        return { kind: "speak", title: tail(this.speech), status: "in_progress" };
+        return { kind: "speak", title: tail(scrub(this.speech.replace(/\s+/g, " "), this.root, 400)), status: "in_progress" };
       }
       case "tool_call":
       case "tool_call_update": {
         const id = u.toolCallId ?? "";
         const prev = this.tools.get(id);
-        const kind = u.kind ? toolKind(u.kind) : (prev?.kind ?? "channel");
+        const kind = u.kind || u.title || u.rawInput ? inferKind(u) : (prev?.kind ?? "channel");
         const path = this.path(u.locations) ?? prev?.path;
-        const title = u.title ? safeTitle(u.title, kind, path) : (prev?.title ?? safeTitle(null, kind, path));
+        const title = u.title ? safeTitle(u.title, kind, path, this.root) : (prev?.title ?? safeTitle(null, kind, path, this.root));
         this.tools.set(id, { kind, path, title });
         const status = u.status ?? (u.sessionUpdate === "tool_call" ? "pending" : null);
         if (status === "completed" || status === "failed") {

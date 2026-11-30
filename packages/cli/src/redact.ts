@@ -14,6 +14,7 @@ export function redactMessage(message: string, root: string, home = homedir()): 
   const rootSlash = root.endsWith("/") ? root : `${root}/`;
   s = s.split(`file://${rootSlash}`).join("").split(rootSlash).join("");
   if (home && home !== "/") s = s.split(home).join("~");
-  s = s.replace(/(?:file:\/\/)?(?:\/[^\s/:'"()]+){2,}/g, "…");
+  // Only absolute paths: a path that starts a token (not the middle of `src/lib/brew.ts`).
+  s = s.replace(/(^|[\s'"`=(,~])(?:file:\/\/)?(?:\/[^\s/:'"`()]+){2,}/g, "$1…");
   return s.trim().slice(0, 2000) || "Test failed";
 }

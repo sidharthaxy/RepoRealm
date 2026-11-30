@@ -55,7 +55,7 @@ pnpm rr familiar     # Kiro appears as your Familiar in this repository's Crypt
 
 Press **F** in the Crypt (or **Summon Familiar** on a Ghost, Gremlin, or Merge Lich) and Kiro starts working on it. Its reads, edits, and test runs play out in the world. When it needs permission, it raises its hand: press **Y** / **N** in the world or answer in the terminal (no answer in 2 minutes means no). Only a summary (action, file path, a short title, status) leaves your machine. To rehearse without Kiro, use the fake agent: `pnpm rr familiar --agent "node node_modules/tsx/dist/cli.mjs packages/cli/src/acp/fake-agent.ts"`.
 
-The MCP server gives Kiro four tools: `get_dungeon_state`, `dispatch_agent_to_room`, `report_progress`, and `apply_commit_damage`. Add the entry in `packages/mcp-server/mcp.example.json` to `.kiro/settings/mcp.json`. It uses the token `rr login` saved, or `RR_TOKEN` and `RR_SERVER_URL`. None of the tools can hurt an enemy: only a real test run does.
+The MCP server gives Kiro four tools: `get_dungeon_state`, `dispatch_agent_to_room`, `report_progress`, and `apply_commit_damage`. It is registered for this workspace in `.kiro/settings/mcp.json`; copy that entry to use it from another repository. It uses the token `rr login` saved, or `RR_TOKEN` and `RR_SERVER_URL`. None of the tools can hurt an enemy: only a real test run does.
 
 | Key | Action |
 |---|---|

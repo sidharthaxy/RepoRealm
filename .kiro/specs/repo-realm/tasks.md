@@ -2,7 +2,7 @@
 
 ## Overview
 
-The client prototype is built (Phase 0). The plan from here makes the Demo Realm multiplayer on an authoritative server first, so the shared world works as early as possible, then connects real GitHub, then Kiro agents. Every layer ends tested and demoable on your machine (client on :5173, server on :8787). Nothing is deployed until the whole app is done: hosting, accounts, and production keys all happen once, in task 34.
+The client prototype is built (Phase 0). The plan from here makes the Demo Realm multiplayer on an authoritative server first, so the shared world works as early as possible, then connects GitHub, then Kiro agents, then voice, audio, and polish. Every feature layer is built and tested on your machine (client on :5173, server on :8787) against the fixture GitHub organization and a local Postgres. Real accounts, testing against live APIs (GitHub App, test organization, TURN), Neon, and deployment all wait for the final section, **Layer 6**, after every feature is done. Task numbers are kept when tasks move, so references stay valid.
 
 Conventions:
 - `[P0]` required for the demo, `[P1]` strongly wanted, `[P2]` cut first. Sub-tasks inherit their parent's priority.
@@ -118,11 +118,7 @@ Conventions:
 
 ### Layer 2 — Real GitHub, Ghosts, CLI (1 Dec)
 
-- [ ] 13. Accounts (you) [P0]
-  - [ ] 13.1 Register the dev GitHub App: run `pnpm --filter @reporealm/server setup:github-app` (manifest flow: read-only permissions and events, webhook to a new smee.io channel, keys written to `packages/server/.env`)
-    - _Requirements: 1.4_
-  - [ ] 13.2 A test organization with three teams and three small repositories (one shared by two teams)
-    - _Requirements: 2.1, 13.5_
+- Task 13 (GitHub App and test organization) moved to Layer 6. Layer 2 is built and checked against `FixtureGitHub`.
 
 - [x] 14. Persistence and auth [P0]
   - [x] 14.1 `prisma/schema.prisma` from the design's Data Models; first migration
@@ -164,7 +160,7 @@ Conventions:
 
 - [x] 19. Layer 2 integration test and checkpoint (local) [P0]
   - Sign in → sync from fixtures → Portal into a real Crypt → save a broken test → Ghost within 2 s → claim → fix → banished → reconnect snapshot
-  - Checked against the fixture organization; a check against a real test organization waits for 13.1 and 13.2. XP for GitHub Realms comes with the ledger (22.1).
+  - Checked against the fixture organization; the check against a real test organization is task 39 in Layer 6. XP for GitHub Realms comes with the ledger (22.1).
 
 ---
 
@@ -240,14 +236,14 @@ Conventions:
     - _Requirements: 15.2–15.5_
 
 - [x] 29. MCP_Server [P0]
-  - [x] 29.1 `packages/mcp-server` with the four tools and agent-oriented descriptions; `POST /api/mcp/:tool`; `.kiro/settings/mcp.json` (entry in `packages/mcp-server/mcp.example.json`; paste it in by hand)
+  - [x] 29.1 `packages/mcp-server` with the four tools and agent-oriented descriptions; `POST /api/mcp/:tool`; `.kiro/settings/mcp.json`
     - _Requirements: 16.1–16.4_
   - [x] 29.2 Write the property test for the Familiar and MCP boundary
     - **Property 6: Familiars and MCP cannot change enemies**
     - **Validates: Requirements 15.7, 16.2, 16.3**
 
-- [ ] 30. Live Familiar rehearsal (you + Kiro) [P0]
-  - Summon a Familiar onto a real Ghost in the test organization, approve its test run in the world, watch the passing run banish the Ghost; record it for the video. Rehearse with the fake agent first.
+- [x] 30. Live Familiar rehearsal on your machine (you + Kiro) [P0]
+  - With your installed and logged-in `kiro-cli`, in a sample repository on the fixture Realm: summon Kiro onto a Ghost, approve its test run in the world, and watch the passing run banish the Ghost. The same rehearsal on a real test organization, recorded for the video, is task 40 in Layer 6.
   - _Requirements: 15.1–15.8_
 
 - [x] 31. Layer 4 integration test and checkpoint (local) [P0]
@@ -255,27 +251,57 @@ Conventions:
 
 ---
 
-### Layer 5 — Voice, polish, ship (4 Dec)
+### Layer 5 — Voice, audio, and polish (local)
 
 - [ ] 32. Proximity voice [P1]
-  - [ ] 32.1 TURN provider account (you); `GET /api/voice/ice`; Guests refused
+  - [ ] 32.1 `GET /api/voice/ice` returning public STUN servers for local work (TURN credentials are added in task 41); Guests refused
     - _Requirements: 25.2_
-  - [ ] 32.2 Pairing per Room and Table (nearest 6, 10 tiles, hysteresis), signalling relay, distance gain, mute indicator, Sealed_Chamber muting
+  - [ ] 32.2 Pairing per Room and Table (nearest 6, 10 tiles, hysteresis), signalling relay, distance gain, mute indicator, Sealed_Chamber muting; checked with two browsers on one machine
     - _Requirements: 25.1, 25.3_
 
 - [ ] 33. Presentation polish [P1]
-  - Audio (ambient per Area, hearth crackle that stops when the fire is out, effects for Ghosts, Lich hits, the Vault, the Familiar) with volume controls; performance pass to 60 FPS with 20 characters
+  - [ ] 33.1 Music (you make the tracks in Gemini; Kiro wires them in): looping tracks per Area (Tavern, Guild_Hall, Crypt, Haunted_Forest), a Merge_Lich fight track, a Blood_Moon_Hunt track, and a title track, with crossfades between Areas; files in `assets/audio/music/` and listed in `assets/LICENSES.md`
+  - [ ] 33.2 Sound effects (ambient per Area, hearth crackle that stops when the fire is out, Ghosts, Lich hits, the Vault, the Familiar) with separate music and effects volume and a mute switch in Settings
+  - [ ] 33.3 Performance pass to 60 FPS with 20 characters
   - _Requirements: 23.6, 27.2_
+
+- [ ] 35. README: pitch, screenshots (night and day), architecture, local setup (fixture GitHub, local Postgres), CLI, Familiar_Bridge and MCP for Kiro, the 12 properties, licenses [P0]. The guest link and production setup are added in task 42.
+
+- [ ] 37. Devpost write-up draft: the Frankenstein pitch (GitHub + isometric diorama + WebRTC + ACP agents); how Kiro built it (spec, steering, hooks, MCP, ACP, property tests); the Sprite Forge; the anti-surveillance principles [P0]
+
+---
+
+### Layer 6 — Real accounts, live testing, and deploy (last, after every feature is done)
+
+Everything here needs your accounts or live third-party APIs. Nothing earlier depends on it: until now the app runs on the fixture GitHub organization, a local Postgres, STUN only, and the fake ACP agent.
+
+- [ ] 13. GitHub accounts (you) [P0]
+  - [ ] 13.1 Register the dev GitHub App: run `pnpm --filter @reporealm/server setup:github-app` (manifest flow: read-only permissions and events, webhook to a new smee.io channel, keys written to `packages/server/.env`)
+    - _Requirements: 1.4_
+  - [ ] 13.2 A test organization with three teams and three small repositories (one shared by two teams)
+    - _Requirements: 2.1, 13.5_
+
+- [ ] 39. Live GitHub check, locally (you + Kiro) [P0]
+  - With `GITHUB_FIXTURE` off: sign in with real GitHub, sync the test organization, enter Crypts built from real trees; webhooks through smee for issues, pull requests, check suites, membership, and pushes; `rr login`, `rr test`, `rr lint`, and `rr test --ci` from a real repository; access matches GitHub for each team (including the shared repository); revoking a team member's access moves them out of its Crypt
+  - _Requirements: 1.1–1.6, 2.1–2.9, 4.7, 6–9, 13.5, 26.1_
+
+- [ ] 40. Live Familiar on the test organization (you + Kiro) [P0]
+  - Summon Kiro onto a real Ghost in the test organization, approve its test run in the world, watch the passing run banish the Ghost; then let it fix a PR's failing test, claim the commit with `apply_commit_damage`, and check the Lich damage XP goes to you. Record it for the video.
+  - _Requirements: 15.1–15.8, 16.1–16.4, 10.2_
+
+- [ ] 41. TURN for voice (you) [P1]
+  - A managed TURN account; its credentials in `packages/server/.env`; `GET /api/voice/ice` returns them; voice checked between two networks (for example a phone on mobile data)
+  - _Requirements: 25.2_
 
 - [ ] 34. Deploy once, then the final integration pass (you + Kiro) [P0]
   - [ ] 34.1 Accounts and keys (you): Neon database (`DATABASE_URL`, `DIRECT_URL`); Render Blueprint from `render.yaml`; Vercel project with root `packages/client`; production GitHub App with its webhook pointed at the Render URL; TURN credentials if voice ships
-  - [ ] 34.2 Wire them together: `VITE_SERVER_URL` (Vercel) = Render URL; `CLIENT_ORIGIN` (Render) = Vercel URL; GitHub App and database secrets on Render; `prisma migrate deploy`; repository variable `SERVER_URL` turns on the keep-alive ping
-  - [ ] 34.3 Full guest walkthrough on production on two devices at once; all tests green; Demo_Director running; Server warm through 29 January 2027
+  - [ ] 34.2 Wire them together: `VITE_SERVER_URL` (Vercel) = Render URL; `CLIENT_ORIGIN` (Render) = Vercel URL; GitHub App and database secrets on Render; `prisma migrate deploy` on Neon; repository variable `SERVER_URL` turns on the keep-alive ping
+  - [ ] 34.3 Full guest walkthrough on production on two devices at once; the GitHub path with the production App on the test organization; all tests green; Demo_Director running; Server warm through 29 January 2027
   - _Requirements: 24.4, 27.5_
 
-- [ ] 35. README: pitch, guest link, screenshots (night and day), architecture, setup (GitHub App, Neon, smee, env), CLI, Familiar_Bridge and MCP for Kiro, the 12 properties, licenses [P0]
-- [ ] 36. Demo video under 3 minutes: guest entry → save a broken test, Ghost rises, Room darkens → fix, torches light → PR summons the Merge_Lich, Vault opens → Kiro Familiar asks permission in the world → Tavern at dusk as the candles light, encounter, card, high-five → Roll the Dice with Morwen in the Forest [P0]
-- [ ] 37. Devpost write-up: the Frankenstein pitch (GitHub + isometric diorama + WebRTC + ACP agents); how Kiro built it (spec, steering, hooks, MCP, ACP, property tests); the Sprite Forge; the anti-surveillance principles [P0]
+- [ ] 42. README production details: guest link, production setup (GitHub App, Neon, Render, Vercel, smee, env) [P0]
+- [ ] 36. Demo video under 3 minutes, on production: guest entry → save a broken test, Ghost rises, Room darkens → fix, torches light → PR summons the Merge_Lich, Vault opens → Kiro Familiar asks permission in the world → Tavern at dusk as the candles light, encounter, card, high-five → Roll the Dice with Morwen in the Forest [P0]
+- [ ] 43. Devpost write-up final: the app URL, the video, and screenshots added to the 37 draft [P0]
 - [ ] 38. Submission checklist (you) [P0]
   - Public repository with MIT license; `.kiro/` committed; app URL with guest instructions; public video; category Frankenstein; submitted before **5 Dec, 3:30 AM IST**; app online through **29 Jan 2027**
 
@@ -285,8 +311,8 @@ Conventions:
 
 - **Cut line:** drop `[P2]` first, then `[P1]` (voice 32, polish 33, hunt 25.3). Never cut the multiplayer demo (Layer 1), Ghosts and the CLI (Layer 2), or Familiars (Layer 4).
 - **Fallback:** the client's offline demo (task 11.3) is the safety net; keep it working at every layer.
-- **Deploy once:** layers are checked locally; the only deploy is task 34. Production keys are needed only then; local development uses fixtures, smee, and a local or Neon dev database.
-- **Familiar testing:** automated tests use the fake agent (27.5); live Kiro sessions are for task 30 and the video.
+- **Features first, then live APIs and deploy:** Layers 1–5 are built and checked locally against the fixture GitHub organization and a local Postgres. Real accounts, live-API testing, Neon, and the only deploy (task 34) are all in Layer 6.
+- **Familiar testing:** automated tests use the fake agent (27.5); live Kiro sessions are for tasks 30 and 40 and the video.
 - **Properties:** 1 (16.2), 2 (21.2), 3 (22.3), 4 (20.2), 5 (22.2), 6 (29.2), 7 (7.2), 8 (9.7), 9 (8.3), 10 (25.2), 11 (7.3), 12 (7.4).
 - The previous spec (Three.js HD-2D design) is archived in `docs/archive/spec-v1/`.
 
@@ -301,7 +327,7 @@ Conventions:
     { "id": 3, "tasks": ["9.4", "9.5", "10.1"] },
     { "id": 4, "tasks": ["9.6", "10.2", "11.2"] },
     { "id": 5, "tasks": ["9.7", "10.3", "11.3"] },
-    { "id": 6, "tasks": ["12", "13.1", "13.2"] },
+    { "id": 6, "tasks": ["12"] },
     { "id": 7, "tasks": ["14.1", "16.1", "17.1"] },
     { "id": 8, "tasks": ["14.2", "14.3", "15.1", "16.2", "17.2"] },
     { "id": 9, "tasks": ["14.4", "15.2", "15.3", "16.3", "17.3", "17.4", "18"] },
@@ -312,10 +338,13 @@ Conventions:
     { "id": 14, "tasks": ["27.1", "27.5", "28.1", "29.1"] },
     { "id": 15, "tasks": ["27.2", "27.3", "27.4", "28.2", "29.2"] },
     { "id": 16, "tasks": ["30", "31"] },
-    { "id": 17, "tasks": ["32.1", "33"] },
-    { "id": 18, "tasks": ["32.2", "34"] },
-    { "id": 19, "tasks": ["35", "36", "37"] },
-    { "id": 20, "tasks": ["38"] }
+    { "id": 17, "tasks": ["32.1", "33.1", "33.2", "33.3"] },
+    { "id": 18, "tasks": ["32.2", "35", "37"] },
+    { "id": 19, "tasks": ["13.1", "13.2", "41"] },
+    { "id": 20, "tasks": ["39", "40"] },
+    { "id": 21, "tasks": ["34"] },
+    { "id": 22, "tasks": ["42", "36", "43"] },
+    { "id": 23, "tasks": ["38"] }
   ]
 }
 ```

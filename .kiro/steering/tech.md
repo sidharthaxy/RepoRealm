@@ -48,7 +48,7 @@ packages/mcp-server/src/
 - `pnpm test`: all Vitest projects (set `TEST_DATABASE_URL=postgresql://reporealm@localhost:5433/reporealm_test` for the database tests); `pnpm e2e`: Playwright smoke test
 - `pnpm typecheck`, `pnpm lint`, `pnpm build`
 - `pnpm rr <command>`: run the CLI from the workspace (`login`, `logout`, `test`, `lint`, `familiar [--agent <cmd>]`)
-- `node packages/mcp-server/bin/reporealm-mcp.mjs`: the MCP server (stdio); `packages/mcp-server/mcp.example.json` is the entry for `.kiro/settings/mcp.json`
+- `node packages/mcp-server/bin/reporealm-mcp.mjs`: the MCP server (stdio), registered in `.kiro/settings/mcp.json`
 - Fake ACP agent for tests and rehearsal: `pnpm rr familiar --agent "node node_modules/tsx/dist/cli.mjs packages/cli/src/acp/fake-agent.ts"` (never run `kiro-cli` from tests)
 - `pnpm --filter @reporealm/server db:migrate` (dev), `db:deploy` (production), `db:generate`
 - `pnpm --filter @reporealm/server setup:github-app [--org <org>]`: create the dev GitHub App from a manifest and write its keys to `.env`; `pnpm --filter @reporealm/server webhooks`: forward webhooks from smee.io

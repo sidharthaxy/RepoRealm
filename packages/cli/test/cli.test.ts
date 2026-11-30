@@ -37,6 +37,8 @@ describe("Vitest JSON → Test_Run", () => {
     expect(msg).toBe("AssertionError: expected 120 to be 180 // Object.is equality");
     expect(redactMessage("Error at /Users/someone/secret/app/x.ts\n    at foo (/a/b.js:1:1)", "/repo", "/Users/someone")).toBe("Error at ~…");
     expect(redactMessage("boom in /repo/src/a.ts", "/repo", "/home/x")).toBe("boom in src/a.ts");
+    // Repository-relative paths with folders survive.
+    expect(redactMessage("boom in /repo/src/lib/brew.ts at /opt/x/y.js", "/repo", "/home/x")).toBe("boom in src/lib/brew.ts at …");
   });
 
   it("produces a Test_Run the Server's schema accepts", () => {
