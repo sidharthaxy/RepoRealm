@@ -43,6 +43,8 @@ function zoneLabel(z: Zone): string | null {
       return `Sit at ${z.label} · ${z.topic ?? "open"}`;
     case "notice":
       return "Read the notice board";
+    case "leaderboard":
+      return "Read the Guild leaderboard";
     case "vault":
       return "Inspect the Vault";
     case "door":
@@ -139,6 +141,9 @@ function runZone(game: Game, z: Zone): void {
       break;
     case "notice":
       ui().set({ panel: { kind: "notices" } });
+      break;
+    case "leaderboard":
+      ui().set({ panel: { kind: "leaderboard", guildId: game.areaId.startsWith("hall:") ? game.areaId.slice(5) : "" } });
       break;
     case "vault":
       if (game.state.vaultOpen) ui().toast("The Vault is open: main is green and ready to merge.", "star");

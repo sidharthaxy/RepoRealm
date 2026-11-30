@@ -216,6 +216,7 @@ export class Game {
       guildmasterOf: s.self.guildmasterOf ?? [],
       guildSettings: s.self.guildSettings ?? null,
       sealed: !!s.self.sealed,
+      onLeaderboard: !!s.self.leaderboard,
       slack: s.slack ?? "",
       trophies: s.trophies ?? [],
       realmId: s.realmId ?? "demo",
@@ -228,6 +229,7 @@ export class Game {
 
   private convertTimes(e: Entity): void {
     if ("bubble" in e && e.bubble) e.bubble = { ...e.bubble, until: e.bubble.until + this.offset };
+    if ((e.kind === "player" || e.kind === "npc") && e.buffUntil !== undefined) e.buffUntil += this.offset;
   }
 
   private onDelta(d: AreaDelta): void {
@@ -292,7 +294,7 @@ export class Game {
         s.set({ encounter: n.encounter ? { personId: n.encounter.personId, name: n.encounter.name, guild: n.encounter.guild, cls: n.encounter.cls, appearance: n.encounter.appearance } : null });
         break;
       case "self":
-        s.set({ ...(n.hp !== undefined ? { hp: n.hp } : {}), ...(n.xp !== undefined ? { xp: n.xp } : {}), ...(n.claimed ? { claimed: n.claimed } : {}), ...(n.sealed !== undefined ? { sealed: n.sealed } : {}) });
+        s.set({ ...(n.hp !== undefined ? { hp: n.hp } : {}), ...(n.xp !== undefined ? { xp: n.xp } : {}), ...(n.claimed ? { claimed: n.claimed } : {}), ...(n.sealed !== undefined ? { sealed: n.sealed } : {}), ...(n.leaderboard !== undefined ? { onLeaderboard: n.leaderboard } : {}) });
         break;
       case "counts":
         this.serverCounts = n.counts;

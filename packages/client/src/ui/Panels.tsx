@@ -264,6 +264,11 @@ export function CardPanel({ personId }: { personId: string }) {
             </div>
             <div className="text-[14px] text-parch-700">Local time {localTime(card.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone)}</div>
             <div className="mt-1 text-[14px] italic">"{card.status}"</div>
+            {card.buff?.kind === "loot" && (
+              <div className="mt-1 inline-flex items-center gap-1 border-2 border-ink bg-[#ffd870] px-2 py-0.5 text-[13px] font-semibold" title="A green commit on the default branch: spike traps can't hurt while it lasts">
+                <Icon name="star" size={16} /> Loot Buff · {card.buff.minutesLeft} min left
+              </div>
+            )}
           </div>
         </div>
         <div className="mt-3">

@@ -51,6 +51,14 @@ class GameAudio {
   install(): void {
     if (this.installed || typeof window === "undefined") return;
     this.installed = true;
+    // M toggles mute on every screen (WorldView's shortcuts don't use M).
+    window.addEventListener("keydown", (e) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.key.toLowerCase() !== "m" || isTyping(e.target)) return;
+      toggleMute();
+    });
+    if (import.meta.env.DEV) {
+      Object.assign(window, { __audio: { started: () => this.started, music: () => this.music?.debug() ?? null } });
+    }
     // Loading the library creates no AudioContext; that waits for the first interaction.
     this.libLoading = import("howler").then(
       (m) => (this.lib = m),
@@ -184,3 +192,18 @@ class GameAudio {
 }
 
 export const audio = new GameAudio();
+
+/** Text fields keep the M key (same rule as `isTyping` in game/input.ts). */
+function isTyping(t: EventTarget | null): boolean {
+  if (!(t instanceof HTMLElement)) return false;
+  return t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable;
+}
+
+/**
+ * Flip the mute switch: the HUD and title screen buttons, the M key, and Settings all use
+ * `settings.muted`, which silences music and effects at once and is kept in `rr.audio`.
+ */
+export function toggleMute(): void {
+  const u = useUi.getState();
+  u.setSettings({ muted: !u.settings.muted });
+}

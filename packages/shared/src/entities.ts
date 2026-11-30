@@ -52,6 +52,9 @@ export interface CharacterEntity extends Base {
   idlePose?: Pose;
   /** In a Sealed_Chamber: focus mode, no social prompts (Requirement 12.7). */
   sealed?: boolean;
+  /** A Loot_Buff (Requirement 30.2): golden aura, Spike_Traps don't hurt, until `buffUntil` (host seconds). */
+  buff?: "loot";
+  buffUntil?: number;
   // Simulation-only fields (stripped from the wire):
   vx: number;
   vy: number;
@@ -135,6 +138,8 @@ export interface CreatureEntity extends Base {
 export interface ChestEntity extends Base {
   kind: "chest";
   opened: boolean;
+  /** A Loot_Chest left by a green commit (Requirement 30.1); each Player may open it once. */
+  loot?: boolean;
 }
 
 export type Entity = CharacterEntity | GhostEntity | GremlinEntity | LichEntity | SpikeEntity | FamiliarEntity | CreatureEntity | ChestEntity;

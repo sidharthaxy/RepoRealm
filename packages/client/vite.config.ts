@@ -32,10 +32,27 @@ function music(): Plugin {
         }
         if (!TRACK_FILE.test(name) || !musicFiles().includes(name)) return next();
         const file = join(MUSIC_DIR, name);
+        const size = statSync(file).size;
         res.setHeader("Content-Type", "audio/mpeg");
-        res.setHeader("Content-Length", String(statSync(file).size));
+        res.setHeader("Accept-Ranges", "bytes");
+        // Streamed <audio> asks for byte ranges (to seek and loop); answer them like a static host.
+        const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? "");
+        let start = 0;
+        let end = size - 1;
+        if (range && (range[1] || range[2])) {
+          start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+          end = range[1] && range[2] ? Math.min(size - 1, Number(range[2])) : size - 1;
+          if (start > end || start >= size) {
+            res.statusCode = 416;
+            res.setHeader("Content-Range", `bytes */${size}`);
+            return void res.end();
+          }
+          res.statusCode = 206;
+          res.setHeader("Content-Range", `bytes ${start}-${end}/${size}`);
+        }
+        res.setHeader("Content-Length", String(end - start + 1));
         if (req.method === "HEAD") return void res.end();
-        createReadStream(file).pipe(res);
+        createReadStream(file, { start, end }).pipe(res);
       });
     },
     generateBundle() {

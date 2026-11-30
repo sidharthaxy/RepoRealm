@@ -1,10 +1,11 @@
-import { canEnter, canSeeGuild, type AccessFacts, type AccessTarget } from "../access.ts";
+import { canEnter, canSeeGuild, canSeeLeaderboard, type AccessFacts, type AccessTarget } from "../access.ts";
 import { CONFIG } from "../config.ts";
 import { GHOSTS, ISSUES, LINT, PRS, RESIDENTS, SCRIPTED_GHOST, type DemoGhost, type DemoIssue, type DemoPerson } from "../demo/data.ts";
 import { applyTestRun, claimGhost, EMPTY_GHOSTS, releaseGhost, type GhostChanges, type GhostRec, type GhostState } from "../domain/ghosts.ts";
 import { FOREST_EPOCH_MS, forestCreatures, openPool } from "../domain/forest.ts";
 import type { GremlinChanges, IssueRec } from "../domain/gremlins.ts";
 import type { LichChanges, PrRec } from "../domain/lich.ts";
+import { applyGreenPush, EMPTY_LOOT, rankLeaderboard, type LeaderboardEntry, type LootState } from "../domain/loot.ts";
 import type { XpAward } from "../domain/progress.ts";
 import type { Appearance, BubbleKind, CharacterEntity, ChestEntity, CreatureEntity, Entity, FamiliarEntity, FxKind, GhostEntity, GremlinEntity, LichEntity, SpikeEntity } from "../entities.ts";
 import { hashString } from "../hash.ts";
@@ -14,7 +15,7 @@ import { generateHallLayout } from "../layout/hall.ts";
 import { generateTavernLayout } from "../layout/tavern.ts";
 import { moveCircle, MOVE, type WalkGrid } from "../physics/movement.ts";
 import { findPath } from "../physics/path.ts";
-import type { AreaSnapshot, BridgeAction, BridgePermission, Card, ChatLine, ClientAction, Counts, Directory, Hunt, InputMsg, Invite, Knock, Notice, Notify, PoolItem, Request, ResponseOf, SummonTarget } from "../protocol.ts";
+import type { AreaSnapshot, BridgeAction, BridgePermission, Card, ChatLine, ClientAction, Counts, Directory, Hunt, InputMsg, Invite, Knock, Leaderboard, Notice, Notify, PoolItem, Request, ResponseOf, SummonTarget } from "../protocol.ts";
 import type { AreaLayout, AreaRef, ClassName, Zone } from "../types.ts";
 import { FamiliarBrain } from "./familiar.ts";
 import { runDemoStep } from "./script.ts";
@@ -62,6 +63,10 @@ export interface SimPlayer {
   chatTimes: number[];
   highFiveWith?: string;
   highFiveAt: number;
+  /** Loot_Buff end (simulation seconds; 0 for none). */
+  buffUntil: number;
+  /** Opted in to the Guild leaderboard (Requirement 29.2; off by default). */
+  onLeaderboard: boolean;
 }
 
 export interface AreaState {
@@ -92,7 +97,9 @@ export type Outbound =
 export type HostEvent =
   | { kind: "claim" | "release"; playerId: string; repo: string; testId: string }
   | { kind: "claim-issue" | "release-issue"; playerId: string; repo: string; number: number }
-  | { kind: "chest"; playerId: string; repo: string }
+  | { kind: "chest"; playerId: string; repo: string; chestId: string }
+  /** A Player's own setting to persist (the leaderboard opt-in). */
+  | { kind: "player-settings"; playerId: string; leaderboard: boolean }
   | { kind: "chat"; playerId: string; areaId: string; channel: string; body: string }
   | { kind: "notice"; guildId: string; text: string }
   | { kind: "trophy"; guildId: string; title: string }
@@ -162,6 +169,18 @@ export class RealmSim {
   private nextReset = CONFIG.demoResetMs / 1000;
   private nextAmbient = 40;
   private ambientIdx = 0;
+  /** Guild leaderboards computed by the host (persistent Realms). */
+  private leaderboards = new Map<string, LeaderboardEntry[]>();
+  /** Loot_Chests by repository (Requirement 30.1); `until` in simulation seconds. */
+  private lootChests = new Map<string, { id: string; room: string; until: number }[]>();
+  /** Who opened each Loot_Chest: once per Player per chest. */
+  private lootOpened = new Map<string, Set<string>>();
+  /** Loot_Buffs of the Demo_Realm's cast. */
+  private npcBuffs = new Map<string, number>();
+  /** The Demo_Director's green pushes, through the same reducer a real Realm uses. */
+  private demoLoot: LootState = EMPTY_LOOT;
+  private nextLoot = 30;
+  private lootIdx = 0;
 
   constructor(opts: RealmSimOptions = {}) {
     this.rng = opts.rng ?? Math.random;
@@ -245,6 +264,11 @@ export class RealmSim {
       this.nextAmbient = this.time + 40;
       this.ambient();
     }
+    // A cast member's green push now and then (every five ambient cycles), the first one soon after joining.
+    if (this.time >= this.nextLoot && this.players.size > 0) {
+      this.nextLoot = this.time + 200;
+      this.demoGreenPush();
+    }
   }
 
   /** Expiring invites, flares, knocks, and hunts; Forest epochs. */
@@ -263,6 +287,22 @@ export class RealmSim {
         this.notify(k.fromId, { kind: "toast", text: `Nobody answered at the ${this.guildOf(k.guildId)?.name ?? ""} Foyer.`, icon: "door" });
       }
     for (const [g, h] of this.hunts) if (h.endsAt <= t) this.endHunt(g);
+    for (const [id, until] of this.npcBuffs)
+      if (until <= t) {
+        this.npcBuffs.delete(id);
+        const e = this.areas.get(this.where.get(id) ?? "")?.entities.get(id);
+        if (e && (e.kind === "npc" || e.kind === "player")) {
+          e.buff = undefined;
+          e.buffUntil = undefined;
+        }
+      }
+    for (const [repo, list] of this.lootChests) {
+      const keep = list.filter((c) => c.until > t);
+      if (keep.length === list.length) continue;
+      for (const c of list) if (c.until <= t) this.lootOpened.delete(c.id);
+      this.lootChests.set(repo, keep);
+      this.placeLootChests(repo);
+    }
     const epoch = Math.floor((t * 1000) / FOREST_EPOCH_MS);
     if (epoch !== this.forestEpoch) {
       this.forestEpoch = epoch;
@@ -324,6 +364,12 @@ export class RealmSim {
     const me = a.entities.get(p.id) as CharacterEntity | undefined;
     if (!me) return;
     p.familiar.update(dt);
+    if (p.buffUntil && p.buffUntil <= this.time) {
+      p.buffUntil = 0;
+      me.buff = undefined;
+      me.buffUntil = undefined;
+      this.notify(p.id, { kind: "toast", text: "Your Loot Buff wore off. Land another green commit for more.", icon: "star" });
+    }
     this.checkZones(p, me, a);
     if (this.players.get(p.id)?.areaId !== a.id) return;
     this.roomChannel(p, me, a);
@@ -406,7 +452,8 @@ export class RealmSim {
   }
 
   private npc(p: DemoPerson, x: number, y: number, extra: Partial<CharacterEntity> = {}): CharacterEntity {
-    return { id: p.id, kind: "npc", x, y, name: p.name, cls: p.cls, appearance: this.appearanceOf(p), guild: p.guild, view: "front", flip: false, pose: "idle", vx: 0, vy: 0, ...extra };
+    const until = this.npcBuffs.get(p.id) ?? 0;
+    return { id: p.id, kind: "npc", x, y, name: p.name, cls: p.cls, appearance: this.appearanceOf(p), guild: p.guild, view: "front", flip: false, pose: "idle", vx: 0, vy: 0, ...(until > this.time ? { buff: "loot" as const, buffUntil: until } : {}), ...extra };
   }
 
   private resident(id: string, x: number, y: number, cls: ClassName, preset: Appearance["preset"], idlePose: CharacterEntity["pose"], home?: CharacterEntity["home"]): CharacterEntity {
@@ -463,6 +510,7 @@ export class RealmSim {
         const c: ChestEntity = { id: `chest:${id}`, kind: "chest", x: spot.x, y: spot.y, opened: false };
         m.set(c.id, c);
       }
+      this.placeLootChests(id);
       return;
     }
     if (kind === "forest") {
@@ -535,7 +583,7 @@ export class RealmSim {
 
   /* ================= Players ================= */
 
-  join(input: { id: string; name: string; guild: string; guilds?: string[]; readable?: string[]; isGuest: boolean; appearance?: Appearance; cls?: ClassName; guildmasterOf?: string[]; xp?: number }): SimPlayer {
+  join(input: { id: string; name: string; guild: string; guilds?: string[]; readable?: string[]; isGuest: boolean; appearance?: Appearance; cls?: ClassName; guildmasterOf?: string[]; xp?: number; leaderboard?: boolean }): SimPlayer {
     const existing = this.players.get(input.id);
     if (existing) return existing;
     const guilds = input.guilds ?? (input.guild ? [input.guild] : []);
@@ -575,6 +623,8 @@ export class RealmSim {
       room: "",
       chatTimes: [],
       highFiveAt: -1e9,
+      buffUntil: 0,
+      onLeaderboard: input.leaderboard ?? false,
     };
     p.familiar = new FamiliarBrain(this, p);
     this.players.set(p.id, p);
@@ -617,7 +667,7 @@ export class RealmSim {
     }
     const a = this.area(areaId);
     const spot = at ?? a.layout.arrivals[arrival] ?? a.layout.spawn;
-    const me: CharacterEntity = { id: p.id, kind: "player", x: spot.x, y: spot.y, name: p.name, cls: p.cls, appearance: p.appearance, guild: p.guild, view: "front", flip: false, pose: "idle", vx: 0, vy: 0 };
+    const me: CharacterEntity = { id: p.id, kind: "player", x: spot.x, y: spot.y, name: p.name, cls: p.cls, appearance: p.appearance, guild: p.guild, view: "front", flip: false, pose: "idle", vx: 0, vy: 0, ...(p.buffUntil > this.time ? { buff: "loot" as const, buffUntil: p.buffUntil } : {}) };
     a.entities.set(p.id, me);
     p.areaId = areaId;
     p.visitor = visitor;
@@ -861,7 +911,11 @@ export class RealmSim {
     p.spikeTick -= dt;
     let onSpike = false;
     for (const e of a.entities.values()) if (e.kind === "spike" && Math.abs(e.x - me.x) < 0.45 && Math.abs(e.y - me.y) < 0.45) onSpike = true;
-    if (onSpike && p.spikeTick <= 0) {
+    if (onSpike && p.spikeTick <= 0 && p.buffUntil > this.time) {
+      // A Loot_Buff: the spikes don't take HP (Requirement 30.2).
+      p.spikeTick = 2;
+      this.areaFx(a.id, "sparkle", me.x, me.y, "Loot shield!");
+    } else if (onSpike && p.spikeTick <= 0) {
       p.spikeTick = CONFIG.spikeTickMs / 1000;
       p.hp = Math.max(0, p.hp - CONFIG.spikeDamage);
       this.areaFx(a.id, "hit", me.x, me.y, `-${CONFIG.spikeDamage} HP`);
@@ -1857,10 +1911,15 @@ export class RealmSim {
         break;
       case "chest": {
         const c = a.entities.get(action.id);
-        if (c?.kind !== "chest" || c.opened || Math.hypot(c.x - me.x, c.y - me.y) > 2) break;
+        if (c?.kind !== "chest" || Math.hypot(c.x - me.x, c.y - me.y) > 2) break;
+        if (c.loot) {
+          this.openLootChest(p, a, c);
+          break;
+        }
+        if (c.opened) break;
         c.opened = true;
         this.areaFx(a.id, "sparkle", c.x, c.y, `+${CONFIG.XP_CHEST} XP`);
-        if (this.persistent) this.outbox.push({ to: "host", event: { kind: "chest", playerId: p.id, repo: a.id.slice(6) } });
+        if (this.persistent) this.outbox.push({ to: "host", event: { kind: "chest", playerId: p.id, repo: a.id.slice(6), chestId: c.id } });
         if (this.world.isDemo) {
           p.xp += CONFIG.XP_CHEST;
           this.notify(p.id, { kind: "self", xp: p.xp });
@@ -1888,6 +1947,13 @@ export class RealmSim {
         if (action.hideLocation !== undefined) p.hideLocation = action.hideLocation;
         if (action.status !== undefined) p.status = action.status.slice(0, 80);
         if (action.timeZone !== undefined) p.timeZone = action.timeZone;
+        if (action.leaderboard !== undefined && action.leaderboard !== p.onLeaderboard) {
+          p.onLeaderboard = action.leaderboard;
+          this.notify(p.id, { kind: "self", leaderboard: p.onLeaderboard });
+          this.notify(p.id, { kind: "toast", text: p.onLeaderboard ? "You're on your Guild's leaderboard: XP from finished work only." : "You're off the Guild leaderboard.", icon: "star" });
+          // Persistent Realms keep it in Player.settings and recompute the rankings (Requirement 29.2).
+          if (this.persistent) this.outbox.push({ to: "host", event: { kind: "player-settings", playerId: p.id, leaderboard: p.onLeaderboard } });
+        }
         if (action.sealed !== undefined && action.sealed !== p.sealed) {
           p.sealed = action.sealed;
           me.sealed = p.sealed || undefined;
@@ -1982,8 +2048,138 @@ export class RealmSim {
         const facts = this.facts(p);
         return this.notices.filter((n) => canSeeGuild(facts, this.noticeGuild.get(n.id) ?? "")) as ResponseOf[K];
       }
+      case "leaderboard":
+        return this.leaderboardFor(p, (req as Extract<Request, { kind: "leaderboard" }>).guildId) as ResponseOf[K];
     }
     return null;
+  }
+
+  /* ================= Leaderboard (Requirement 29) ================= */
+
+  /** Host command: a Guild's ranked entries (opted-in members, XP from the ledger). */
+  setLeaderboard(guildId: string, entries: LeaderboardEntry[]): void {
+    this.leaderboards.set(guildId, entries);
+  }
+
+  /** A Guild's leaderboard for a viewer: members, or Foyer visitors while the Foyer is open. */
+  leaderboardFor(viewer: SimPlayer, guildId: string): Leaderboard | null {
+    const g = this.guildOf(guildId);
+    if (!g) return null;
+    const inFoyer = viewer.visitor && viewer.areaId === `hall:${guildId}`;
+    if (!canSeeLeaderboard(this.facts(viewer), guildId, inFoyer)) return null;
+    const enabled = g.leaderboard !== false;
+    let entries: LeaderboardEntry[] = [];
+    if (enabled && this.world.isDemo) {
+      // The cast's demo XP plus Guests who opted in.
+      const cast = this.world.people.filter((x) => x.guild === guildId).map((x) => ({ id: x.id, name: x.name, xp: x.xp ?? 0 }));
+      const guests = [...this.players.values()].filter((x) => x.onLeaderboard && x.guilds.includes(guildId)).map((x) => ({ id: x.id, name: x.name, xp: x.xp }));
+      entries = rankLeaderboard([...cast, ...guests]);
+    } else if (enabled) entries = this.leaderboards.get(guildId) ?? [];
+    return { guildId, guildName: g.name, enabled, entries: entries.map((e) => ({ ...e })) };
+  }
+
+  /* ================= Loot (Requirement 30) ================= */
+
+  /**
+   * Host command (or the demo directly): a Loot_Buff for `seconds` on a Player or a cast
+   * member. It gives no XP; Spike_Traps don't hurt while it lasts.
+   */
+  grantBuff(personId: string, seconds: number, opts: { quiet?: boolean } = {}): void {
+    if (seconds <= 0) return;
+    const until = this.time + seconds;
+    const p = this.players.get(personId);
+    let e: Entity | undefined;
+    if (p) {
+      p.buffUntil = Math.max(p.buffUntil, until);
+      e = this.areas.get(p.areaId)?.entities.get(p.id);
+      if (!opts.quiet) this.notify(p.id, { kind: "toast", text: `Loot Buff! Your green commit shines for ${Math.round(seconds / 60)} minutes: spike traps can't hurt you.`, icon: "star" });
+    } else if (this.people.has(personId)) {
+      this.npcBuffs.set(personId, Math.max(this.npcBuffs.get(personId) ?? 0, until));
+      e = this.areas.get(this.where.get(personId) ?? "")?.entities.get(personId);
+    } else return;
+    if (e && (e.kind === "player" || e.kind === "npc")) {
+      e.buff = "loot";
+      e.buffUntil = p ? p.buffUntil : this.npcBuffs.get(personId);
+      if (!opts.quiet) this.areaFx(this.where.get(personId) ?? "", "sparkle", e.x, e.y, "Loot Buff!");
+    }
+  }
+
+  /** Host command (or the demo directly): a Loot_Chest in a Crypt Room for `seconds`. */
+  addLootChest(repo: string, chestId: string, room: string, seconds: number, opts: { by?: string } = {}): void {
+    if (seconds <= 0) return;
+    const list = (this.lootChests.get(repo) ?? []).filter((c) => c.id !== chestId);
+    list.push({ id: chestId, room, until: this.time + seconds });
+    while (list.length > 8) {
+      const old = list.shift()!;
+      this.lootOpened.delete(old.id);
+    }
+    this.lootChests.set(repo, list);
+    this.placeLootChests(repo);
+    if (opts.by === undefined) return;
+    const where = room || "the Lobby";
+    for (const q of this.readers(repo)) this.notify(q.id, { kind: "toast", text: `${opts.by} landed a green commit on ${repo}. A Loot Chest appeared in ${where}.`, icon: "star" });
+    const c = this.areas.get(`crypt:${repo}`)?.entities.get(chestId);
+    if (c) this.areaFx(`crypt:${repo}`, "sparkle", c.x, c.y, "Loot!");
+    for (const g of this.guildsOfRepo(repo)) this.notice(g.id, `${opts.by} landed a green commit on ${repo}: a Loot Chest waits in ${where}`);
+  }
+
+  /** Put a Crypt's Loot_Chest entities in step with the list. */
+  private placeLootChests(repo: string): void {
+    const a = this.areas.get(`crypt:${repo}`);
+    if (!a) return;
+    const list = this.lootChests.get(repo) ?? [];
+    const ids = new Set(list.map((c) => c.id));
+    for (const [eid, e] of a.entities) if (e.kind === "chest" && e.loot && !ids.has(eid)) a.entities.delete(eid);
+    const taken = new Set<string>();
+    for (const e of a.entities.values()) taken.add(`${Math.floor(e.x)},${Math.floor(e.y)}`);
+    for (const c of list) {
+      if (a.entities.has(c.id)) continue;
+      const room = a.layout.rooms.some((r) => r.id === c.room) ? c.room : "";
+      const pos = roomSlot(a.layout, room, c.id, taken);
+      const e: ChestEntity = { id: c.id, kind: "chest", x: pos.x, y: pos.y, opened: false, loot: true };
+      a.entities.set(e.id, e);
+    }
+  }
+
+  private openLootChest(p: SimPlayer, a: AreaState, c: ChestEntity): void {
+    const opened = this.lootOpened.get(c.id) ?? new Set<string>();
+    if (opened.has(p.id)) {
+      this.notify(p.id, { kind: "toast", text: "You've already opened this Loot Chest.", icon: "xp" });
+      return;
+    }
+    opened.add(p.id);
+    this.lootOpened.set(c.id, opened);
+    this.areaFx(a.id, "sparkle", c.x, c.y, `+${CONFIG.XP_CHEST} XP`);
+    if (this.persistent) this.outbox.push({ to: "host", event: { kind: "chest", playerId: p.id, repo: a.id.slice(6), chestId: c.id } });
+    else {
+      p.xp += CONFIG.XP_CHEST;
+      this.notify(p.id, { kind: "self", xp: p.xp });
+      this.notify(p.id, { kind: "toast", text: `Loot Chest: +${CONFIG.XP_CHEST} XP`, icon: "xp" });
+    }
+  }
+
+  /** The Demo_Director: a cast member lands a green commit on hollowmere-web. */
+  private demoGreenPush(): void {
+    const repo = "hollowmere-web";
+    const r = this.world.repos[repo];
+    const cast = ["ada", "theo", "mira"];
+    const who = this.people.get(cast[this.lootIdx % cast.length]!);
+    if (!r || !who) return;
+    const n = ++this.lootIdx;
+    const sha = (hashString(`hollowmere-green-${n}`) >>> 0).toString(16).padStart(8, "0").repeat(5);
+    const src = r.files.map((f) => f.path).filter((f) => !/\.(test|spec)\./.test(f));
+    const changedFiles = src.length ? [0, 1, 2].map((k) => src[(n * 7 + k) % src.length]!) : [];
+    const rooms = this.layout(`crypt:${repo}`).rooms.map((x) => x.id);
+    const res = applyGreenPush(this.demoLoot, { repo, sha, authorId: who.id, changedFiles, rooms, at: Math.round(this.time * 1000) });
+    this.demoLoot = res.state;
+    const g = res.changes.granted;
+    if (!g) return;
+    this.grantBuff(who.id, CONFIG.lootBuffMs / 1000);
+    this.addLootChest(repo, g.chestId, g.room, CONFIG.lootChestMs / 1000, { by: who.name });
+  }
+
+  private buffCard(until: number | undefined): Pick<Card, "buff"> {
+    return until && until > this.time ? { buff: { kind: "loot", minutesLeft: Math.max(1, Math.ceil((until - this.time) / 60)) } } : {};
   }
 
   private placeName(areaId: string | undefined): string {
@@ -2044,6 +2240,7 @@ export class RealmSim {
         trophies: person.trophies,
         appearance: this.appearanceOf(person),
         isSelf: false,
+        ...this.buffCard(this.npcBuffs.get(id)),
       };
     }
     const other = this.players.get(id);
@@ -2065,6 +2262,7 @@ export class RealmSim {
       appearance: other.appearance,
       isSelf: self,
       xp: self ? other.xp : undefined,
+      ...this.buffCard(other.buffUntil),
     };
   }
 
@@ -2113,8 +2311,9 @@ export class RealmSim {
         fence: p.fence,
         guildmasterOf: [...p.guildmasterOf],
         sealed: p.sealed,
+        leaderboard: p.onLeaderboard,
         ...(p.guildmasterOf.includes(p.guild) && this.guildOf(p.guild)
-          ? { guildSettings: { foyer: this.guildOf(p.guild)!.foyer, openLabels: [...(this.guildOf(p.guild)!.openLabels ?? CONFIG.openLabels)], slack: this.guildOf(p.guild)!.slack } }
+          ? { guildSettings: { foyer: this.guildOf(p.guild)!.foyer, openLabels: [...(this.guildOf(p.guild)!.openLabels ?? CONFIG.openLabels)], slack: this.guildOf(p.guild)!.slack, leaderboard: this.guildOf(p.guild)!.leaderboard !== false } }
           : {}),
       },
       entities: [...a.entities.values()].map(wire),

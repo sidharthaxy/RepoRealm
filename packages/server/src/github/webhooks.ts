@@ -27,7 +27,7 @@ interface Payload {
   sender?: { login: string };
   issue?: Parameters<typeof issueFrom>[0] & { pull_request?: unknown };
   pull_request?: Parameters<typeof pullFrom>[0];
-  check_suite?: { id: number; status?: string; pull_requests?: { number: number }[] };
+  check_suite?: { id: number; status?: string; conclusion?: string | null; head_branch?: string | null; head_sha?: string; pull_requests?: { number: number }[] };
 }
 
 /**
@@ -109,7 +109,11 @@ export function webhookRoutes(deps: { db: Db; realms: Realms; secret: string | n
         } else if (event === "pull_request" && payload.pull_request) {
           await host.pullEvent(repo.id, pullFrom(payload.pull_request));
         } else if (event === "check_suite" && payload.check_suite && payload.action === "completed") {
-          await host.checkSuiteEvent(repo.id, payload.check_suite.id, (payload.check_suite.pull_requests ?? []).map((p) => p.number));
+          const cs = payload.check_suite;
+          const prs = (cs.pull_requests ?? []).map((p) => p.number);
+          if (prs.length) await host.checkSuiteEvent(repo.id, cs.id, prs);
+          // A green suite for a commit on the default branch: maybe Loot (Requirement 30.1).
+          else if (cs.head_branch === repo.defaultBranch && cs.conclusion === "success" && typeof cs.head_sha === "string" && /^[0-9a-f]{40}$/.test(cs.head_sha)) await host.greenPush(repo.id, cs.head_sha);
         }
       } else {
         log.debug({ event, delivery }, "webhook ignored");

@@ -1,3 +1,4 @@
+import type { Leaderboard } from "@reporealm/shared";
 import { useEffect, useState } from "react";
 import { game } from "../game/Game.ts";
 import { serverUrl } from "../net/connect.ts";
@@ -111,12 +112,71 @@ export function HuntBanner() {
 export function HallLinks() {
   const kind = useUi((s) => s.areaKind);
   const slack = useUi((s) => s.slack);
-  if (kind !== "hall" || !slack) return null;
+  const areaId = useUi((s) => s.areaId);
+  const set = useUi((s) => s.set);
+  if (kind !== "hall") return null;
   return (
-    <a className="btn btn-wood pointer-events-auto absolute left-4 top-[150px] inline-flex h-10 items-center gap-2 px-3 text-[14px]" href={slack} target="_blank" rel="noreferrer" title="Open the Guild's Slack channel">
-      <Icon name="chat" size={20} />
-      <span className="ink-text-sm">Guild Slack ↗</span>
-    </a>
+    <div className="pointer-events-auto absolute left-4 top-[150px] flex flex-col items-start gap-2">
+      {slack && (
+        <a className="btn btn-wood inline-flex h-10 items-center gap-2 px-3 text-[14px]" href={slack} target="_blank" rel="noreferrer" title="Open the Guild's Slack channel">
+          <Icon name="chat" size={20} />
+          <span className="ink-text-sm">Guild Slack ↗</span>
+        </a>
+      )}
+      <button className="btn btn-wood inline-flex h-10 cursor-pointer items-center gap-2 px-3 text-[14px]" onClick={() => set({ panel: { kind: "leaderboard", guildId: areaId.slice(5) } })} title="The Guild's leaderboard: XP from finished work, opt-in">
+        <Icon name="star" size={20} />
+        <span className="ink-text-sm">Leaderboard</span>
+      </button>
+    </div>
+  );
+}
+
+/* ---------------- Guild leaderboard (Requirement 29) ---------------- */
+
+export function LeaderboardPanel({ guildId }: { guildId: string }) {
+  const selfId = useUi((s) => s.selfId);
+  const onBoard = useUi((s) => s.onLeaderboard);
+  const [board, setBoard] = useState<Leaderboard | null | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    const load = () => void game.request({ kind: "leaderboard", guildId }).then((b) => live && setBoard(b));
+    load();
+    // Rankings follow awards within seconds; re-read while the panel is open.
+    const t = window.setInterval(load, 4000);
+    return () => {
+      live = false;
+      window.clearInterval(t);
+    };
+  }, [guildId, onBoard]);
+  return (
+    <Modal>
+      <Panel title={board ? `${board.guildName} leaderboard` : "Guild leaderboard"} onClose={close} icon="star">
+        {board === undefined ? (
+          <p>Reading the board…</p>
+        ) : board === null ? (
+          <p>Only this Guild's members can read its leaderboard, and visitors only when its Foyer is open.</p>
+        ) : !board.enabled ? (
+          <p>The Guildmaster turned this Guild's leaderboard off.</p>
+        ) : (
+          <>
+            {board.entries.length === 0 ? (
+              <p>Nobody has opted in yet.</p>
+            ) : (
+              <ol className="m-0 max-h-[50vh] list-none overflow-auto p-0 scrollbar-pixel">
+                {board.entries.map((e) => (
+                  <li key={e.id} className={`flex items-center gap-3 border-b border-parch-300 py-1.5 text-[15px] ${e.id === selfId ? "font-bold" : ""}`}>
+                    <span className="w-8 text-right font-pixel text-[12px] text-parch-700">{e.rank}.</span>
+                    <span className="flex-1">{e.name}</span>
+                    <span className="font-pixel text-[12px]">{e.xp} XP</span>
+                  </li>
+                ))}
+              </ol>
+            )}
+            <p className="mt-2 text-[13px] text-parch-700">XP from finished work only: Ghosts banished, Gremlins defeated, Lich damage, chests. {onBoard ? "You're on this board." : "Turn on “Show me on the Guild leaderboard” in Settings to appear here."}</p>
+          </>
+        )}
+      </Panel>
+    </Modal>
   );
 }
 
@@ -226,10 +286,18 @@ export function SeatBar() {
 /** Presence settings the Server enforces (Sealed Chamber, location, status line). */
 export function PresenceSettings() {
   const sealed = useUi((s) => s.sealed);
+  const onBoard = useUi((s) => s.onLeaderboard);
   const [status, setStatus] = useState("");
   return (
     <div className="mb-3">
       <Label>Presence</Label>
+      <label className="mb-2 mt-1 flex cursor-pointer items-center gap-3 bg-parch-50 px-2 py-2">
+        <input type="checkbox" checked={onBoard} onChange={(e) => game.act({ type: "settings", leaderboard: e.target.checked })} className="h-5 w-5 accent-crimson-500" />
+        <div className="flex-1">
+          <div className="text-[16px] font-semibold">Show me on the Guild leaderboard</div>
+          <div className="text-[13px] text-parch-700">Ranks XP from finished work only. Never time online or activity.</div>
+        </div>
+      </label>
       <label className="mb-2 mt-1 flex cursor-pointer items-center gap-3 bg-parch-50 px-2 py-2">
         <input type="checkbox" checked={sealed} onChange={(e) => game.act({ type: "settings", sealed: e.target.checked })} className="h-5 w-5 accent-crimson-500" />
         <div className="flex-1">
@@ -257,6 +325,7 @@ export function GuildmasterSettings() {
   const [foyer, setFoyer] = useState<"open" | "knock" | "hidden">(current?.foyer ?? "open");
   const [labels, setLabels] = useState((current?.openLabels ?? ["good first issue", "help wanted"]).join(", "));
   const [slack, setSlack] = useState(current?.slack ?? "");
+  const [board, setBoard] = useState(current?.leaderboard ?? true);
   if (!guild) return null;
   const real = realmId !== "demo";
   const save = async () => {
@@ -266,7 +335,7 @@ export function GuildmasterSettings() {
     const res = await fetch(`${url}/api/guilds/${encodeURIComponent(guild)}/settings`, {
       method: "PATCH",
       headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-      body: JSON.stringify({ realm: realmId, foyer, openLabels: labels.split(",").map((l) => l.trim()).filter(Boolean), slackUrl: slack.trim() }),
+      body: JSON.stringify({ realm: realmId, foyer, openLabels: labels.split(",").map((l) => l.trim()).filter(Boolean), slackUrl: slack.trim(), leaderboard: board }),
     });
     const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
     setSaved(res.ok ? "Saved. Changes reach everyone in a moment." : (body?.error?.message ?? "Couldn't save."));
@@ -301,6 +370,10 @@ export function GuildmasterSettings() {
           <label className="flex items-center gap-2">
             Forest labels
             <input className="flex-1 border-2 border-ink bg-parch-50 px-1" value={labels} onChange={(e) => setLabels(e.target.value)} />
+          </label>
+          <label className="flex cursor-pointer items-center gap-2">
+            <input type="checkbox" checked={board} onChange={(e) => setBoard(e.target.checked)} className="h-4 w-4 accent-crimson-500" />
+            Guild leaderboard on (members opt in themselves)
           </label>
           <label className="flex items-center gap-2">
             Slack link

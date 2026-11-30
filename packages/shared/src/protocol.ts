@@ -31,8 +31,19 @@ export interface SelfInfo {
   /** Guilds this Player leads (Guildmaster settings, Blood_Moon_Hunts). */
   guildmasterOf: string[];
   /** The primary Guild's current settings, for a Guildmaster to edit. */
-  guildSettings?: { foyer: "open" | "knock" | "hidden"; openLabels: string[]; slack: string };
+  guildSettings?: { foyer: "open" | "knock" | "hidden"; openLabels: string[]; slack: string; leaderboard: boolean };
   sealed: boolean;
+  /** Opted in to the Guild leaderboard (Requirement 29.2). */
+  leaderboard: boolean;
+}
+
+/** A Guild's leaderboard (Requirement 29): opted-in members by XP from finished work. */
+export interface Leaderboard {
+  guildId: string;
+  guildName: string;
+  /** False when the Guildmaster turned it off: no ranking is shown. */
+  enabled: boolean;
+  entries: { id: string; name: string; xp: number; rank: number }[];
 }
 
 export interface ChatLine {
@@ -137,7 +148,7 @@ export type Notify =
   | { kind: "chat"; channel: string; from: string; body: string; tone: "person" | "familiar" | "system" }
   | { kind: "permission"; request: PermissionPrompt | null }
   | { kind: "encounter"; encounter: EncounterPrompt | null }
-  | { kind: "self"; hp?: number; xp?: number; claimed?: string[]; sealed?: boolean }
+  | { kind: "self"; hp?: number; xp?: number; claimed?: string[]; sealed?: boolean; leaderboard?: boolean }
   /** The last messages of a channel, sent when the Player joins it. */
   | { kind: "history"; channel: string; lines: ChatLine[] }
   | { kind: "invite"; invite: Invite | null }
@@ -173,7 +184,7 @@ export type ClientAction =
   | { type: "decision"; requestId: string; allow: boolean }
   | { type: "vanquish"; itemKey: string }
   | { type: "encounter:done" }
-  | { type: "settings"; encounters?: boolean; sealed?: boolean; hideLocation?: boolean; status?: string; timeZone?: string }
+  | { type: "settings"; encounters?: boolean; sealed?: boolean; hideLocation?: boolean; status?: string; timeZone?: string; leaderboard?: boolean }
   | { type: "topic"; zoneId: string; topic: string }
   | { type: "invite"; id: string }
   | { type: "invite:answer"; inviteId: string; accept: boolean }
@@ -252,9 +263,11 @@ export interface Card {
   appearance: Appearance;
   isSelf: boolean;
   xp?: number;
+  /** A Loot_Buff badge (Requirement 30.2), with whole minutes left. */
+  buff?: { kind: "loot"; minutesLeft: number };
 }
 
-export type Request = { kind: "board" } | { kind: "dice"; size?: "S" | "M" | "L" } | { kind: "directory"; q?: string } | { kind: "card"; id: string } | { kind: "notices" };
+export type Request = { kind: "board" } | { kind: "dice"; size?: "S" | "M" | "L" } | { kind: "directory"; q?: string } | { kind: "card"; id: string } | { kind: "notices" } | { kind: "leaderboard"; guildId: string };
 
 export interface ResponseOf {
   board: PoolItem[];
@@ -262,6 +275,8 @@ export interface ResponseOf {
   directory: Directory;
   card: Card | null;
   notices: Notice[];
+  /** Null when the viewer may not see it (Requirement 29.5). */
+  leaderboard: Leaderboard | null;
 }
 
 /** Socket.io event maps. */

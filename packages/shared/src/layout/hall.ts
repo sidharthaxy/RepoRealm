@@ -76,6 +76,10 @@ export function generateHallLayout(input: HallInput): AreaLayout {
   b.zone({ id: "hall-waystone", kind: "waystone", i: cx - 1, j: 6, w: 3, d: 3, label: "Waystone" });
   b.prop({ kind: "board", i: cx + 4, j: 3, w: 2, d: 1 });
   b.zone({ id: "hall-board", kind: "board", i: cx + 3, j: 3, w: 4, d: 2, label: "Bounty Board" });
+  // The Guild leaderboard's signpost, beside the trophy wall (Requirement 29.1).
+  const li = afterPortals + 3;
+  b.prop({ kind: "sign", i: li, j: 1, label: "Leaderboard" });
+  b.zone({ id: "hall-leaderboard", kind: "leaderboard", i: li - 1, j: 1, w: 3, d: 1, label: "Leaderboard" });
 
   // Candelabras, benches, plants.
   b.prop({ kind: "candelabra", i: 1, j: 1 });

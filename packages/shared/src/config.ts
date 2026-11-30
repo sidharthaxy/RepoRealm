@@ -39,6 +39,12 @@ export const CONFIG = {
   XP_CHEST: 5,
   startingXp: 465,
 
+  /** Loot (Requirement 30): a green default-branch commit gives its author a buff and leaves a chest. */
+  lootBuffMs: 30 * 60_000,
+  lootChestMs: 24 * 60 * 60_000,
+  /** Leaderboard rows shown per Guild (Requirement 29). */
+  leaderboardSize: 20,
+
   encounterRange: 3,
   encounterClearRange: 4.2,
   encounterCooldownMs: 10 * 60_000,

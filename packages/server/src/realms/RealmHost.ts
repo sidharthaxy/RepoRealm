@@ -2,6 +2,7 @@ import {
   activeLiches,
   applyCheckSuite,
   applyFileDeleted,
+  applyGreenPush,
   applyIssueEvent,
   applyLintRun,
   applyPrEvent,
@@ -15,10 +16,13 @@ import {
   EMPTY_GREMLINS,
   EMPTY_LEDGER,
   EMPTY_LICHES,
+  EMPTY_LOOT,
   EMPTY_SPIKES,
   expireClaims,
   expireIssueClaims,
+  generateCryptLayout,
   openIssues,
+  rankLeaderboard,
   recordAwards,
   releaseGhost,
   releaseIssue,
@@ -35,6 +39,7 @@ import {
   type Ledger,
   type LichChanges,
   type LichState,
+  type LootState,
   type PrRec,
   type SpikeState,
   type XpAward,
@@ -81,6 +86,7 @@ export interface GuildSettings {
   openLabels?: string[];
   slackUrl?: string | null;
   color?: string;
+  leaderboard?: boolean;
 }
 
 type Tx = Parameters<Parameters<Db["$transaction"]>[0]>[0];
@@ -102,6 +108,12 @@ export class RealmHost {
   private gremlins = new Map<number, GremlinState>();
   private lichState = new Map<number, LichState>();
   private ledger: Ledger = EMPTY_LEDGER;
+  /** Loot grants by repository id (Requirement 30). */
+  private loot = new Map<number, LootState>();
+  /** Loot_Buff end (epoch ms) by Player, re-applied when they join. */
+  private buffs = new Map<string, number>();
+  /** Players who opted in to the leaderboard, with their name and Guilds (Requirement 29.2). */
+  private optedIn = new Map<string, { name: string; guilds: string[] }>();
   private stops: (() => void)[] = [];
   private now: () => number;
 
@@ -117,7 +129,11 @@ export class RealmHost {
     if (!world) return null;
     const host = new RealmHost(realmId, deps);
     const scheduler = deps.scheduler ?? realScheduler;
-    host.runtime = new RealmRuntime(scheduler, { world, allowDebug: deps.allowDebug, onHostEvent: (e) => host.onHostEvent(e), onAttach: (pid) => host.familiars.reattach(pid) });
+    host.runtime = new RealmRuntime(scheduler, { world, allowDebug: deps.allowDebug, onHostEvent: (e) => host.onHostEvent(e), onAttach: (pid) => {
+        host.familiars.reattach(pid);
+        host.reapplyBuff(pid);
+      },
+    });
     await host.loadState();
     host.runtime.start();
     host.stops.push(scheduler.every(60_000, () => void host.expire().catch((err) => deps.log.error({ err, realm: realmId }, "claim expiry failed"))));
@@ -163,6 +179,19 @@ export class RealmHost {
     }
     const xp = await db.xpEvent.findMany({ where: { realmId: this.realmId } });
     this.ledger = { awards: Object.fromEntries(xp.map((x) => [x.eventKey, { eventKey: x.eventKey, playerId: x.playerId, amount: x.amount, reason: x.reason }])) };
+    // Loot still in play: chests up to 24 hours, buffs up to 30 minutes. Older commits stay unique by the table's key.
+    const now = this.now();
+    const grants = await db.lootGrant.findMany({ where: { repo: { realmId: this.realmId }, chestUntil: { gt: new Date(now) } }, include: { repo: { select: { name: true } } }, orderBy: { createdAt: "asc" } });
+    for (const g of grants) {
+      const st = this.loot.get(g.repoId) ?? EMPTY_LOOT;
+      const rec = { repo: g.repo.name, sha: g.commitSha, ...(g.playerId ? { playerId: g.playerId } : {}), room: g.room, chestId: g.chestId, at: g.createdAt.getTime(), buffUntil: g.buffUntil.getTime(), chestUntil: g.chestUntil.getTime() };
+      this.loot.set(g.repoId, { grants: { ...st.grants, [g.commitSha]: rec } });
+      if (g.playerId && rec.buffUntil > now) this.buffs.set(g.playerId, Math.max(this.buffs.get(g.playerId) ?? 0, rec.buffUntil));
+    }
+    this.runtime.command((sim) => {
+      for (const g of grants) sim.addLootChest(g.repo.name, g.chestId, g.room, (g.chestUntil.getTime() - now) / 1000);
+    });
+    await this.refreshLeaderboards();
     const notices = await db.noticePost.findMany({ where: { realmId: this.realmId }, orderBy: { createdAt: "desc" }, take: CONFIG.noticeLimit });
     const guildNames = new Map(this.runtime.sim.world.guilds.map((g) => [g.id, g.name]));
     const chat = await db.chatMessage.findMany({ where: { realmId: this.realmId }, orderBy: { createdAt: "desc" }, take: 3000 });
@@ -223,6 +252,8 @@ export class RealmHost {
             t.get(pid) ?? 0,
             added.filter((a) => a.playerId === pid),
           );
+        // Rankings follow the ledger within a tick (Requirement 29.1).
+        if (added.length) this.showLeaderboards(sim);
       },
     };
   }
@@ -493,12 +524,21 @@ export class RealmHost {
         return;
       }
       case "chest": {
-        const xp = this.stage([{ kind: "chest", repo: e.repo, playerId: e.playerId }]);
+        // Once per Player per chest (Requirement 30.4): the key names the chest.
+        const xp = this.stage([{ kind: "chest", repo: e.repo, playerId: e.playerId, chestId: e.chestId }]);
         if (xp.awards.length) await db.$transaction(async (tx) => void (await xp.ops(tx)));
         this.runtime.command((sim) => {
           xp.show(sim);
-          if (!xp.awards.length) sim.notify(e.playerId, { kind: "toast", text: "You've already looted this Crypt's chest.", icon: "xp" });
+          if (!xp.awards.length) sim.notify(e.playerId, { kind: "toast", text: e.chestId === `chest:${e.repo}` ? "You've already looted this Crypt's chest." : "You've already opened this Loot Chest.", icon: "xp" });
         });
+        return;
+      }
+      case "player-settings": {
+        const row = await db.player.findUnique({ where: { id: e.playerId }, select: { settings: true } });
+        if (!row) return;
+        const prev = row.settings && typeof row.settings === "object" && !Array.isArray(row.settings) ? row.settings : {};
+        await db.player.update({ where: { id: e.playerId }, data: { settings: { ...prev, leaderboard: e.leaderboard } } });
+        await this.refreshLeaderboards();
         return;
       }
       case "chat": {
@@ -604,6 +644,7 @@ export class RealmHost {
           ...(s.openLabels ? { openLabels: s.openLabels } : {}),
           ...(s.slackUrl !== undefined ? { slackUrl: s.slackUrl } : {}),
           ...(s.color ? { color: s.color } : {}),
+          ...(s.leaderboard !== undefined ? { leaderboard: s.leaderboard } : {}),
         },
       });
       await this.reloadWorld();
@@ -652,6 +693,77 @@ export class RealmHost {
     const rows = await this.deps.db.repo.findMany({ where: { realmId: this.realmId } });
     this.repos = new Map(rows.map((r) => [r.name, { id: r.id, name: r.name, fullName: r.fullName, defaultBranch: r.defaultBranch, private: r.private }]));
     this.runtime.command((sim) => sim.setWorld(world));
+    await this.refreshLeaderboards();
+  }
+
+  /* ================= Leaderboard (Requirement 29) ================= */
+
+  /** Re-read who opted in and their Guilds, then send every Guild's rankings to the simulation. */
+  private async refreshLeaderboards(): Promise<void> {
+    const rows = await this.deps.db.guildMember.findMany({ where: { guild: { realmId: this.realmId } }, select: { guild: { select: { slug: true } }, player: { select: { id: true, name: true, login: true, settings: true } } } });
+    const next = new Map<string, { name: string; guilds: string[] }>();
+    for (const r of rows) {
+      if (!optedInOf(r.player.settings)) continue;
+      const cur = next.get(r.player.id) ?? { name: r.player.name || r.player.login, guilds: [] };
+      cur.guilds.push(r.guild.slug);
+      next.set(r.player.id, cur);
+    }
+    this.optedIn = next;
+    this.runtime.command((sim) => this.showLeaderboards(sim));
+  }
+
+  /** Each Guild's opted-in members ranked by ledger XP: finished work only, no presence. */
+  private showLeaderboards(sim: RealmRuntime["sim"]): void {
+    const xp = totals(this.ledger);
+    for (const g of sim.world.guilds) {
+      const people = [...this.optedIn].filter(([, p]) => p.guilds.includes(g.id)).map(([id, p]) => ({ id, name: p.name, xp: xp.get(id) ?? 0 }));
+      sim.setLeaderboard(g.id, rankLeaderboard(people));
+    }
+  }
+
+  /* ================= Loot (Requirement 30) ================= */
+
+  /**
+   * A completed, green check suite for a commit on the default branch. When every suite on the
+   * commit passed, its author gets a Loot_Buff and the Room it changed most gets a Loot_Chest,
+   * once per commit however often the event arrives.
+   */
+  greenPush(repoId: number, sha: string): Promise<void> {
+    return this.queue.run(async () => {
+      const { db, gh } = this.deps;
+      const repo = this.repoById(repoId);
+      if (!repo) return;
+      const before = this.loot.get(repo.id) ?? EMPTY_LOOT;
+      if (sha in before.grants) return;
+      const realm = await db.realm.findUnique({ where: { id: this.realmId } });
+      if (!realm?.installationId) return;
+      const checks = await gh.commitChecks(realm.installationId, repo, sha);
+      if (!checks.green) return;
+      const authorId = await this.playerByLogin(checks.authorLogin ?? undefined);
+      const wr = this.runtime.sim.world.repos[repo.name];
+      const rooms = wr ? generateCryptLayout({ repo: repo.name, files: wr.files, at: wr.at }).rooms.map((r) => r.id) : [""];
+      const res = applyGreenPush(before, { repo: repo.name, sha, authorId, changedFiles: checks.changedFiles, rooms, at: this.now() });
+      const g = res.changes.granted;
+      if (!g) return;
+      const created = await db.lootGrant.createMany({ data: [{ repoId: repo.id, commitSha: sha, playerId: g.playerId ?? null, room: g.room, chestId: g.chestId, buffUntil: new Date(g.buffUntil), chestUntil: new Date(g.chestUntil) }], skipDuplicates: true });
+      this.loot.set(repo.id, res.state);
+      // Already granted before a restart (older than the loaded window): nothing new.
+      if (created.count === 0) return;
+      if (g.playerId) this.buffs.set(g.playerId, Math.max(this.buffs.get(g.playerId) ?? 0, g.buffUntil));
+      const author = g.playerId ? await db.player.findUnique({ where: { id: g.playerId }, select: { name: true, login: true } }) : null;
+      const by = author?.name || author?.login || checks.authorLogin || "Someone";
+      this.runtime.command((sim) => {
+        if (g.playerId) sim.grantBuff(g.playerId, (g.buffUntil - g.at) / 1000);
+        sim.addLootChest(repo.name, g.chestId, g.room, (g.chestUntil - g.at) / 1000, { by });
+      });
+    });
+  }
+
+  /** A Player (re)joined: their Loot_Buff comes back with the time it has left. */
+  reapplyBuff(playerId: string): void {
+    const left = (this.buffs.get(playerId) ?? 0) - this.now();
+    if (left <= 0) return;
+    this.runtime.command((sim) => sim.grantBuff(playerId, left / 1000, { quiet: true }));
   }
 
   /** Recompute every connected Player's Guilds and readable Crypts; remove people who left the organization. */
@@ -665,6 +777,11 @@ export class RealmHost {
       this.runtime.command((sim) => sim.setAccess(playerId, { guilds: a.guilds, readable: a.readable, guild: a.guilds[0] ?? "", guildmasterOf: a.guildmasterOf }));
     }
   }
+}
+
+/** Whether a Player's stored settings opt them in to the leaderboard (default off). */
+function optedInOf(settings: unknown): boolean {
+  return !!settings && typeof settings === "object" && (settings as { leaderboard?: unknown }).leaderboard === true;
 }
 
 function issueRow(x: { number: number; title: string; state: string; labels: string[]; roomHint: string; url: string; updatedAt: bigint; version: string; closedBy: string | null; closedAt: bigint | null; claimantId: string | null; claimedAt: Date | null }): IssueRec {

@@ -3,7 +3,7 @@ export * from "./entities.ts";
 export * from "./hash.ts";
 export { CONFIG } from "./config.ts";
 export * from "./protocol.ts";
-export { canEnter, canSeeGuild, type AccessFacts, type AccessTarget, type FoyerSetting } from "./access.ts";
+export { canEnter, canSeeGuild, canSeeLeaderboard, type AccessFacts, type AccessTarget, type FoyerSetting } from "./access.ts";
 export { LayoutBuilder } from "./layout/builder.ts";
 export { generateTavernLayout, TAVERN_TOPICS } from "./layout/tavern.ts";
 export { generateHallLayout, type HallInput } from "./layout/hall.ts";
@@ -16,6 +16,7 @@ export { applyTestRun, applyFileDeleted, claimGhost, releaseGhost, expireClaims,
 export { applyIssueEvent, claimIssue, releaseIssue, expireIssueClaims, openIssues, roomHintOf, EMPTY_GREMLINS, type IssueRec, type IssueEvent, type GremlinState, type GremlinChanges } from "./domain/gremlins.ts";
 export { applyPrEvent, applyPrRun, applyCheckSuite, activeLiches, EMPTY_LICHES, type PrRec, type PrEvent, type PrRunEvent, type CheckSuiteEvent, type LichState, type LichChanges, type LichStatus } from "./domain/lich.ts";
 export { awardFor, recordAwards, totals, levelOf, LEVEL_XP, EMPTY_LEDGER, type FinishedWork, type XpAward, type Ledger } from "./domain/progress.ts";
+export { applyGreenPush, busiestRoom, lootChestId, rankLeaderboard, EMPTY_LOOT, type LootGrant, type LootState, type GreenPushEvent, type LeaderboardEntry } from "./domain/loot.ts";
 export { openPool, forestCreatures, sizeFromLabels, FOREST_EPOCH_MS, type PoolFacts } from "./domain/forest.ts";
 export { applyLintRun, spikyFiles, trapsFor, MAX_TRAPS_PER_FILE, EMPTY_SPIKES, type LintFileRec, type SpikeState, type SpikeChanges, type LintRunEvent } from "./domain/spikes.ts";
 export { daylightAt, lightIsBurning, skyAlphas, formatHour, describeSky, normalizeHour, PHASE_LABEL, type Daylight, type DayPhase } from "./domain/daylight.ts";

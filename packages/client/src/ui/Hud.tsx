@@ -4,6 +4,7 @@ import { lookFor } from "../forge/characters.ts";
 import { game } from "../game/Game.ts";
 import { useUi } from "../store/ui.ts";
 import { portraitUrl } from "./art.ts";
+import { MuteButton } from "./MuteButton.tsx";
 import { Icon, Kbd, Scroll } from "./Pixel.tsx";
 
 const LEVEL_XP = 120;
@@ -201,6 +202,7 @@ export function ActionBar() {
           </span>
         </button>
       ))}
+      <MuteButton />
     </div>
   );
 }

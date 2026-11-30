@@ -73,6 +73,8 @@ model Guild {
   openLabels   String[] @default(["good first issue", "help wanted"])
   slackUrl     String?
   color        String
+  /// The Guild leaderboard is on; a Guildmaster can turn it off (Requirement 29.4).
+  leaderboard  Boolean  @default(true)
   realm        Realm    @relation(fields: [realmId], references: [id], onDelete: Cascade)
 
   members GuildMember[]
@@ -114,6 +116,7 @@ model Repo {
   issues    Issue[]
   pulls     PullRequest[]
   agentCommits AgentCommitClaim[]
+  lootGrants   LootGrant[]
 
   @@unique([realmId, name])
 }
@@ -297,6 +300,22 @@ model AgentCommitClaim {
   playerId  String
   createdAt DateTime @default(now())
   repo      Repo     @relation(fields: [repoId], references: [id], onDelete: Cascade)
+
+  @@id([repoId, commitSha])
+}
+
+/// A green commit on the default branch: its author's Loot_Buff and the Loot_Chest it left,
+/// at most one per commit (Requirement 30.3).
+model LootGrant {
+  repoId     Int
+  commitSha  String
+  playerId   String?
+  room       String
+  chestId    String
+  buffUntil  DateTime
+  chestUntil DateTime
+  createdAt  DateTime @default(now())
+  repo       Repo     @relation(fields: [repoId], references: [id], onDelete: Cascade)
 
   @@id([repoId, commitSha])
 }

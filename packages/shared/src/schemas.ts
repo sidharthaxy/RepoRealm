@@ -44,6 +44,7 @@ export const ClientActionSchema = z.discriminatedUnion("type", [
     hideLocation: z.boolean().optional(),
     status: z.string().trim().max(80).optional(),
     timeZone: z.string().max(60).regex(/^[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+){0,2}$/).optional(),
+    leaderboard: z.boolean().optional(),
   }),
   z.object({ type: z.literal("topic"), zoneId: id, topic: z.string().trim().min(1).max(40) }),
   z.object({ type: z.literal("invite"), id }),
@@ -64,6 +65,7 @@ export const RequestSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("directory"), q: z.string().max(100).optional() }),
   z.object({ kind: z.literal("card"), id }),
   z.object({ kind: z.literal("notices") }),
+  z.object({ kind: z.literal("leaderboard"), guildId: id }),
 ]) satisfies z.ZodType<Request>;
 
 /* ---------------- Ingestion (CLI → Server) ---------------- */

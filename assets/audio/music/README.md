@@ -29,4 +29,12 @@ Loops crossfade over 1.5 seconds.
 | `stinger-lich-defeated.mp3` | A Merge Lich is defeated |
 | `stinger-level-up.mp3` | The Player gains a level |
 
-Stingers lower the loop by 60 % while they play. Only the first 4 seconds are used.
+Stingers lower the loop by 60 % while they play. Only the first 4 seconds are used, so the files are cut to 5 seconds at MP3 frame boundaries without re-encoding:
+
+```sh
+node scripts/trim-mp3.mjs "RepoRealm Music/stinger-banish.mp3" assets/audio/music/stinger-banish.mp3 5
+```
+
+## Loading
+
+Loops stream through HTML5 audio and loop with the audio element's own `loop` flag; only the current loop is loaded. Stingers are small Web Audio buffers, fetched a few seconds after the first loop starts or on first use. The originals in `RepoRealm Music/` are git-ignored.

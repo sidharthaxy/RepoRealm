@@ -133,18 +133,20 @@ export interface DemoPerson {
   hair: string;
   hairStyle: HairStyle;
   skin: number;
+  /** XP from finished work, for the Demo_Realm's Guild leaderboards (Requirement 29). */
+  xp?: number;
 }
 
 export const PEOPLE: DemoPerson[] = [
-  { id: "mira", name: "Mira Vex", cls: "illusionist", guild: "frontend", guildmaster: true, tz: "Europe/Lisbon", status: "Reviewing the lantern redesign", quest: "Raid #44 · Moonlit theme", questRepo: "hollowmere-web", trophies: ["Lich Slayer ×3"], hair: "violet", hairStyle: "long", skin: 0 },
-  { id: "theo", name: "Theo Park", cls: "bard", guild: "frontend", tz: "Asia/Seoul", status: "Writing the release notes", quest: "Gremlin #34 · Lantern flickers in Safari", questRepo: "hollowmere-web", trophies: ["Blood Moon · 1st"], hair: "black", hairStyle: "swept", skin: 1 },
-  { id: "ada", name: "Ada Quill", cls: "artificer", guild: "frontend", tz: "Europe/London", status: "Pairing on the checkout ghost", quest: "Ghost · checkout › rejects cursed coupons", questRepo: "hollowmere-web", trophies: ["Clean Crypt"], hair: "red", hairStyle: "bun", skin: 0 },
-  { id: "rowan", name: "Rowan Ash", cls: "warlock", guild: "backend", guildmaster: true, tz: "America/New_York", status: "On call this week", quest: "Raid #58 · Idempotent webhooks", questRepo: "hollowmere-api", trophies: ["Lich Slayer ×2"], hair: "white", hairStyle: "spiky", skin: 2 },
-  { id: "juno", name: "Juno Sato", cls: "oracle", guild: "backend", tz: "Asia/Kolkata", status: "Refactoring the auth crypt", quest: "Ghost · tokens › rejects revoked", questRepo: "hollowmere-api", trophies: ["Blood Moon · 2nd"], hair: "blue", hairStyle: "long", skin: 0 },
-  { id: "bram", name: "Bram Holt", cls: "artificer", guild: "backend", tz: "Europe/Berlin", status: "Coffee first", quest: "Gremlin #57 · Retry webhook deliveries", questRepo: "hollowmere-api", trophies: [], hair: "brown", hairStyle: "curly", skin: 1 },
-  { id: "sable", name: "Sable Okafor", cls: "ghost-hunter", guild: "platform", guildmaster: true, tz: "Africa/Lagos", status: "Migrating the cluster", quest: "Gremlin #8 · Rotate the TLS wards", questRepo: "hollowmere-infra", trophies: ["Uptime Warden"], hair: "black", hairStyle: "bun", skin: 3 },
-  { id: "iris", name: "Iris Lund", cls: "oracle", guild: "platform", tz: "Europe/Stockholm", status: "Sealed until 3 pm", quest: "On a quest", questRepo: "hollowmere-infra", trophies: [], hair: "blonde", hairStyle: "bob", skin: 0 },
-  { id: "kip", name: "Kip Moreau", cls: "bard", guild: "platform", tz: "America/Montreal", status: "Ask me about Terraform", quest: "Spike trap · deploy.sh", questRepo: "hollowmere-infra", trophies: ["Clean Crypt"], hair: "pink", hairStyle: "pony", skin: 1 },
+  { id: "mira", name: "Mira Vex", cls: "illusionist", guild: "frontend", guildmaster: true, tz: "Europe/Lisbon", status: "Reviewing the lantern redesign", quest: "Raid #44 · Moonlit theme", questRepo: "hollowmere-web", trophies: ["Lich Slayer ×3"], hair: "violet", hairStyle: "long", skin: 0, xp: 1240 },
+  { id: "theo", name: "Theo Park", cls: "bard", guild: "frontend", tz: "Asia/Seoul", status: "Writing the release notes", quest: "Gremlin #34 · Lantern flickers in Safari", questRepo: "hollowmere-web", trophies: ["Blood Moon · 1st"], hair: "black", hairStyle: "swept", skin: 1, xp: 860 },
+  { id: "ada", name: "Ada Quill", cls: "artificer", guild: "frontend", tz: "Europe/London", status: "Pairing on the checkout ghost", quest: "Ghost · checkout › rejects cursed coupons", questRepo: "hollowmere-web", trophies: ["Clean Crypt"], hair: "red", hairStyle: "bun", skin: 0, xp: 1015 },
+  { id: "rowan", name: "Rowan Ash", cls: "warlock", guild: "backend", guildmaster: true, tz: "America/New_York", status: "On call this week", quest: "Raid #58 · Idempotent webhooks", questRepo: "hollowmere-api", trophies: ["Lich Slayer ×2"], hair: "white", hairStyle: "spiky", skin: 2, xp: 1380 },
+  { id: "juno", name: "Juno Sato", cls: "oracle", guild: "backend", tz: "Asia/Kolkata", status: "Refactoring the auth crypt", quest: "Ghost · tokens › rejects revoked", questRepo: "hollowmere-api", trophies: ["Blood Moon · 2nd"], hair: "blue", hairStyle: "long", skin: 0, xp: 940 },
+  { id: "bram", name: "Bram Holt", cls: "artificer", guild: "backend", tz: "Europe/Berlin", status: "Coffee first", quest: "Gremlin #57 · Retry webhook deliveries", questRepo: "hollowmere-api", trophies: [], hair: "brown", hairStyle: "curly", skin: 1, xp: 520 },
+  { id: "sable", name: "Sable Okafor", cls: "ghost-hunter", guild: "platform", guildmaster: true, tz: "Africa/Lagos", status: "Migrating the cluster", quest: "Gremlin #8 · Rotate the TLS wards", questRepo: "hollowmere-infra", trophies: ["Uptime Warden"], hair: "black", hairStyle: "bun", skin: 3, xp: 1105 },
+  { id: "iris", name: "Iris Lund", cls: "oracle", guild: "platform", tz: "Europe/Stockholm", status: "Sealed until 3 pm", quest: "On a quest", questRepo: "hollowmere-infra", trophies: [], hair: "blonde", hairStyle: "bob", skin: 0, xp: 760 },
+  { id: "kip", name: "Kip Moreau", cls: "bard", guild: "platform", tz: "America/Montreal", status: "Ask me about Terraform", quest: "Spike trap · deploy.sh", questRepo: "hollowmere-infra", trophies: ["Clean Crypt"], hair: "pink", hairStyle: "pony", skin: 1, xp: 690 },
 ];
 
 export interface DemoGhost {

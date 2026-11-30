@@ -3,6 +3,7 @@ import { drawCharacter, LOOKS, classLook } from "../forge/characters.ts";
 import { ghost, familiar, lich } from "../forge/monsters.ts";
 import { useUi } from "../store/ui.ts";
 import { AccountPanel } from "./Account.tsx";
+import { MuteButton } from "./MuteButton.tsx";
 import { Btn, Panel, Scroll } from "./Pixel.tsx";
 
 /** A row of pixel characters drawn by the Sprite Forge, scaled up crisply. */
@@ -39,6 +40,7 @@ export function Title({ onEnter }: { onEnter: () => void }) {
   return (
     <div className="relative flex h-full w-full flex-col items-center justify-center gap-4 overflow-y-auto py-4" style={{ background: "radial-gradient(ellipse at 50% 40%, #2a1e2e 0%, #120e18 55%, #0b0a10 100%)" }}>
       <div className="pointer-events-none absolute inset-0 opacity-40" style={{ backgroundImage: "radial-gradient(circle at 20% 30%, #ffb44422 0, transparent 30%), radial-gradient(circle at 80% 70%, #4aa0ff22 0, transparent 30%)" }} />
+      <MuteButton className="!absolute right-4 top-4" />
       <Cast />
       <Scroll>
         <span className="ink-text px-8 text-[clamp(40px,6vw,76px)] font-bold italic tracking-wide text-glint">REPOREALM</span>

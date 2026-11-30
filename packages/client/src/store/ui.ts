@@ -14,6 +14,7 @@ export type Panel =
   | { kind: "emotes" }
   | { kind: "notices" }
   | { kind: "trophies" }
+  | { kind: "leaderboard"; guildId: string }
   | { kind: "topic"; zoneId: string }
   | null;
 
@@ -121,7 +122,9 @@ interface UiState {
   /** The Hall's Slack link, if its Guild set one. */
   slack: string;
   guildmasterOf: string[];
-  guildSettings: { foyer: "open" | "knock" | "hidden"; openLabels: string[]; slack: string } | null;
+  guildSettings: { foyer: "open" | "knock" | "hidden"; openLabels: string[]; slack: string; leaderboard: boolean } | null;
+  /** This Player opted in to the Guild leaderboard (Requirement 29.2). */
+  onLeaderboard: boolean;
   /** Bumped when a Table topic changes, so seated UI re-renders. */
   topicTick: number;
   sealed: boolean;
@@ -152,6 +155,7 @@ export const useUi = create<UiState>((set) => ({
   slack: "",
   guildmasterOf: [],
   guildSettings: null,
+  onLeaderboard: false,
   topicTick: 0,
   sealed: false,
   trophies: [],

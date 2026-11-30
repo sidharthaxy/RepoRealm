@@ -23,6 +23,8 @@ export interface WorldGuild {
   slack: string;
   /** Labels that put an issue in the Haunted Forest (default `good first issue`, `help wanted`). */
   openLabels?: string[];
+  /** The Guild's leaderboard is on (default); a Guildmaster can turn it off (Requirement 29.4). */
+  leaderboard?: boolean;
 }
 
 export interface WorldRepo {

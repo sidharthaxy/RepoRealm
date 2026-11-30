@@ -138,7 +138,7 @@ export interface Prop {
   room?: string;
 }
 
-export type ZoneKind = "door" | "portal" | "waystone" | "board" | "table" | "vault" | "exit" | "foyer" | "notice";
+export type ZoneKind = "door" | "portal" | "waystone" | "board" | "table" | "vault" | "exit" | "foyer" | "notice" | "leaderboard";
 
 export interface Zone {
   id: string;

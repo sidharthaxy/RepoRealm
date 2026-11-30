@@ -69,7 +69,7 @@ export function attachRealtime(http: HttpServer, deps: { env: Env; tokens: Token
       if (!player) return next(new Error("unauthorized"));
       socket.data.claims = claims;
       socket.data.runtime = host.runtime;
-      socket.data.player = { id: player.id, name: player.name || player.login, guild: access.guilds[0] ?? "", guilds: access.guilds, readable: access.readable, guildmasterOf: access.guildmasterOf, xp: host.xpOf(player.id), isGuest: false };
+      socket.data.player = { id: player.id, name: player.name || player.login, guild: access.guilds[0] ?? "", guilds: access.guilds, readable: access.readable, guildmasterOf: access.guildmasterOf, xp: host.xpOf(player.id), leaderboard: leaderboardOptIn(player.settings), isGuest: false };
       next();
     } catch (err) {
       log.error({ err }, "socket auth failed");
@@ -205,4 +205,9 @@ function attachFamiliars(io: Server, deps: { realms: Realms; db?: Db | null; log
       log.info({ player: playerId }, "familiar bridge disconnected");
     });
   });
+}
+
+/** The leaderboard opt-in kept in `Player.settings` (off unless the Player turned it on, Requirement 29.2). */
+function leaderboardOptIn(settings: unknown): boolean {
+  return !!settings && typeof settings === "object" && (settings as { leaderboard?: unknown }).leaderboard === true;
 }

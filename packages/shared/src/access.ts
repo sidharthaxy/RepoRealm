@@ -43,6 +43,17 @@ export function canEnter(f: AccessFacts, area: AccessTarget): boolean {
   }
 }
 
+/**
+ * Whether a viewer may see a Guild's leaderboard (Requirement 29.5): its members, and
+ * visitors standing in its Foyer only while the Foyer_Setting is `open`.
+ */
+export function canSeeLeaderboard(f: AccessFacts, guildId: string, inFoyer: boolean): boolean {
+  if (f.isGuest && !f.realmIsDemo) return false;
+  if (!f.realmMember) return false;
+  if (f.guildsOf.has(guildId)) return true;
+  return inFoyer && (f.foyer[guildId] ?? "hidden") === "open";
+}
+
 /** Whether a Guild appears in the Waystone Directory for this viewer. */
 export function canSeeGuild(f: AccessFacts, guildId: string): boolean {
   if (f.guildsOf.has(guildId)) return true;

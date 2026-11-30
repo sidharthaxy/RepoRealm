@@ -90,6 +90,19 @@ export interface GitHubApi {
   openPulls(installationId: number, repo: GhRepo): Promise<GhPull[]>;
   /** Failed check runs in a check suite (Merge_Lich HP without Test_Runs). */
   failedChecks(installationId: number, repo: GhRepo, suiteId: number): Promise<number>;
+  /**
+   * A commit's checks and what it changed (Loot_Buffs, Requirement 30.1). `green` when every
+   * check suite that ran completed with success, neutral, or skipped.
+   */
+  commitChecks(installationId: number, repo: GhRepo, sha: string): Promise<GhCommitChecks>;
+}
+
+export interface GhCommitChecks {
+  green: boolean;
+  /** The commit author's GitHub login, when GitHub links the commit to an account. */
+  authorLogin: string | null;
+  /** Repository-relative paths the commit changed. */
+  changedFiles: string[];
 }
 
 export const READ_LEVELS: ReadonlySet<GhPermission> = new Set(["admin", "maintain", "write", "triage", "read"]);

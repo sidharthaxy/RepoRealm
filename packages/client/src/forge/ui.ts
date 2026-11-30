@@ -188,7 +188,9 @@ export type IconName =
   | "creature"
   | "sun"
   | "moon"
-  | "pumpkin";
+  | "pumpkin"
+  | "speaker"
+  | "muted";
 
 /** 16 × 16 icons, drawn small and scaled by CSS. */
 export function icon(name: IconName): PixelBuffer {
@@ -368,6 +370,30 @@ export function icon(name: IconName): PixelBuffer {
       b.poly([[3, 9], [6, 9], [4.5, 6]], P.fire[4]!);
       b.poly([[10, 9], [13, 9], [11.5, 6]], P.fire[4]!);
       b.rect(4, 11, 8, 2, P.fire[4]!);
+      b.outline(P.ink);
+      break;
+    case "speaker":
+    case "muted":
+      // A speaker cone with sound waves, or with a red cross when muted.
+      b.rect(1, 6, 3, 5, P.iron[3]!);
+      b.rect(1, 6, 1, 5, P.iron[4]!);
+      for (let k = 0; k < 4; k++) b.vline(4 + k, 5 - k, 11 + k, P.paper[4]!);
+      b.vline(8, 2, 14, P.paper[2]!);
+      if (name === "speaker") {
+        for (let y = 6; y <= 10; y++) b.put(11, y, P.glint);
+        b.put(10, 5, P.glint);
+        b.put(10, 11, P.glint);
+        for (let y = 5; y <= 11; y++) b.put(14, y, P.glint);
+        b.put(13, 4, P.glint);
+        b.put(13, 12, P.glint);
+        b.put(12, 3, P.glint);
+        b.put(12, 13, P.glint);
+      } else {
+        for (let k = 0; k < 5; k++) {
+          b.rect(10 + k, 6 + k, 2, 1, P.crimson[3]!);
+          b.rect(14 - k, 6 + k, 2, 1, P.crimson[3]!);
+        }
+      }
       b.outline(P.ink);
       break;
   }

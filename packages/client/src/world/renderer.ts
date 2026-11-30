@@ -838,6 +838,9 @@ export class IsoRenderer {
       for (const e of state.entities.values()) {
         if (e.kind === "ghost" && Math.random() < dt * 1.5) this.spawnParticle(isoX(e.x, e.y) + (Math.random() - 0.5) * 14, isoY(e.x, e.y) - 10, 0, -8, 1.2, 0x9ad0d8, 1);
         if (e.kind === "familiar" && Math.random() < dt * 4) this.spawnParticle(isoX(e.x, e.y) + (Math.random() - 0.5) * 8, isoY(e.x, e.y) - 16, 0, -10, 0.8, 0xb88aff, 1);
+        // Golden motes rising around a Loot_Buff (Requirement 30.2).
+        if ((e.kind === "player" || e.kind === "npc") && e.buff === "loot" && (e.buffUntil ?? 0) > state.time && Math.random() < dt * 5)
+          this.spawnParticle(isoX(e.x, e.y) + (Math.random() - 0.5) * 16, isoY(e.x, e.y) - 4 - Math.random() * 18, (Math.random() - 0.5) * 3, -12 - Math.random() * 6, 1, Math.random() < 0.5 ? 0xffd870 : 0xfff2b0, 1, { gravity: 0 });
       }
     }
 
@@ -850,6 +853,8 @@ export class IsoRenderer {
       else if (e.kind === "familiar") dyn.push({ x, y: y - 14, r: 56, c: 0x9046ff, a: 0.8 });
       else if (e.kind === "lich") dyn.push({ x, y: y - 30, r: 90, c: 0xb050e0, a: 0.7 });
       else if (e.kind === "creature" && e.size === "M") dyn.push({ x, y: y - 10, r: 34, c: 0xff8a30, a: 0.6 });
+      // A Loot_Buff's golden aura, gently pulsing (Requirement 30.2).
+      else if ((e.kind === "player" || e.kind === "npc") && e.buff === "loot" && (e.buffUntil ?? 0) > state.time) dyn.push({ x, y: y - 14, r: 54, c: 0xffc840, a: 0.6 + Math.sin(t * 3) * 0.15 });
       else if (e.kind === "player") dyn.push({ x, y: y - 14, r: 46, c: 0xffe0b0, a: 0.28 });
     }
     while (this.dynSprites.length < dyn.length) {

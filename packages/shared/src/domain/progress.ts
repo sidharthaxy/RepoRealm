@@ -14,7 +14,8 @@ export type FinishedWork =
   | { kind: "lich"; repo: string; pr: number; runId: string; playerId: string; amount: number }
   /** A Gremlin's issue closed by this Player. */
   | { kind: "gremlin"; repo: string; number: number; closedAt: number; playerId: string }
-  | { kind: "chest"; repo: string; playerId: string };
+  /** A chest opened: once per Player per chest. `chestId` defaults to the Crypt's own chest (`chest:<repo>`). */
+  | { kind: "chest"; repo: string; playerId: string; chestId?: string };
 
 export interface XpAward {
   eventKey: string;
@@ -33,7 +34,8 @@ export function awardFor(w: FinishedWork): XpAward | null {
     case "gremlin":
       return { eventKey: `gremlin:${w.repo}#${w.number}:${w.closedAt}`, playerId: w.playerId, amount: CONFIG.XP_GREMLIN, reason: `Gremlin #${w.number} defeated` };
     case "chest":
-      return { eventKey: `chest:${w.repo}:${w.playerId}`, playerId: w.playerId, amount: CONFIG.XP_CHEST, reason: "Loot chest" };
+      // `chest:<chestId>:<playerId>` in the design; the Crypt's own chest id is `chest:<repo>`, so its key stays `chest:<repo>:<playerId>`.
+      return { eventKey: `${w.chestId ?? `chest:${w.repo}`}:${w.playerId}`, playerId: w.playerId, amount: CONFIG.XP_CHEST, reason: "Loot chest" };
   }
 }
 

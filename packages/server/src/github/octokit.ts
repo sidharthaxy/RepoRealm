@@ -2,7 +2,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { App, Octokit } from "octokit";
 import type { GitHubAppEnv } from "../env.ts";
-import type { GhAccount, GhIssue, GhPermission, GhPull, GhRepo, GhTeam, GhTreeFile, GhUser, GitHubApi } from "./api.ts";
+import type { GhAccount, GhCommitChecks, GhIssue, GhPermission, GhPull, GhRepo, GhTeam, GhTreeFile, GhUser, GitHubApi } from "./api.ts";
 import { lastModifiedTimes } from "./mirror.ts";
 
 /** The RepoRealm GitHub App. Every call is a read (architecture rule 6). */
@@ -139,7 +139,21 @@ export class AppGitHub implements GitHubApi {
     const runs = await kit.paginate(kit.rest.checks.listForSuite, { owner, repo: name, check_suite_id: suiteId, per_page: 100 });
     return runs.filter((c) => c.conclusion === "failure" || c.conclusion === "timed_out").length;
   }
+
+  async commitChecks(installationId: number, r: GhRepo, sha: string): Promise<GhCommitChecks> {
+    const kit = await this.kit(installationId);
+    const [owner, name] = r.fullName.split("/") as [string, string];
+    const suites = await kit.paginate(kit.rest.checks.listSuitesForRef, { owner, repo: name, ref: sha, per_page: 100 });
+    // Apps that never create a check run leave an empty suite queued forever; only suites that ran count.
+    const ran = suites.filter((s) => (s.latest_check_runs_count ?? 0) > 0);
+    const green = ran.length > 0 && ran.every((s) => s.status === "completed" && GREEN_CONCLUSIONS.has(s.conclusion ?? ""));
+    if (!green) return { green: false, authorLogin: null, changedFiles: [] };
+    const { data } = await kit.rest.repos.getCommit({ owner, repo: name, ref: sha, per_page: 300 });
+    return { green, authorLogin: data.author && "login" in data.author ? data.author.login : null, changedFiles: (data.files ?? []).map((f) => f.filename) };
+  }
 }
+
+const GREEN_CONCLUSIONS = new Set(["success", "neutral", "skipped"]);
 
 export function issueFrom(i: { number: number; title: string; state: string; labels: (string | { name?: string })[]; body?: string | null; html_url: string; updated_at: string; closed_at?: string | null; closed_by?: { login: string } | null }): GhIssue {
   return {

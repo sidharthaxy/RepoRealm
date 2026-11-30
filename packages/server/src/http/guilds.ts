@@ -17,6 +17,7 @@ const SettingsSchema = z
       .refine((u) => u === "" || /^https:\/\/[a-z0-9-]+\.slack\.com\//i.test(u), "must be an https://<workspace>.slack.com/ link")
       .optional(),
     color: z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
+    leaderboard: z.boolean().optional(),
   })
   .strict();
 

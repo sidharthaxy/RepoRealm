@@ -5,7 +5,7 @@ import { loadPixelFont } from "../forge/text.ts";
 import { useUi } from "../store/ui.ts";
 import { IsoRenderer } from "../world/renderer.ts";
 import { ActionBar, AreaBanner, Counters, Prompt, RoomLabel, Toasts, TopLeft } from "./Hud.tsx";
-import { HallLinks, HuntBanner, NoticesPanel, SeatBar, SocialPrompts, TopicPanel, TrophiesPanel } from "./Social.tsx";
+import { HallLinks, HuntBanner, LeaderboardPanel, NoticesPanel, SeatBar, SocialPrompts, TopicPanel, TrophiesPanel } from "./Social.tsx";
 import { BountyPanel, CardPanel, ChatPanel, DemoGuide, DirectoryPanel, EmotePanel, EncounterPrompt, InspectPanel, PermissionPrompt, SettingsPanel } from "./Panels.tsx";
 
 let renderer: IsoRenderer | null = null;
@@ -176,6 +176,7 @@ export function WorldView() {
           {panel?.kind === "emotes" && <EmotePanel />}
           {panel?.kind === "notices" && <NoticesPanel />}
           {panel?.kind === "trophies" && <TrophiesPanel />}
+          {panel?.kind === "leaderboard" && <LeaderboardPanel guildId={panel.guildId} />}
           {panel?.kind === "topic" && <TopicPanel zoneId={panel.zoneId} />}
         </div>
       )}

@@ -27,6 +27,7 @@ export async function buildWorld(db: Db, realmId: string): Promise<WorldDef | nu
     trophies: realm.trophies.filter((t) => t.guildSlug === g.slug).map((t) => t.title),
     slack: g.slackUrl ?? "",
     openLabels: g.openLabels,
+    leaderboard: g.leaderboard,
   }));
   return { realmId: realm.id, name: realm.name, isDemo: false, guilds, repos, people: [] };
 }

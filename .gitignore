@@ -13,3 +13,5 @@ playwright-report/
 packages/server/src/generated/
 # Local-only notes
 MUSIC_BRIEF.md
+# Original music files (the shipped copies, with trimmed stingers, are in assets/audio/music/)
+RepoRealm Music/

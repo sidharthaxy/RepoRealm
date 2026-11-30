@@ -1,3 +1,6 @@
+import { existsSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { pickTrack, type DirectorState } from "../src/audio/director.ts";
 import { approach, channelGain, CROSSFADE_S, DUCK_LEVEL, duckTarget, hearthGain, HEARTH_RADIUS, loopGain, stepDuck, stingerSeconds } from "../src/audio/mix.ts";
@@ -101,5 +104,12 @@ describe("audio settings and files", () => {
     expect(parseManifest({ tracks: ["tavern", "../secret", 4, "stinger-banish"] })).toEqual(["tavern", "stinger-banish"]);
     expect(parseManifest(null)).toEqual([]);
     expect(parseManifest({ tracks: "tavern" })).toEqual([]);
+  });
+
+  it("ships every track, with the stingers cut short", () => {
+    const dir = fileURLToPath(new URL("../../../assets/audio/music/", import.meta.url));
+    for (const name of [...LOOP_TRACKS, ...STINGERS]) expect(existsSync(join(dir, `${name}.mp3`)), name).toBe(true);
+    // 192 kbps × 5 s ≈ 120 KB; an untrimmed stinger is about 1.5 MB.
+    for (const name of STINGERS) expect(statSync(join(dir, `${name}.mp3`)).size, name).toBeLessThan(200_000);
   });
 });

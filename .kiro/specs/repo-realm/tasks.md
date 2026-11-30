@@ -269,12 +269,12 @@ Conventions:
   - [ ] 33.4 Performance pass to 60 FPS with 20 characters
     - _Requirements: 23.6, 27.2_
 
-- [ ] 44. Guild leaderboard and Loot_Buffs [P1]
-  - [ ] 44.1 Leaderboard: opt-in setting persisted in `Player.settings`, Guild switch for Guildmasters, host-computed entries, Hall board and panel; demo cast entries
+- [x] 44. Guild leaderboard and Loot_Buffs [P1]
+  - [x] 44.1 Leaderboard: opt-in setting persisted in `Player.settings`, Guild switch for Guildmasters, host-computed entries, Hall board and panel; demo cast entries
     - _Requirements: 29.1–29.5_
-  - [ ] 44.2 Loot: `check_suite` on the default branch → `commitChecks` → `domain/loot.ts` → `LootGrant`; buff aura, card badge, and spike immunity; per-commit chests; demo green pushes
+  - [x] 44.2 Loot: `check_suite` on the default branch → `commitChecks` → `domain/loot.ts` → `LootGrant`; buff aura, card badge, and spike immunity; per-commit chests; demo green pushes
     - _Requirements: 30.1–30.4_
-  - [ ] 44.3 Write the property test for loot grants
+  - [x] 44.3 Write the property test for loot grants
     - **Property 16: Loot is granted once per green commit**
     - **Validates: Requirements 30.1, 30.3**
 
