@@ -337,7 +337,7 @@ Layouts are fetched by REST (`GET /api/areas/:id/layout`, ETag = layout version)
 
 ### Familiar_Bridge (`cli/src/acp`)
 
-1. `rr familiar` authenticates with the personal Repo_Token, opens `/familiar`, and registers `{ repo, cwd }`.
+1. `rr familiar` authenticates with the personal Repo_Token, opens `/familiar`, and registers `{ repo }` (`owner/name` only; the local path never leaves the machine). The latest bridge for a Player wins; the older one is disconnected and exits.
 2. It spawns `kiro-cli acp` with stdio pipes and connects with `@agentclientprotocol/sdk` (client side), calls `initialize`, and does not advertise file-system or terminal capabilities so Kiro uses its own tools in `cwd`.
 3. On a summon (or a prompt typed in the terminal) it opens a session in `cwd` and sends the built prompt.
 4. **Mapping** (`acp/mapping.ts`, pure):
@@ -354,11 +354,31 @@ Layouts are fetched by REST (`GET /api/areas/:id/layout`, ETag = layout version)
 
 5. `requestPermission`: forward `{ requestId, title, kind, options }`, await `familiar:decision` or a terminal answer; deny after 2 minutes.
 6. **Prompt templates:** Ghost (repo, Test_ID, message, "run `pnpm rr test --changed <file>`"), Gremlin (issue title, body excerpt, labels), Merge_Lich (PR title, failing Test_IDs). Each ends with "Use the reporealm MCP tools to report progress."
-7. Only `{ kind, path, title ≤ 80, status }` leaves the machine.
+7. Only `{ kind, path, title ≤ 80, status }` leaves the machine. Non-ending actions are capped at 5 per second (the Server also rate-limits).
+8. **Bridge protocol** (`/familiar`, every payload parsed with the shared schemas):
+
+| Direction | Event | Payload |
+|---|---|---|
+| bridge → server | `familiar:hello` (ack `{ ok, message }`) | `{ repo }`; the Server checks the Player can read it |
+| bridge → server | `familiar:action` | `BridgeAction` |
+| bridge → server | `familiar:permission` | `{ requestId, title, kind, path? }` |
+| bridge → server | `familiar:permission:done` | `{ requestId, allowed }` (answered in the terminal or timed out) |
+| bridge → server | `familiar:busy` | `{ busy }` |
+| server → bridge | `familiar:summon` (ack `{ accepted, reason? }`) | `SummonTarget` (Ghost, Gremlin, or Merge_Lich) |
+| server → bridge | `familiar:decision` | `{ requestId, allow }` |
+
+9. In the simulation the Familiar of a persistent Realm is shown only in the Crypt of its bridge's repository. Summons are refused there when the bridge is absent, lost, or busy. When the bridge drops, the Familiar shows `lost` for 30 seconds, then leaves.
 
 ### MCP_Server (`mcp-server`)
 
-stdio server on `@modelcontextprotocol/sdk` with `get_dungeon_state`, `dispatch_agent_to_room`, `report_progress`, `apply_commit_damage` (records `AgentCommitClaim` only). Inputs are parsed with the shared Zod schemas and forwarded to `/api/mcp/:tool` with `RR_SERVER_URL`, `RR_TOKEN`, `RR_AGENT_ID`. The `familiar` and MCP handler modules must not import the ghost, gremlin, lich, or spike reducers.
+stdio server on `@modelcontextprotocol/sdk` with `get_dungeon_state`, `dispatch_agent_to_room`, `report_progress`, `apply_commit_damage`. Inputs are parsed with the shared Zod schemas (`MCP_TOOL_SCHEMAS`) and forwarded to `POST /api/mcp/:tool` with `RR_SERVER_URL` and `RR_TOKEN` (default: the credentials `rr login` saved). The route authenticates the Repo_Token, re-validates, and is rate-limited to 120 calls a minute per token.
+
+- `get_dungeon_state { repo? }`: Rooms, Ghosts, Gremlins, Merge_Liches, Spike_Traps, and open Forest items of a repository the Player can read (default: the bridge's repository).
+- `dispatch_agent_to_room { room }`: walks the Familiar to a Room of its Crypt.
+- `report_progress { message ≤ 200, status? }`: a chat line and bubble above the Familiar.
+- `apply_commit_damage { repo, commitSha }` (full 40-character SHA): records an `AgentCommitClaim (repoId, commitSha) → playerId` and nothing else. When a PR Test_Run for that head SHA later deals damage, the damage XP goes to the claim's Player instead of the run's submitter.
+
+The `familiar` and MCP handler modules must not import the ghost, gremlin, lich, or spike reducers (checked by `server/test/familiarImports.test.ts`).
 
 ### Demo_Realm and Demo_Director
 

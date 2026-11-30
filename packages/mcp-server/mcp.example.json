@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "reporealm": {
+      "command": "node",
+      "args": ["packages/mcp-server/bin/reporealm-mcp.mjs"],
+      "env": {
+        "RR_SERVER_URL": "http://localhost:8787"
+      },
+      "disabled": false,
+      "autoApprove": ["get_dungeon_state", "report_progress"]
+    }
+  }
+}

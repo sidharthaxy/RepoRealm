@@ -8,7 +8,7 @@ Built for **Kiroween 2026** (category: Frankenstein).
 
 ## Status
 
-Built so far: the diorama client, a multiplayer server (guests meet in the demo Realm **Hollowmere Inc.**), GitHub sign-in with Realms synced from organizations and teams, Ghosts from real Test_Runs, Spike Traps from lint, and the `rr` CLI with Kiro hooks. Still to come: Gremlins, the Merge Lich, XP and the social layer, Kiro Familiars over ACP, the MCP server, and voice. The plan is in `.kiro/specs/repo-realm/tasks.md`.
+Built so far: the diorama client, a multiplayer server (guests meet in the demo Realm **Hollowmere Inc.**), GitHub sign-in with Realms synced from organizations and teams, Ghosts from real Test_Runs, Spike Traps from lint, the `rr` CLI with Kiro hooks, Gremlins, the Merge Lich, XP and the social layer, Kiro Familiars over ACP (`rr familiar`), and the RepoRealm MCP server. Still to come: voice, polish, and deployment. The plan is in `.kiro/specs/repo-realm/tasks.md`.
 
 ## Run it
 
@@ -44,6 +44,18 @@ pnpm rr lint         # lint errors become Spike Traps
 ```
 
 Inside a repository other than this one, run the CLI with `node <path-to-RepoRealm>/packages/cli/bin/rr.mjs`. Kiro runs `rr test --changed` and `rr lint` on files it saves (`.kiro/hooks/`).
+
+### Kiro Familiars and the MCP server
+
+Install the [Kiro CLI](https://kiro.dev/cli/) and run `kiro-cli login`, then in your repository:
+
+```bash
+pnpm rr familiar     # Kiro appears as your Familiar in this repository's Crypt
+```
+
+Press **F** in the Crypt (or **Summon Familiar** on a Ghost, Gremlin, or Merge Lich) and Kiro starts working on it. Its reads, edits, and test runs play out in the world. When it needs permission, it raises its hand: press **Y** / **N** in the world or answer in the terminal (no answer in 2 minutes means no). Only a summary (action, file path, a short title, status) leaves your machine. To rehearse without Kiro, use the fake agent: `pnpm rr familiar --agent "node node_modules/tsx/dist/cli.mjs packages/cli/src/acp/fake-agent.ts"`.
+
+The MCP server gives Kiro four tools: `get_dungeon_state`, `dispatch_agent_to_room`, `report_progress`, and `apply_commit_damage`. Add the entry in `packages/mcp-server/mcp.example.json` to `.kiro/settings/mcp.json`. It uses the token `rr login` saved, or `RR_TOKEN` and `RR_SERVER_URL`. None of the tools can hurt an enemy: only a real test run does.
 
 | Key | Action |
 |---|---|
@@ -81,7 +93,8 @@ assets/LICENSES.md      asset and font licenses
 packages/shared/        types, schemas, access rules, reducers, layout generators, movement, the world simulation
 packages/server/        Express + Socket.io server, Prisma schema, GitHub App sync and webhooks
 packages/client/        React UI, PixiJS renderer, Sprite Forge
-packages/cli/           the rr command (login, test, lint)
+packages/cli/           the rr command (login, test, lint, familiar)
+packages/mcp-server/    RepoRealm tools for Kiro over MCP (stdio)
 .kiro/                  spec and steering used to build this with Kiro
 ```
 

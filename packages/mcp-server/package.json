@@ -1,0 +1,25 @@
+{
+  "name": "@reporealm/mcp-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "RepoRealm tools for Kiro agents over MCP (stdio)",
+  "bin": {
+    "reporealm-mcp": "./bin/reporealm-mcp.mjs"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@reporealm/shared": "workspace:*",
+    "tsx": "4.23.15",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

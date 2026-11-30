@@ -1,0 +1,26 @@
+{
+  "note": "A recorded-style Kiro session fixing a failing test: plan, read two files, edit one, ask to run tests, run them. {{cwd}} is the session's working directory.",
+  "steps": [
+    { "delayMs": 150, "update": { "sessionUpdate": "plan", "entries": [{ "content": "Find why brew › steeps for three minutes fails", "priority": "high", "status": "in_progress" }, { "content": "Fix steepSeconds", "priority": "high", "status": "pending" }] } },
+    { "delayMs": 150, "update": { "sessionUpdate": "agent_message_chunk", "content": { "type": "text", "text": "I'll start by reading the failing test and the code it covers." } } },
+    { "delayMs": 150, "update": { "sessionUpdate": "tool_call", "toolCallId": "t1", "title": "Read src/lib/brew.test.ts", "kind": "read", "status": "pending", "locations": [{ "path": "{{cwd}}/src/lib/brew.test.ts" }], "rawInput": { "path": "{{cwd}}/src/lib/brew.test.ts" } } },
+    { "delayMs": 150, "update": { "sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "completed", "content": [{ "type": "content", "content": { "type": "text", "text": "SECRET FILE CONTENTS: export const API_KEY = 'do-not-leak'" } }] } },
+    { "delayMs": 150, "update": { "sessionUpdate": "tool_call", "toolCallId": "t2", "title": "Read src/lib/brew.ts", "kind": "read", "status": "pending", "locations": [{ "path": "{{cwd}}/src/lib/brew.ts" }] } },
+    { "delayMs": 150, "update": { "sessionUpdate": "tool_call_update", "toolCallId": "t2", "status": "completed" } },
+    { "delayMs": 150, "update": { "sessionUpdate": "tool_call", "toolCallId": "t3", "title": "Edit src/lib/brew.ts", "kind": "edit", "status": "in_progress", "locations": [{ "path": "{{cwd}}/src/lib/brew.ts" }] } },
+    { "delayMs": 150, "update": { "sessionUpdate": "tool_call_update", "toolCallId": "t3", "status": "completed", "content": [{ "type": "diff", "path": "{{cwd}}/src/lib/brew.ts", "oldText": "return 120;", "newText": "return 180;" }] } },
+    {
+      "delayMs": 150,
+      "permission": {
+        "toolCall": { "toolCallId": "t4", "title": "pnpm rr test --changed src/lib/brew.ts", "kind": "execute", "status": "pending", "rawInput": { "command": "pnpm rr test --changed src/lib/brew.ts" } },
+        "options": [
+          { "optionId": "allow", "name": "Allow once", "kind": "allow_once" },
+          { "optionId": "reject", "name": "Reject", "kind": "reject_once" }
+        ]
+      }
+    },
+    { "delayMs": 150, "update": { "sessionUpdate": "tool_call_update", "toolCallId": "t4", "status": "in_progress" } },
+    { "delayMs": 150, "update": { "sessionUpdate": "tool_call_update", "toolCallId": "t4", "status": "completed", "rawOutput": { "stdout": "SECRET COMMAND OUTPUT" } } },
+    { "delayMs": 150, "update": { "sessionUpdate": "agent_message_chunk", "content": { "type": "text", "text": " The test passes now: steepSeconds returns 180 seconds, three minutes." } } }
+  ]
+}

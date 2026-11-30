@@ -113,6 +113,7 @@ model Repo {
   lintFiles LintFile[]
   issues    Issue[]
   pulls     PullRequest[]
+  agentCommits AgentCommitClaim[]
 
   @@unique([realmId, name])
 }
@@ -286,4 +287,16 @@ model NoticePost {
   realm     Realm    @relation(fields: [realmId], references: [id], onDelete: Cascade)
 
   @@index([realmId, createdAt])
+}
+
+/// An agent (via MCP `apply_commit_damage`) says it made this commit. Damage still comes only
+/// from Test_Runs; this only says whose Familiar did the work (Requirement 16.3).
+model AgentCommitClaim {
+  repoId    Int
+  commitSha String
+  playerId  String
+  createdAt DateTime @default(now())
+  repo      Repo     @relation(fields: [repoId], references: [id], onDelete: Cascade)
+
+  @@id([repoId, commitSha])
 }

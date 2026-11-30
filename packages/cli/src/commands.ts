@@ -6,6 +6,7 @@ import { headSha, repoName, repoRoot, toRepoPath, trackedFiles } from "./git.ts"
 import { HttpError, request, type HttpOptions } from "./http.ts";
 import { LINTABLE, runLinter, type Linter } from "./lint.ts";
 import { ciContext, runVitest, toResults, type VitestJson } from "./vitest.ts";
+import { AgentMissingError, FamiliarBridge } from "./acp/bridge.ts";
 
 /** Exit codes: 0 ok, 1 tests failed or lint errors, 2 usage or setup problem, 3 couldn't reach the server. */
 export const EXIT = { ok: 0, failed: 1, usage: 2, network: 3 } as const;
@@ -162,4 +163,31 @@ export async function lint(io: Io, files: string[], opts: { server?: string; qui
     return errors ? EXIT.failed : err instanceof HttpError && err.status === 0 ? EXIT.network : EXIT.usage;
   }
   return errors ? EXIT.failed : EXIT.ok;
+}
+
+/* ---------------- rr familiar ---------------- */
+
+export async function familiar(io: Io, opts: { server?: string; agent?: string }): Promise<number> {
+  const { server, token } = await resolveAuth({ server: opts.server, env: io.env, path: io.credentialsPath });
+  if (!token) {
+    io.err("rr: not logged in to RepoRealm. Run `rr login` first.");
+    return EXIT.usage;
+  }
+  const root = await repoRoot(io.cwd);
+  const repo = await repoName(root);
+  const agent = (opts.agent ?? io.env.RR_ACP_AGENT)?.split(" ").filter(Boolean);
+  const bridge = new FamiliarBridge({ server, token, repo, cwd: root, agent, log: io.out });
+  try {
+    await bridge.start();
+  } catch (err) {
+    io.err(`rr: ${(err as Error).message}`);
+    await bridge.stop();
+    return err instanceof AgentMissingError ? EXIT.usage : EXIT.network;
+  }
+  io.out("Your Familiar is in the world. Summon it onto a Ghost, Gremlin, or Merge Lich (F), or type a prompt here. Ctrl+C to stop.");
+  const stop = () => void bridge.stop();
+  process.once("SIGINT", stop);
+  process.once("SIGTERM", stop);
+  await bridge.finished;
+  return EXIT.ok;
 }

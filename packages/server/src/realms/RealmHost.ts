@@ -46,6 +46,7 @@ import type { GhIssue, GhPull, GitHubApi } from "../github/api.ts";
 import { refreshTree, syncRealm } from "../github/sync.ts";
 import { EventQueue } from "../runtime/EventQueue.ts";
 import { RealmRuntime, realScheduler, type Scheduler } from "../runtime/RealmRuntime.ts";
+import { Familiars } from "./familiars.ts";
 import { buildWorld, playerAccess, type PlayerAccess } from "./world.ts";
 
 export class HttpError extends Error {
@@ -94,6 +95,7 @@ type Tx = Parameters<Parameters<Db["$transaction"]>[0]>[0];
 export class RealmHost {
   readonly queue = new EventQueue();
   runtime!: RealmRuntime;
+  readonly familiars = new Familiars(() => this.runtime);
   private repos = new Map<string, RepoRow>();
   private ghosts = new Map<number, GhostState>();
   private spikes = new Map<number, SpikeState>();
@@ -115,7 +117,7 @@ export class RealmHost {
     if (!world) return null;
     const host = new RealmHost(realmId, deps);
     const scheduler = deps.scheduler ?? realScheduler;
-    host.runtime = new RealmRuntime(scheduler, { world, allowDebug: deps.allowDebug, onHostEvent: (e) => host.onHostEvent(e) });
+    host.runtime = new RealmRuntime(scheduler, { world, allowDebug: deps.allowDebug, onHostEvent: (e) => host.onHostEvent(e), onAttach: (pid) => host.familiars.reattach(pid) });
     await host.loadState();
     host.runtime.start();
     host.stops.push(scheduler.every(60_000, () => void host.expire().catch((err) => deps.log.error({ err, realm: realmId }, "claim expiry failed"))));
@@ -273,7 +275,10 @@ export class RealmHost {
       const repo = await this.requireReader(playerId, run.repo);
       if (run.prNumber) {
         const failing = run.results.filter((r) => r.status === "fail").map((r) => r.testId);
-        await this.lichEvent(repo, (s) => applyPrRun(s, { prNumber: run.prNumber!, runId: run.runId, runAt: run.runAt, failing, by: playerId }));
+        // Damage XP goes to whoever made the commit: an agent's commit claim names its Player (Requirement 10.2).
+        const claim = await this.deps.db.agentCommitClaim.findUnique({ where: { repoId_commitSha: { repoId: repo.id, commitSha: run.prHeadSha ?? run.commitSha } } });
+        const by = claim?.playerId ?? playerId;
+        await this.lichEvent(repo, (s) => applyPrRun(s, { prNumber: run.prNumber!, runId: run.runId, runAt: run.runAt, failing, by }));
         return { skippedFiles: [] };
       }
       const before = this.ghosts.get(repo.id) ?? EMPTY_GHOSTS;
@@ -509,6 +514,12 @@ export class RealmHost {
         this.runtime.command((sim) => sim.pushNotice({ id: row.id, guildName, text: row.text }, e.guildId));
         return;
       }
+      case "summon":
+        await this.familiars.summon(e.playerId, e.target);
+        return;
+      case "decision":
+        this.familiars.decide(e.playerId, e.requestId, e.allow);
+        return;
       case "trophy": {
         await db.trophy.create({ data: { realmId: this.realmId, guildSlug: e.guildId, title: e.title.slice(0, 120) } });
         this.runtime.command((sim) => sim.addTrophy(e.guildId, e.title));
@@ -562,6 +573,20 @@ export class RealmHost {
       }
       return { skippedFiles: res.changes.skippedFiles };
     });
+  }
+
+  /* ================= MCP (Requirement 16): read state, move the Familiar, record commits ================= */
+
+  /** Records that an agent made a commit; it never deals damage (Requirement 16.3). */
+  recordAgentCommit(playerId: string, repoName: string, commitSha: string): Promise<void> {
+    return this.queue.run(async () => {
+      const repo = await this.requireReader(playerId, repoName);
+      await this.deps.db.agentCommitClaim.upsert({ where: { repoId_commitSha: { repoId: repo.id, commitSha } }, create: { repoId: repo.id, commitSha, playerId }, update: {} });
+    });
+  }
+
+  async readableRepo(playerId: string, repoName: string): Promise<string> {
+    return (await this.requireReader(playerId, repoName)).name;
   }
 
   /* ================= Guild settings (Requirement 13.4) ================= */

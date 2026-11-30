@@ -221,28 +221,28 @@ Conventions:
 
 ### Layer 4 — Kiro Familiars (3 Dec)
 
-- [ ] 27. Familiar_Bridge (`rr familiar`) [P0]
-  - [ ] 27.1 Spawn `kiro-cli acp`, connect with `@agentclientprotocol/sdk`, initialize, sessions; clear instructions if `kiro-cli` is missing or logged out
+- [x] 27. Familiar_Bridge (`rr familiar`) [P0]
+  - [x] 27.1 Spawn `kiro-cli acp`, connect with `@agentclientprotocol/sdk`, initialize, sessions; clear instructions if `kiro-cli` is missing or logged out
     - _Requirements: 15.1_
-  - [ ] 27.2 `acp/mapping.ts` (design table), path → Room mapping, summaries only, throttling; unit tests from recorded fixtures
+  - [x] 27.2 `acp/mapping.ts` (design table), path → Room mapping, summaries only, throttling; unit tests from recorded fixtures
     - _Requirements: 15.3, 26.6_
-  - [ ] 27.3 Permission relay: forward, await the world or the terminal, deny after 2 minutes
+  - [x] 27.3 Permission relay: forward, await the world or the terminal, deny after 2 minutes
     - _Requirements: 15.4, 15.5_
-  - [ ] 27.4 Summon prompt templates for Ghost, Gremlin, and Merge_Lich
+  - [x] 27.4 Summon prompt templates for Ghost, Gremlin, and Merge_Lich
     - _Requirements: 15.6_
-  - [ ] 27.5 Fake ACP agent that replays recorded sessions for tests and animation work
+  - [x] 27.5 Fake ACP agent that replays recorded sessions for tests and animation work
     - _Requirements: 15.3, 15.4_
 
-- [ ] 28. Familiar on the Server [P0]
-  - [ ] 28.1 `/familiar` namespace: registration, Familiar entity following its owner, waypoint movement to action Rooms, permission relay, summon routing with busy and absent refusals
+- [x] 28. Familiar on the Server [P0]
+  - [x] 28.1 `/familiar` namespace: registration, Familiar entity following its owner, waypoint movement to action Rooms, permission relay, summon routing with busy and absent refusals
     - _Requirements: 15.2, 15.6, 15.8_
-  - [ ] 28.2 Replace the client `Director` with server-driven Familiar state (keep it in `LocalDemoSource`)
+  - [x] 28.2 Replace the client `Director` with server-driven Familiar state (keep it in `LocalDemoSource`)
     - _Requirements: 15.2–15.5_
 
-- [ ] 29. MCP_Server [P0]
-  - [ ] 29.1 `packages/mcp-server` with the four tools and agent-oriented descriptions; `POST /api/mcp/:tool`; `.kiro/settings/mcp.json`
+- [x] 29. MCP_Server [P0]
+  - [x] 29.1 `packages/mcp-server` with the four tools and agent-oriented descriptions; `POST /api/mcp/:tool`; `.kiro/settings/mcp.json` (entry in `packages/mcp-server/mcp.example.json`; paste it in by hand)
     - _Requirements: 16.1–16.4_
-  - [ ] 29.2 Write the property test for the Familiar and MCP boundary
+  - [x] 29.2 Write the property test for the Familiar and MCP boundary
     - **Property 6: Familiars and MCP cannot change enemies**
     - **Validates: Requirements 15.7, 16.2, 16.3**
 
@@ -250,7 +250,7 @@ Conventions:
   - Summon a Familiar onto a real Ghost in the test organization, approve its test run in the world, watch the passing run banish the Ghost; record it for the video. Rehearse with the fake agent first.
   - _Requirements: 15.1–15.8_
 
-- [ ] 31. Layer 4 integration test and checkpoint (local) [P0]
+- [x] 31. Layer 4 integration test and checkpoint (local) [P0]
   - Fake agent → bridge → Familiar walks and animates → permission round trip → summon refused while busy → MCP calls → no enemy change without a Test_Run
 
 ---

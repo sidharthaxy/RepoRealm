@@ -13,6 +13,7 @@ import { webhookRoutes } from "../github/webhooks.ts";
 import type { Realms } from "../realms/Realms.ts";
 import { authRoutes } from "./auth.ts";
 import { guildRoutes } from "./guilds.ts";
+import { mcpRoutes } from "../mcp/routes.ts";
 import { ingestRoutes } from "./ingest.ts";
 import { bearer, sendError } from "./util.ts";
 
@@ -61,6 +62,7 @@ export function createApp(deps: AppDeps) {
 
   if (db && gh) app.use(authRoutes({ env, tokens, db, gh, realms, device: deps.device, loginCodes: deps.loginCodes, log }));
   if (db && gh) app.use(guildRoutes({ tokens, realms, log }));
+  if (db && gh) app.use(mcpRoutes({ db, realms, log }));
   else {
     app.get("/auth/github/login", (_req, res) => {
       res.redirect(302, `${env.clientUrl}/?login_error=not_configured`);

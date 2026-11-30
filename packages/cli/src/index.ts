@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import { EXIT, lint, login, logout, test, type Io } from "./commands.ts";
+import { EXIT, familiar, lint, login, logout, test, type Io } from "./commands.ts";
 
 /** `rr`: the RepoRealm CLI (Requirement 17). */
 const io: Io = { out: (s) => console.log(s), err: (s) => console.error(s), cwd: process.env.INIT_CWD ?? process.cwd(), env: process.env };
@@ -50,6 +50,14 @@ program
       return;
     }
     code = await lint(io, files, { server: server(), ...o });
+  });
+
+program
+  .command("familiar")
+  .description("Bring your Kiro agent into the world as a Familiar (runs `kiro-cli acp` here)")
+  .option("--agent <command>", "the ACP agent to run (default: kiro-cli acp)")
+  .action(async (o: { agent?: string }) => {
+    code = await familiar(io, { server: server(), ...o });
   });
 
 program.exitOverride();

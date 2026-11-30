@@ -277,3 +277,42 @@ export interface ClientToServerEvents {
   req: (r: Request, ack: (res: unknown) => void) => void;
   request_snapshot: () => void;
 }
+
+/* ---------------- Familiar_Bridge (`rr familiar`) ⇄ Server, namespace `/familiar` ---------------- */
+
+/** What the bridge reports for one ACP update: summaries only (architecture rule 9). */
+export interface BridgeAction {
+  kind: "plan" | "study" | "attack" | "cast" | "channel" | "speak" | "success" | "fizzle";
+  /** Repository-relative file path, when the update names one inside the repository. */
+  path?: string;
+  /** At most 80 characters. */
+  title: string;
+  status: "pending" | "in_progress" | "completed" | "failed";
+}
+
+export interface BridgePermission {
+  requestId: string;
+  title: string;
+  kind: string;
+  path?: string;
+}
+
+/** A summon target, with what the bridge needs to write the agent's prompt. */
+export type SummonTarget =
+  | { kind: "ghost"; repo: string; testId: string; testFile: string; message: string; room: string }
+  | { kind: "gremlin"; repo: string; number: number; title: string; labels: string[]; url?: string; room: string }
+  | { kind: "lich"; repo: string; pr: number; title: string; failing: string[]; url?: string };
+
+export interface BridgeToServerEvents {
+  "familiar:hello": (m: { repo: string }, ack: (r: { ok: boolean; message: string }) => void) => void;
+  "familiar:action": (a: BridgeAction) => void;
+  "familiar:permission": (p: BridgePermission) => void;
+  /** The request was answered in the terminal, timed out, or the turn ended. */
+  "familiar:permission:done": (m: { requestId: string; allowed: boolean }) => void;
+  "familiar:busy": (m: { busy: boolean }) => void;
+}
+
+export interface ServerToBridgeEvents {
+  "familiar:summon": (t: SummonTarget, ack: (r: { accepted: boolean; reason?: string }) => void) => void;
+  "familiar:decision": (m: { requestId: string; allow: boolean }) => void;
+}

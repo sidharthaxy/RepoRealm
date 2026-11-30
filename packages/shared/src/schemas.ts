@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { CONFIG } from "./config.ts";
-import type { ClientAction, InputMsg, Request } from "./protocol.ts";
+import type { BridgeAction, BridgePermission, ClientAction, InputMsg, Request } from "./protocol.ts";
 
 /**
  * Validation for everything that crosses a trust boundary. Invalid input changes nothing:
@@ -110,3 +110,41 @@ export type LintRunInput = z.infer<typeof LintRunSchema>;
 export function issuesOf(err: z.ZodError): string[] {
   return err.issues.slice(0, 5).map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`);
 }
+
+/* ---------------- Familiar_Bridge (bridge → Server) ---------------- */
+
+const title80 = z.string().trim().max(80);
+
+export const BridgeHelloSchema = z.object({ repo: z.string().min(1).max(200) });
+
+export const BridgeActionSchema = z.object({
+  kind: z.enum(["plan", "study", "attack", "cast", "channel", "speak", "success", "fizzle"]),
+  path: repoPath.optional(),
+  title: title80,
+  status: z.enum(["pending", "in_progress", "completed", "failed"]),
+}) satisfies z.ZodType<BridgeAction>;
+
+export const BridgePermissionSchema = z.object({
+  requestId: z.string().min(1).max(100),
+  title: title80,
+  kind: z.string().max(30),
+  path: repoPath.optional(),
+}) satisfies z.ZodType<BridgePermission>;
+
+export const BridgePermissionDoneSchema = z.object({ requestId: z.string().min(1).max(100), allowed: z.boolean() });
+export const BridgeBusySchema = z.object({ busy: z.boolean() });
+
+/* ---------------- MCP tools (agent → MCP_Server → Server) ---------------- */
+
+export const McpDungeonStateSchema = z.object({ repo: z.string().min(1).max(200).optional() }).strict();
+export const McpDispatchSchema = z.object({ room: z.string().max(300), reason: z.string().trim().max(200).optional() }).strict();
+export const McpReportProgressSchema = z.object({ message: z.string().trim().min(1).max(200), status: z.enum(["working", "blocked", "done"]).optional() }).strict();
+export const McpCommitDamageSchema = z.object({ repo: z.string().min(1).max(200), commitSha: z.string().trim().toLowerCase().regex(/^[0-9a-f]{40}$/, "use the full 40-character SHA (git rev-parse HEAD)") }).strict();
+
+export const MCP_TOOL_SCHEMAS = {
+  get_dungeon_state: McpDungeonStateSchema,
+  dispatch_agent_to_room: McpDispatchSchema,
+  report_progress: McpReportProgressSchema,
+  apply_commit_damage: McpCommitDamageSchema,
+} as const;
+export type McpToolName = keyof typeof MCP_TOOL_SCHEMAS;

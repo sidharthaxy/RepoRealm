@@ -1,5 +1,7 @@
 import { CONFIG } from "../config.ts";
 import type { FamiliarAction, FamiliarEntity, GhostEntity } from "../entities.ts";
+import { findRoomForFile, roomSlot } from "../layout/crypt.ts";
+import type { BridgeAction, BridgePermission } from "../protocol.ts";
 import { moveCircle } from "../physics/movement.ts";
 import { findPath } from "../physics/path.ts";
 import type { AreaState, RealmSim, SimPlayer } from "./realm.ts";
@@ -25,6 +27,11 @@ export class FamiliarBrain {
   private pending: { requestId: string; expiresAt: number } | null = null;
   private requestSeq = 1;
   busy = false;
+  /**
+   * A real Familiar: a Familiar_Bridge (`rr familiar`) is connected for this repository and
+   * drives the Familiar with summaries of what the agent does. It never changes enemies.
+   */
+  remote: { repo: string; busy: boolean; actionUntil: number; lostUntil?: number; pending?: { requestId: string; title: string } } | null = null;
 
   constructor(
     private sim: RealmSim,
@@ -35,6 +42,8 @@ export class FamiliarBrain {
 
   /** The Familiar lives in its owner's Guild Hall and the Crypts that Guild can read. */
   private bound(areaId: string): boolean {
+    // A real Familiar follows its owner in the Crypt of the bridge's repository (Requirement 15.2).
+    if (!this.sim.world.isDemo) return !!this.remote && areaId === `crypt:${this.remote.repo}`;
     return areaId === `hall:${this.player.guild}` || (areaId.startsWith("crypt:") && this.player.readable.has(areaId.slice(6)));
   }
 
@@ -52,10 +61,185 @@ export class FamiliarBrain {
   }
 
   onArea(a: AreaState, spot: { x: number; y: number }): void {
+    if (this.remote) {
+      // Leaving the Crypt ends nothing on the agent's side; the Familiar just stays behind.
+      if (!this.bound(a.id)) return;
+      const e: FamiliarEntity = { id: this.id, kind: "familiar", x: spot.x - 0.8, y: spot.y + 0.6, owner: this.player.id, name: "Kiro", action: this.remote.lostUntil ? "lost" : "follow", pose: "idle", flip: false };
+      a.entities.set(e.id, e);
+      return;
+    }
     this.cancel();
     if (this.player.visitor || !this.bound(a.id)) return;
     const e: FamiliarEntity = { id: this.id, kind: "familiar", x: spot.x - 0.8, y: spot.y + 0.6, owner: this.player.id, name: "Kiro", action: "follow", pose: "idle", flip: false };
     a.entities.set(e.id, e);
+  }
+
+  /* ---------------- Remote (Familiar_Bridge) ---------------- */
+
+  remoteConnect(repo: string): void {
+    const wasLost = this.remote?.lostUntil !== undefined;
+    this.remote = { repo, busy: false, actionUntil: 0 };
+    const a = this.area;
+    const me = a.entities.get(this.player.id);
+    if (me && this.bound(a.id)) {
+      const fam = this.fam ?? { id: this.id, kind: "familiar" as const, x: me.x - 0.8, y: me.y + 0.6, owner: this.player.id, name: "Kiro", action: "follow" as FamiliarAction, pose: "idle" as const, flip: false };
+      fam.action = "follow";
+      fam.bubble = { kind: "heart", until: this.sim.time + 2 };
+      a.entities.set(fam.id, fam);
+      this.sim.areaFx(a.id, "teleport", fam.x, fam.y);
+    }
+    this.sim.notify(this.player.id, { kind: "toast", text: wasLost ? "Kiro reconnected." : `Your Kiro Familiar arrived for ${repo}. Summon it with F.`, icon: "familiar" });
+  }
+
+  /** The bridge dropped: the Familiar shows it for 30 s, then leaves (pending requests are denied). */
+  remoteDisconnect(): void {
+    if (!this.remote) return;
+    this.remotePermission(null);
+    this.remote.busy = false;
+    this.remote.lostUntil = this.sim.time + 30;
+    const fam = this.fam;
+    if (fam) {
+      fam.action = "lost";
+      fam.pose = "idle";
+      fam.bubble = { kind: "question", until: this.sim.time + 30 };
+      fam.title = "Lost connection";
+    }
+  }
+
+  remoteBusy(busy: boolean): void {
+    if (this.remote) this.remote.busy = busy;
+  }
+
+  /** One summarised agent update (Requirement 15.3), shown within a second. */
+  remoteAction(a: BridgeAction): void {
+    const fam = this.fam;
+    if (!this.remote || !fam) return;
+    const t = this.sim.time;
+    this.remote.actionUntil = t + 3.5;
+    const area = this.area;
+    if (a.kind === "speak") {
+      fam.bubble = { kind: "dots", until: t + 2.5 };
+      this.say(a.title);
+      return;
+    }
+    const action: FamiliarAction = a.kind;
+    fam.action = action;
+    fam.title = a.title;
+    fam.pose = action === "study" ? "study" : action === "cast" ? "cast" : action === "attack" ? "attack" : "idle";
+    fam.bubble = { kind: action === "plan" || action === "channel" ? "dots" : action === "study" ? "scroll" : action === "attack" ? "sword" : action === "success" ? "heart" : action === "fizzle" ? "question" : "dots", until: t + 3 };
+    if (action === "attack") this.sim.areaFx(area.id, "sparkle", fam.x + 0.5, fam.y - 0.3);
+    if (action === "success") this.sim.areaFx(area.id, "sparkle", fam.x, fam.y);
+    if (action === "fizzle") this.sim.areaFx(area.id, "fizzle", fam.x, fam.y);
+    if (action !== "success") this.say(a.title);
+    // Go to the Room of the file it's working on (Requirement 15.3).
+    if (a.path && area.layout.kind === "crypt") {
+      const room = findRoomForFile(area.layout.rooms, a.path);
+      if (room && room.id !== fam.room) this.goToRoom(room.id);
+    }
+  }
+
+  /** Walk to a free spot in a Room of the current Crypt (MCP `dispatch_agent_to_room` too). */
+  goToRoom(roomId: string): boolean {
+    const fam = this.fam;
+    const area = this.area;
+    if (!fam || area.layout.kind !== "crypt") return false;
+    const room = area.layout.rooms.find((x) => x.id === roomId);
+    if (!room) return false;
+    const spot = roomSlot(area.layout, room.id, `familiar:${this.player.id}`, new Set());
+    fam.room = room.id;
+    fam.path = findPath(area.layout, fam.x, fam.y, spot.x, spot.y);
+    return true;
+  }
+
+  /** A progress note from the agent (MCP `report_progress`). */
+  report(message: string, status: string): void {
+    const fam = this.fam;
+    if (!fam) return;
+    fam.bubble = { kind: status === "done" ? "heart" : status === "blocked" ? "question" : "dots", until: this.sim.time + 3 };
+    if (this.remote) this.remote.actionUntil = this.sim.time + 3;
+    this.say(message);
+  }
+
+  /** A Permission_Request from the agent, or null when it was answered elsewhere (Requirement 15.4). */
+  remotePermission(p: BridgePermission | null): void {
+    if (!this.remote) return;
+    const fam = this.fam;
+    if (!p) {
+      if (this.remote.pending) this.sim.notify(this.player.id, { kind: "permission", request: null });
+      this.remote.pending = undefined;
+      if (fam?.action === "ask") fam.action = "follow";
+      return;
+    }
+    this.remote.pending = { requestId: p.requestId, title: p.title };
+    let room = fam?.room ?? "";
+    if (p.path && this.area.layout.kind === "crypt") room = findRoomForFile(this.area.layout.rooms, p.path)?.id ?? room;
+    if (fam) {
+      fam.action = "ask";
+      fam.pose = "ask";
+      fam.title = p.title;
+    }
+    this.remote.actionUntil = Infinity;
+    this.sim.notify(this.player.id, { kind: "permission", request: { requestId: p.requestId, familiarName: "Kiro", title: p.title, kind: p.kind, room: room || "Lobby", expiresInMs: CONFIG.permissionTimeoutMs } });
+    this.sim.notify(this.player.id, { kind: "toast", text: "Kiro raises a hand: it needs your permission", icon: "familiar" });
+  }
+
+  /** The Player answered in the world: true when it was this Familiar's open request. */
+  takeDecision(requestId: string): boolean {
+    if (!this.remote?.pending || this.remote.pending.requestId !== requestId) return false;
+    this.remotePermission(null);
+    this.remote.actionUntil = this.sim.time + 1;
+    return true;
+  }
+
+  private updateRemote(dt: number, fam: FamiliarEntity, me: { x: number; y: number }): void {
+    const r = this.remote!;
+    const t = this.sim.time;
+    if (r.lostUntil !== undefined && t >= r.lostUntil) {
+      this.area.entities.delete(this.id);
+      this.remote = null;
+      this.sim.notify(this.player.id, { kind: "toast", text: "Kiro left: the rr familiar bridge is gone.", icon: "familiar" });
+      return;
+    }
+    if (fam.path && fam.path.length > 0) {
+      const wp = fam.path[0]!;
+      const dx = wp.x - fam.x;
+      const dy = wp.y - fam.y;
+      const d = Math.hypot(dx, dy);
+      if (d < 0.2) fam.path.shift();
+      else {
+        const sp = 4.6 * dt;
+        fam.x += (dx / d) * Math.min(sp, d);
+        fam.y += (dy / d) * Math.min(sp, d);
+        fam.flip = dx - dy < 0;
+      }
+      return;
+    }
+    // Working: hold position in its Room. Idle: follow the owner.
+    if (r.lostUntil !== undefined || t < r.actionUntil || r.busy) return;
+    fam.room = undefined;
+    fam.title = undefined;
+    this.follow(dt, fam, me);
+  }
+
+  private follow(dt: number, fam: FamiliarEntity, me: { x: number; y: number }): void {
+    fam.action = "follow";
+    fam.pose = "idle";
+    const tx = me.x - 0.9;
+    const ty = me.y + 0.7;
+    const dx = tx - fam.x;
+    const dy = ty - fam.y;
+    const d = Math.hypot(dx, dy);
+    if (d > 0.35) {
+      const sp = Math.min(d, (2 + d * 2.5) * dt);
+      const m = moveCircle(this.area.layout, fam.x, fam.y, (dx / d) * sp, (dy / d) * sp, 0.15);
+      fam.x = m.x;
+      fam.y = m.y;
+      if (d > 6) {
+        fam.x = tx;
+        fam.y = ty;
+      }
+      if (Math.abs(dx - dy) > 0.1) fam.flip = dx - dy < 0;
+    }
   }
 
   /** Stop the current task (leaving the Area, or the Player disconnecting). */
@@ -153,6 +337,7 @@ export class FamiliarBrain {
     const fam = this.fam;
     const me = this.area.entities.get(this.player.id);
     if (!fam || !me) return;
+    if (this.remote) return this.updateRemote(dt, fam, me);
     const t = this.sim.time;
     if (this.pending && t >= this.pending.expiresAt) this.decide(this.pending.requestId, false);
 

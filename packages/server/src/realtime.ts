@@ -1,6 +1,7 @@
 import type { Server as HttpServer } from "node:http";
-import type { ClientToServerEvents, ServerToClientEvents } from "@reporealm/shared";
-import { ClientActionSchema, InputSchema, issuesOf, RequestSchema } from "@reporealm/shared/schemas";
+import type { BridgeToServerEvents, ClientToServerEvents, ServerToBridgeEvents, ServerToClientEvents } from "@reporealm/shared";
+import { BridgeActionSchema, BridgeBusySchema, BridgeHelloSchema, BridgePermissionDoneSchema, BridgePermissionSchema, ClientActionSchema, InputSchema, issuesOf, RequestSchema } from "@reporealm/shared/schemas";
+import { verifyRepoToken, type RepoTokenInfo } from "./auth/repoTokens.ts";
 import type { Logger } from "pino";
 import { Server } from "socket.io";
 import type { Claims, TokenService } from "./auth/tokens.ts";
@@ -126,5 +127,82 @@ export function attachRealtime(http: HttpServer, deps: { env: Env; tokens: Token
     });
   });
 
+  attachFamiliars(io, { realms, db, log });
   return io;
+}
+
+/**
+ * `/familiar`: Familiar_Bridges (`rr familiar`) authenticate with a Repo_Token, register their
+ * repository, and relay summaries (rule 9). Every message is validated (rule 7) and rate-limited.
+ */
+function attachFamiliars(io: Server, deps: { realms: Realms; db?: Db | null; log: Logger }) {
+  const { realms, db, log } = deps;
+  const nsp = io.of("/familiar") as unknown as import("socket.io").Namespace<BridgeToServerEvents, ServerToBridgeEvents, Record<string, never>, { token: RepoTokenInfo }>;
+  nsp.use(async (socket, next) => {
+    try {
+      const token = typeof socket.handshake.auth?.token === "string" ? socket.handshake.auth.token : "";
+      const info = db && token ? await verifyRepoToken(db, token) : null;
+      if (!info) return next(new Error("unauthorized"));
+      socket.data.token = info;
+      next();
+    } catch (err) {
+      log.error({ err }, "bridge auth failed");
+      next(new Error("unavailable"));
+    }
+  });
+  nsp.on("connection", (socket) => {
+    const { realmId, playerId } = socket.data.token;
+    const actions = new Bucket(10, 20);
+    let registered: { repo: string; host: NonNullable<Awaited<ReturnType<Realms["host"]>>> } | null = null;
+
+    socket.on("familiar:hello", async (raw, ack) => {
+      if (typeof ack !== "function") return;
+      const m = BridgeHelloSchema.safeParse(raw);
+      if (!m.success) return ack({ ok: false, message: "Invalid hello." });
+      try {
+        const host = await realms.host(realmId);
+        if (!host) return ack({ ok: false, message: "That Realm isn't available." });
+        const repo = await host.readableRepo(playerId, m.data.repo).catch((err: Error) => {
+          throw new Error(err.message);
+        });
+        registered = { repo, host };
+        host.familiars.connect(playerId, {
+          id: socket.id,
+          repo,
+          summon: (t) => socket.timeout(5000).emitWithAck("familiar:summon", t),
+          decide: (requestId, allow) => socket.emit("familiar:decision", { requestId, allow }),
+          close: (reason) => {
+            log.info({ player: playerId, reason }, "bridge replaced");
+            socket.disconnect(true);
+          },
+        });
+        log.info({ player: playerId, realm: realmId, repo }, "familiar bridge connected");
+        ack({ ok: true, message: `Connected to ${host.name} for ${m.data.repo}.` });
+      } catch (err) {
+        ack({ ok: false, message: (err as Error).message });
+      }
+    });
+
+    socket.on("familiar:action", (raw) => {
+      if (!registered || !actions.take()) return;
+      const a = BridgeActionSchema.safeParse(raw);
+      if (a.success) registered.host.familiars.action(playerId, socket.id, a.data);
+    });
+    socket.on("familiar:busy", (raw) => {
+      const b = BridgeBusySchema.safeParse(raw);
+      if (registered && b.success) registered.host.familiars.busy(playerId, socket.id, b.data.busy);
+    });
+    socket.on("familiar:permission", (raw) => {
+      const p = BridgePermissionSchema.safeParse(raw);
+      if (registered && p.success && actions.take()) registered.host.familiars.permission(playerId, socket.id, p.data);
+    });
+    socket.on("familiar:permission:done", (raw) => {
+      const d = BridgePermissionDoneSchema.safeParse(raw);
+      if (registered && d.success) registered.host.familiars.permission(playerId, socket.id, null);
+    });
+    socket.on("disconnect", () => {
+      registered?.host.familiars.disconnect(playerId, socket.id);
+      log.info({ player: playerId }, "familiar bridge disconnected");
+    });
+  });
 }

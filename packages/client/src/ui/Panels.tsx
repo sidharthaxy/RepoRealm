@@ -103,6 +103,7 @@ export function InspectPanel({ id }: { id: string }) {
           </div>
           <div className="flex flex-wrap gap-2">
             {mine ? <Btn onClick={() => game.act({ type: "release", id: e.id })}>Release</Btn> : <Btn tone="crimson" onClick={() => game.act({ type: "claim", id: e.id })} disabled={!!e.claimant}>Claim</Btn>}
+            <SummonButton id={e.id} close={close} />
             <a className="btn btn-wood inline-flex h-10 items-center text-[15px]" href={e.url ?? gh(e.repo, `issues/${e.number}`)} target="_blank" rel="noreferrer">
               <span className="ink-text-sm">Open issue ↗</span>
             </a>
@@ -139,6 +140,7 @@ export function InspectPanel({ id }: { id: string }) {
                 Push a fix (demo)
               </Btn>
             )}
+            <SummonButton id={e.id} close={close} />
             <a className="btn btn-wood inline-flex h-10 items-center text-[15px]" href={e.url ?? gh(e.repo, `pull/${e.pr}`)} target="_blank" rel="noreferrer">
               <span className="ink-text-sm">Open PR ↗</span>
             </a>
@@ -164,6 +166,16 @@ export function InspectPanel({ id }: { id: string }) {
   }
   if (e.kind === "creature") return <CreatureCard id={e.id} />;
   return null;
+}
+
+/** Gremlins and Merge_Liches can be summoned against only by a real Familiar (`rr familiar`). */
+function SummonButton({ id, close }: { id: string; close: () => void }) {
+  if (useUi.getState().realmId === "demo") return null;
+  return (
+    <Btn tone="spirit" onClick={() => (game.act({ type: "summon", ghostId: id }), close())}>
+      Summon Familiar
+    </Btn>
+  );
 }
 
 function CreatureCard({ id }: { id: string }) {

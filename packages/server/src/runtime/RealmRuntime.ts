@@ -47,6 +47,8 @@ export interface RealmRuntimeOptions {
   world?: WorldDef;
   /** Enemy changes the simulation asks for (persistent Realms): run them through the Event_Queue. */
   onHostEvent?: (e: HostEvent) => void;
+  /** A Player joined (or rejoined) the world. */
+  onAttach?: (playerId: string) => void;
 }
 
 export interface Scheduler {
@@ -153,6 +155,7 @@ export class RealmRuntime {
     set.add(conn);
     this.route();
     this.sendSnapshot(conn);
+    this.opts.onAttach?.(player.id);
   }
 
   /** When a Player's last connection drops, keep them in the world for the grace period. */

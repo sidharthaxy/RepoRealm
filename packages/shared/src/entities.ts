@@ -104,7 +104,7 @@ export interface SpikeEntity extends Base {
   room: string;
 }
 
-export type FamiliarAction = "follow" | "walk" | "study" | "plan" | "ask" | "cast" | "attack" | "success" | "fizzle";
+export type FamiliarAction = "follow" | "walk" | "study" | "plan" | "ask" | "cast" | "attack" | "channel" | "success" | "fizzle" | "lost";
 
 export interface FamiliarEntity extends Base {
   kind: "familiar";

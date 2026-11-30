@@ -521,8 +521,11 @@ export class IsoRenderer {
         case "familiar": {
           const pose: FamiliarPose = e.action === "ask" ? "ask" : e.action === "study" ? "study" : e.action === "cast" ? "cast" : e.action === "attack" ? "attack" : "idle";
           this.setBody(v, this.forge.familiar(Math.floor(t * 8 + v.seed) % 3, pose, e.flip), Math.sin(t * 3 + v.seed) * 2 - 9);
-          label = e.action !== "follow" ? e.name : undefined;
-          labelColor = hex("#b88aff");
+          const lost = e.action === "lost";
+          // A Familiar whose bridge dropped fades and flickers for its 30-second grace period.
+          v.body.alpha = lost ? 0.35 + Math.abs(Math.sin(t * 2.5)) * 0.2 : 1;
+          label = lost ? `${e.name} (lost)` : e.action !== "follow" ? e.name : undefined;
+          labelColor = hex(lost ? "#8a8296" : "#b88aff");
           labelZ = 42;
           if (e.bubble && e.bubble.until > t) bubbleKind = e.bubble.kind;
           if (e.action === "ask") bubbleKind = "alert";

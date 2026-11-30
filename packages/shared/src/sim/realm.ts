@@ -14,7 +14,7 @@ import { generateHallLayout } from "../layout/hall.ts";
 import { generateTavernLayout } from "../layout/tavern.ts";
 import { moveCircle, MOVE, type WalkGrid } from "../physics/movement.ts";
 import { findPath } from "../physics/path.ts";
-import type { AreaSnapshot, Card, ChatLine, ClientAction, Counts, Directory, Hunt, InputMsg, Invite, Knock, Notice, Notify, PoolItem, Request, ResponseOf } from "../protocol.ts";
+import type { AreaSnapshot, BridgeAction, BridgePermission, Card, ChatLine, ClientAction, Counts, Directory, Hunt, InputMsg, Invite, Knock, Notice, Notify, PoolItem, Request, ResponseOf, SummonTarget } from "../protocol.ts";
 import type { AreaLayout, AreaRef, ClassName, Zone } from "../types.ts";
 import { FamiliarBrain } from "./familiar.ts";
 import { runDemoStep } from "./script.ts";
@@ -95,7 +95,10 @@ export type HostEvent =
   | { kind: "chest"; playerId: string; repo: string }
   | { kind: "chat"; playerId: string; areaId: string; channel: string; body: string }
   | { kind: "notice"; guildId: string; text: string }
-  | { kind: "trophy"; guildId: string; title: string };
+  | { kind: "trophy"; guildId: string; title: string }
+  /** Familiars: a summon for the bridge, and the Player's answer to a Permission_Request. */
+  | { kind: "summon"; playerId: string; target: SummonTarget }
+  | { kind: "decision"; playerId: string; requestId: string; allow: boolean };
 
 export interface RealmSimOptions {
   /** Randomness for Roll the Dice only. Reducers and generators never use it. */
@@ -1451,6 +1454,91 @@ export class RealmSim {
     }
   }
 
+  /* ================= Familiars (Requirement 15; persistent Realms) ================= */
+
+  /** What a summon is aimed at: the given enemy, else this Crypt's first open Ghost, Gremlin, or Lich. */
+  private summonTarget(p: SimPlayer, targetId?: string): SummonTarget | null {
+    const a = this.areas.get(p.areaId);
+    if (!a || a.layout.kind !== "crypt") return null;
+    const repo = a.id.slice(6);
+    const fullName = this.world.repos[repo]?.fullName ?? repo;
+    const ents = [...a.entities.values()];
+    const pick = (targetId ? ents.find((e) => e.id === targetId) : undefined) ?? ents.find((e) => e.kind === "ghost" && (!e.claimant || e.claimant === p.id)) ?? ents.find((e) => e.kind === "gremlin" && (!e.claimant || e.claimant === p.id)) ?? ents.find((e) => e.kind === "lich");
+    if (!pick) return null;
+    if (pick.kind === "ghost") return { kind: "ghost", repo: fullName, testId: pick.testId, testFile: pick.testFile, message: pick.message, room: pick.room };
+    if (pick.kind === "gremlin") return { kind: "gremlin", repo: fullName, number: pick.number, title: pick.title, labels: pick.labels, room: pick.room, ...(pick.url ? { url: pick.url } : {}) };
+    if (pick.kind === "lich") return { kind: "lich", repo: fullName, pr: pick.pr, title: pick.title, failing: pick.failing, ...(pick.url ? { url: pick.url } : {}) };
+    return null;
+  }
+
+  /** A summon refused here (absent, busy, wrong place) or sent to the bridge (Requirement 15.6). */
+  private remoteSummon(p: SimPlayer, targetId?: string): void {
+    const toast = (text: string) => this.notify(p.id, { kind: "toast", text, icon: "familiar" });
+    const r = p.familiar.remote;
+    if (!r || r.lostUntil !== undefined) return toast("No Familiar yet: run `rr familiar` in your repository to bring Kiro into the world.");
+    if (p.areaId !== `crypt:${r.repo}`) return toast(`Kiro works in the Crypt of ${r.repo}. Walk through its Portal first.`);
+    if (r.busy) return toast("Kiro is already working on something. One summon at a time.");
+    const target = this.summonTarget(p, targetId);
+    if (!target) return toast("Nothing to fight here: no Ghosts, Gremlins, or Merge Liches in this Crypt.");
+    r.busy = true;
+    this.outbox.push({ to: "host", event: { kind: "summon", playerId: p.id, target } });
+    const e = targetId ? this.areas.get(p.areaId)?.entities.get(targetId) : undefined;
+    if (e) p.familiar.goToRoom((e as { room?: string }).room ?? "");
+    toast("Kiro heard you. It's on its way.");
+  }
+
+  /** Host commands from the Familiar_Bridge. None of them touch an enemy (rule 8). */
+  familiarConnect(playerId: string, repo: string): void {
+    this.players.get(playerId)?.familiar.remoteConnect(repo);
+  }
+
+  familiarDisconnect(playerId: string): void {
+    this.players.get(playerId)?.familiar.remoteDisconnect();
+  }
+
+  familiarAction(playerId: string, a: BridgeAction): void {
+    this.players.get(playerId)?.familiar.remoteAction(a);
+  }
+
+  familiarBusy(playerId: string, busy: boolean): void {
+    this.players.get(playerId)?.familiar.remoteBusy(busy);
+  }
+
+  familiarPermission(playerId: string, p: BridgePermission | null): void {
+    this.players.get(playerId)?.familiar.remotePermission(p);
+  }
+
+  /** MCP `dispatch_agent_to_room`. */
+  familiarDispatch(playerId: string, room: string): boolean {
+    return this.players.get(playerId)?.familiar.goToRoom(room) ?? false;
+  }
+
+  /** MCP `report_progress`. */
+  familiarReport(playerId: string, message: string, status: string): boolean {
+    const p = this.players.get(playerId);
+    if (!p?.familiar.remote) return false;
+    p.familiar.report(message, status);
+    return true;
+  }
+
+  /** MCP `get_dungeon_state`: what the agent may know about a Crypt it can read. Read-only. */
+  dungeonState(playerId: string, repo: string): { repo: string; rooms: { id: string; label: string }[]; ghosts: unknown[]; gremlins: unknown[]; liches: unknown[]; spikes: unknown[]; openPool: PoolItem[] } | null {
+    const p = this.players.get(playerId);
+    if (!this.world.repos[repo]) return null;
+    const layout = this.layout(`crypt:${repo}`);
+    const a = this.area(`crypt:${repo}`);
+    const ents = [...a.entities.values()];
+    return {
+      repo: this.world.repos[repo]!.fullName,
+      rooms: layout.rooms.map((r) => ({ id: r.id || "/", label: r.label })),
+      ghosts: ents.flatMap((e) => (e.kind === "ghost" ? [{ testId: e.testId, testFile: e.testFile, room: e.room || "/", message: e.message, claimed: !!e.claimant }] : [])),
+      gremlins: ents.flatMap((e) => (e.kind === "gremlin" ? [{ number: e.number, title: e.title, labels: e.labels, room: e.room || "/", url: e.url, claimed: !!e.claimant }] : [])),
+      liches: this.allLiches().filter((l) => l.repo === repo).map((l) => ({ pr: l.pr, title: l.title, hp: l.hp, maxHp: l.maxHp, failing: l.failing, url: l.url })),
+      spikes: [...(this.spikes.get(repo) ?? new Map<string, number>())].map(([file, errors]) => ({ file, errors })),
+      openPool: p ? this.openPool(p.guild, p.readable).filter((x) => x.repo === repo) : [],
+    };
+  }
+
   /* ================= World changes (persistent Realms) ================= */
 
   /**
@@ -1770,10 +1858,11 @@ export class RealmSim {
       }
       case "summon":
         if (this.world.isDemo) p.familiar.summon(action.ghostId);
-        else this.notify(p.id, { kind: "toast", text: "Your Kiro Familiar arrives when you run `rr familiar` in your repository (coming soon).", icon: "familiar" });
+        else this.remoteSummon(p, action.ghostId);
         break;
       case "decision":
-        p.familiar.decide(action.requestId, action.allow);
+        if (this.world.isDemo) p.familiar.decide(action.requestId, action.allow);
+        else if (p.familiar.takeDecision(action.requestId)) this.outbox.push({ to: "host", event: { kind: "decision", playerId: p.id, requestId: action.requestId, allow: action.allow } });
         break;
       case "vanquish":
         if (this.claimPoolItem(p, action.itemKey)) this.notify(p.id, { kind: "toast", text: "Quest claimed. Good hunting!", icon: "flag" });
