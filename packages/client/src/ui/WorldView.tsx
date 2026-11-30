@@ -62,6 +62,12 @@ export function WorldView() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Esc closes a panel even while its search box has focus (the chat box handles its own Esc).
+      if (e.key === "Escape" && isTyping(e) && useUi.getState().panel) {
+        (document.activeElement as HTMLElement | null)?.blur();
+        useUi.getState().set({ panel: null });
+        return;
+      }
       if (isTyping(e)) return;
       const s = useUi.getState();
       const k = e.key.toLowerCase();
