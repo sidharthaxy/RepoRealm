@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import { openAlmanac, startCalendar } from "../calendar/index.ts";
 import { game } from "../game/Game.ts";
 import { isTyping } from "../game/input.ts";
 import { loadPixelFont } from "../forge/text.ts";
 import { useUi } from "../store/ui.ts";
 import { IsoRenderer } from "../world/renderer.ts";
+import { AlmanacPanel } from "./Almanac.tsx";
 import { ActionBar, AreaBanner, Counters, Prompt, RoomLabel, Toasts, TopLeft } from "./Hud.tsx";
 import { HallLinks, HuntBanner, LeaderboardPanel, NoticesPanel, SeatBar, SocialPrompts, TopicPanel, TrophiesPanel } from "./Social.tsx";
 import { BountyPanel, CardPanel, ChatPanel, DemoGuide, DirectoryPanel, EmotePanel, EncounterPrompt, InspectPanel, PermissionPrompt, SettingsPanel } from "./Panels.tsx";
@@ -66,6 +68,9 @@ export function WorldView() {
     game.input.enabled = !panel || panel.kind === "emotes";
   }, [panel]);
 
+  // Calendar reminders, Focus-time sealing, and Google Calendar refreshes while the world is open.
+  useEffect(() => startCalendar(), []);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // Esc closes a panel even while its search box has focus (the chat box handles its own Esc).
@@ -104,6 +109,9 @@ export function WorldView() {
           break;
         case "c":
           s.set({ panel: { kind: "card", personId: "you" } });
+          break;
+        case "k":
+          if (!e.ctrlKey && !e.metaKey && !e.altKey) openAlmanac();
           break;
         case "q":
           s.set({ panel: s.panel ? null : { kind: "emotes" } });
@@ -178,6 +186,7 @@ export function WorldView() {
           {panel?.kind === "trophies" && <TrophiesPanel />}
           {panel?.kind === "leaderboard" && <LeaderboardPanel guildId={panel.guildId} />}
           {panel?.kind === "topic" && <TopicPanel zoneId={panel.zoneId} />}
+          {panel?.kind === "almanac" && <AlmanacPanel />}
         </div>
       )}
       <div className="pointer-events-none absolute inset-0 bg-void transition-opacity duration-300" style={{ opacity: fading || !ready ? 1 : 0 }} />

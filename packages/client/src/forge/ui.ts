@@ -190,7 +190,8 @@ export type IconName =
   | "moon"
   | "pumpkin"
   | "speaker"
-  | "muted";
+  | "muted"
+  | "calendar";
 
 /** 16 × 16 icons, drawn small and scaled by CSS. */
 export function icon(name: IconName): PixelBuffer {
@@ -394,6 +395,16 @@ export function icon(name: IconName): PixelBuffer {
           b.rect(14 - k, 6 + k, 2, 1, P.crimson[3]!);
         }
       }
+      b.outline(P.ink);
+      break;
+    case "calendar":
+      // A wall calendar: binder rings over a crimson header, a grid of days, today marked.
+      b.rect(2, 3, 12, 12, P.paper[4]!);
+      b.rect(2, 3, 12, 3, P.crimson[3]!);
+      b.hline(2, 13, 3, P.crimson[4]!);
+      b.hline(2, 13, 14, P.paper[2]!);
+      for (let row = 0; row < 3; row++) for (let col = 0; col < 4; col++) b.rect(3 + col * 3, 7 + row * 2, 2, 1, row === 1 && col === 2 ? P.crimson[3]! : P.paper[1]!);
+      for (const x of [4, 10]) b.rect(x, 1, 2, 3, P.iron[4]!);
       b.outline(P.ink);
       break;
   }

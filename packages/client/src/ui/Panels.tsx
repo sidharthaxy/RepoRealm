@@ -4,6 +4,7 @@ import { lookFor } from "../forge/characters.ts";
 import { game } from "../game/Game.ts";
 import { useUi, type ClockMode } from "../store/ui.ts";
 import type { Entity } from "../world/model.ts";
+import { CalendarSettings } from "./Almanac.tsx";
 import { portraitUrl } from "./art.ts";
 import { Btn, Icon, Kbd, Label, Panel } from "./Pixel.tsx";
 import { GuildmasterSettings, PresenceSettings } from "./Social.tsx";
@@ -492,6 +493,7 @@ export function SettingsPanel() {
       <Panel title="Settings" onClose={close} icon="gear">
         <div className="max-h-[72vh] overflow-auto pr-1 scrollbar-pixel">
         {extra}
+        <CalendarSettings />
         <Label>Sound</Label>
         <div className="mb-3 mt-1 flex flex-col gap-1" role="group" aria-label="Sound">
           {(
@@ -549,7 +551,7 @@ export function SettingsPanel() {
         {row("Name tags", "Show names above characters.", "names")}
         {row("Demo guide", "Show the judges' step-by-step demo panel.", "guide")}
         <div className="mt-2 text-[13px] text-parch-700">
-          Keys: <Kbd>WASD</Kbd> move · <Kbd>E</Kbd> interact · <Kbd>T</Kbd> Waystone · <Kbd>B</Kbd> Bounty · <Kbd>F</Kbd> Familiar · <Kbd>C</Kbd> card · <Kbd>Enter</Kbd> chat · <Kbd>+</Kbd>/<Kbd>−</Kbd> zoom
+          Keys: <Kbd>WASD</Kbd> move · <Kbd>E</Kbd> interact · <Kbd>T</Kbd> Waystone · <Kbd>B</Kbd> Bounty · <Kbd>F</Kbd> Familiar · <Kbd>C</Kbd> card · <Kbd>K</Kbd> Almanac · <Kbd>Enter</Kbd> chat · <Kbd>+</Kbd>/<Kbd>−</Kbd> zoom
         </div>
         </div>
       </Panel>

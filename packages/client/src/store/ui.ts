@@ -4,6 +4,9 @@ import type { Hunt, Invite, Knock } from "@reporealm/shared";
 import type { Appearance, AreaKind, ClassName } from "@reporealm/shared";
 import { create } from "zustand";
 import { loadAudioPrefs, saveAudioPrefs } from "../audio/prefs.ts";
+import type { CalendarEvent } from "../calendar/events.ts";
+import { googleClientId } from "../calendar/google.ts";
+import { loadCalendarPrefs, saveCalendarPrefs } from "../calendar/prefs.ts";
 
 export type Panel =
   | { kind: "inspect"; id: string }
@@ -16,13 +19,29 @@ export type Panel =
   | { kind: "trophies" }
   | { kind: "leaderboard"; guildId: string }
   | { kind: "topic"; zoneId: string }
+  | { kind: "almanac" }
   | null;
 
 export interface Toast {
   id: number;
   text: string;
-  icon: "ghost" | "gremlin" | "lich" | "spike" | "xp" | "familiar" | "flag" | "star" | "door" | "waystone" | "chat" | "dice" | "sun" | "moon";
+  icon: "ghost" | "gremlin" | "lich" | "spike" | "xp" | "familiar" | "flag" | "star" | "door" | "waystone" | "chat" | "dice" | "sun" | "moon" | "calendar";
   at: number;
+}
+
+export type CalendarStatus = "unconfigured" | "disconnected" | "connecting" | "connected" | "expired" | "error";
+
+/** The Almanac's calendar (Requirement 36), in this browser's memory only. */
+export interface CalendarState {
+  /** `unconfigured`: no Google client ID in this build, so nobody can connect. */
+  status: CalendarStatus;
+  events: CalendarEvent[];
+  /** The Player's own Google Calendar, or the Hollowmere demo calendar. */
+  source: "google" | "demo";
+  /** When the events were last read (epoch ms); null before the first read. */
+  lastUpdated: number | null;
+  /** Why connecting stopped, or what went wrong. */
+  message: string | null;
 }
 
 export interface ChatMessage {
@@ -61,10 +80,16 @@ export interface Settings {
   /** local: follow this device's clock; cycle: a whole day every 4 minutes; fixed: `fixedHour`. */
   clock: ClockMode;
   fixedHour: number;
-  /** Sound (0–1); only these three are kept in localStorage (`rr.audio`). */
+  /** Sound (0–1); these three are kept in localStorage (`rr.audio`). */
   musicVolume: number;
   effectsVolume: number;
   muted: boolean;
+  /** A toast 5 minutes before calendar events. The three calendar switches are kept in localStorage (`rr.calendar`). */
+  calendarReminders: boolean;
+  /** Enter the Sealed_Chamber while a Focus time event runs. */
+  focusSeal: boolean;
+  /** Show others "In a meeting until …" (task 53.3; a disabled switch until then). */
+  shareBusy: boolean;
 }
 
 export interface DiceResult {
@@ -136,6 +161,7 @@ interface UiState {
   connection: "connecting" | "online" | "reconnecting" | "offline" | "expired";
   /** The History_Slider is open (plays the history track). Nothing sets it yet. */
   replaying: boolean;
+  calendar: CalendarState;
   set: (p: Partial<UiState>) => void;
   toast: (text: string, icon: Toast["icon"]) => void;
   say: (m: Omit<ChatMessage, "id">) => void;
@@ -181,8 +207,9 @@ export const useUi = create<UiState>((set) => ({
   chat: [],
   channel: "",
   chatFocus: false,
-  settings: { reducedEffects: false, encounters: true, shareLocation: true, names: true, guide: true, clock: "local", fixedHour: 21, ...loadAudioPrefs() },
+  settings: { reducedEffects: false, encounters: true, shareLocation: true, names: true, guide: true, clock: "local", fixedHour: 21, ...loadAudioPrefs(), ...loadCalendarPrefs() },
   replaying: false,
+  calendar: { status: googleClientId() ? "disconnected" : "unconfigured", events: [], source: "demo", lastUpdated: null, message: null },
   hour: 21,
   selfId: "",
   selfName: "",
@@ -200,6 +227,7 @@ export const useUi = create<UiState>((set) => ({
     set((s) => {
       const settings = { ...s.settings, ...p };
       if ("musicVolume" in p || "effectsVolume" in p || "muted" in p) saveAudioPrefs(settings);
+      if ("calendarReminders" in p || "focusSeal" in p || "shareBusy" in p) saveCalendarPrefs(settings);
       return { settings };
     }),
 }));

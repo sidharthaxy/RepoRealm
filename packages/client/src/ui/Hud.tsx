@@ -1,5 +1,6 @@
 import { CLASS_LABEL, daylightAt, formatHour, PHASE_LABEL } from "@reporealm/shared";
 import { useEffect, useState } from "react";
+import { openAlmanac } from "../calendar/index.ts";
 import { lookFor } from "../forge/characters.ts";
 import { game } from "../game/Game.ts";
 import { useUi } from "../store/ui.ts";
@@ -188,6 +189,7 @@ const ACTIONS: { key: string; icon: Parameters<typeof Icon>[0]["name"]; label: s
   { key: "Q", icon: "emote", label: "Emote", run: () => useUi.getState().set({ panel: { kind: "emotes" } }) },
   { key: "F", icon: "familiar", label: "Familiar", run: () => game.act({ type: "summon" }), tone: "spirit" },
   { key: "C", icon: "card", label: "Card", run: () => useUi.getState().set({ panel: { kind: "card", personId: "you" } }) },
+  { key: "K", icon: "calendar", label: "Almanac", run: openAlmanac },
   { key: "Esc", icon: "gear", label: "Settings", run: () => useUi.getState().set({ panel: { kind: "settings" } }) },
 ];
 

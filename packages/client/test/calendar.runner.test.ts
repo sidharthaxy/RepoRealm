@@ -1,0 +1,238 @@
+import { readFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { CalendarEvent } from "../src/calendar/events.ts";
+
+/**
+ * Tasks 53.1–53.2 from the Player's side, with a fake Google Identity Services and a fake
+ * Calendar API: connect, read, renew with `prompt: ''`, revoke on disconnect, reminders, and
+ * Focus-time sealing. The token must stay in memory and nothing but `sealed` may reach the host.
+ */
+
+const act = vi.hoisted(() => vi.fn());
+vi.mock("../src/game/Game.ts", () => ({ game: { ready: true, act } }));
+
+const SCOPE = "https://www.googleapis.com/auth/calendar.events.readonly";
+const MIN = 60_000;
+const fixture = readFileSync(new URL("./fixtures/calendar-events.json", import.meta.url), "utf8");
+
+interface TokenConfig {
+  client_id: string;
+  scope: string;
+  include_granted_scopes?: boolean;
+  callback: (r: Record<string, unknown>) => void;
+  error_callback?: (e: { type: string }) => void;
+}
+
+let config: TokenConfig | null;
+let asked: ({ prompt?: string } | undefined)[];
+let revoked: string[];
+let stored: string[];
+let fetched: { url: string; auth: string | null }[];
+let status: number;
+let createElement: ReturnType<typeof vi.fn>;
+
+async function load() {
+  const store = await import("../src/store/ui.ts");
+  const calendar = await import("../src/calendar/index.ts");
+  const google = await import("../src/calendar/google.ts");
+  return { useUi: store.useUi, ...calendar, ...google };
+}
+
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+beforeEach(() => {
+  vi.resetModules();
+  act.mockClear();
+  config = null;
+  asked = [];
+  revoked = [];
+  stored = [];
+  fetched = [];
+  status = 200;
+  createElement = vi.fn(() => {
+    throw new Error("no script tags in this test");
+  });
+  vi.stubEnv("VITE_GOOGLE_CLIENT_ID", "test-client.apps.googleusercontent.com");
+  vi.stubGlobal("document", { visibilityState: "visible", addEventListener: vi.fn(), removeEventListener: vi.fn(), createElement, head: { appendChild: vi.fn() } });
+  const storage = { getItem: () => null, setItem: (k: string, v: string) => stored.push(`${k}=${v}`), removeItem: vi.fn() };
+  vi.stubGlobal("localStorage", storage);
+  vi.stubGlobal("sessionStorage", storage);
+  vi.stubGlobal("google", {
+    accounts: {
+      oauth2: {
+        initTokenClient: (c: TokenConfig) => {
+          config = c;
+          return { requestAccessToken: (o?: { prompt?: string }) => asked.push(o) };
+        },
+        hasGrantedAllScopes: (r: { scope?: string }, s: string) => (r.scope ?? "").split(" ").includes(s),
+        revoke: (t: string, done?: (r: { successful: boolean }) => void) => {
+          revoked.push(t);
+          done?.({ successful: true });
+        },
+      },
+    },
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init: RequestInit) => {
+      fetched.push({ url, auth: new Headers(init.headers).get("authorization") });
+      return new Response(status === 200 ? fixture : null, { status });
+    }),
+  );
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+describe("a GitHub Player's Google Calendar", () => {
+  it("connects with one read-only scope, reads the week, renews with prompt '', and revokes on disconnect", async () => {
+    const c = await load();
+    c.useUi.getState().set({ entry: { kind: "player", realmId: "gh-1", token: "rr-session" } });
+    expect(c.useUi.getState().calendar.status).toBe("disconnected");
+
+    c.connectCalendar();
+    expect(c.useUi.getState().calendar.status).toBe("connecting");
+    expect(config).toMatchObject({ client_id: "test-client.apps.googleusercontent.com", scope: SCOPE, include_granted_scopes: false });
+    expect(asked).toEqual([{}]);
+    config!.callback({ access_token: "ya29.first", expires_in: 3599, scope: SCOPE, token_type: "Bearer" });
+    await vi.waitFor(() => expect(c.useUi.getState().calendar.lastUpdated).not.toBeNull());
+    const cal = c.useUi.getState().calendar;
+    expect(cal).toMatchObject({ status: "connected", source: "google", message: null });
+    expect(cal.events.map((e) => e.id)).toContain("standup_20261201T100000Z");
+    expect(cal.events.map((e) => e.id)).not.toContain("budget_review");
+    expect(fetched).toHaveLength(1);
+    expect(fetched[0]!.url.startsWith("https://www.googleapis.com/calendar/v3/calendars/primary/events?")).toBe(true);
+    expect(fetched[0]!.auth).toBe("Bearer ya29.first");
+
+    // The token lasts about an hour (a minute's margin), in memory only.
+    expect(c.getToken()).toBe("ya29.first");
+    expect(c.getToken(Date.now() + 59 * MIN)).toBeNull();
+
+    // Google says 401: expired. The next Almanac open renews inside the same gesture, quietly.
+    status = 401;
+    c.retryCalendar();
+    await vi.waitFor(() => expect(c.useUi.getState().calendar.status).toBe("expired"));
+    expect(c.useUi.getState().calendar.events.length).toBeGreaterThan(0);
+    c.openAlmanac();
+    expect(c.useUi.getState().panel).toEqual({ kind: "almanac" });
+    expect(asked).toEqual([{}, { prompt: "" }]);
+    status = 200;
+    config!.callback({ access_token: "ya29.second", expires_in: 3599, scope: SCOPE });
+    await vi.waitFor(() => expect(fetched.at(-1)?.auth).toBe("Bearer ya29.second"));
+    await vi.waitFor(() => expect(c.useUi.getState().calendar.status).toBe("connected"));
+
+    await c.disconnectCalendar();
+    expect(revoked).toEqual(["ya29.second"]);
+    expect(c.getToken()).toBeNull();
+    expect(c.useUi.getState().calendar).toMatchObject({ status: "disconnected", source: "demo" });
+    expect(c.useUi.getState().calendar.events.every((e) => e.id.startsWith("demo-"))).toBe(true);
+
+    // Nothing about Google was stored, and nothing reached the RepoRealm host.
+    expect(stored.join("\n")).not.toMatch(/ya29|Stand-up|googleapis/);
+    expect(fetched.every((f) => f.url.startsWith("https://www.googleapis.com/"))).toBe(true);
+    expect(act).not.toHaveBeenCalled();
+  });
+
+  it("explains a blocked window, a refused scope, and a closed window, and keeps no token", async () => {
+    const c = await load();
+    c.useUi.getState().set({ entry: { kind: "player", realmId: "gh-1", token: "rr-session" } });
+    c.connectCalendar();
+    config!.error_callback!({ type: "popup_failed_to_open" });
+    await flush();
+    expect(c.useUi.getState().calendar).toMatchObject({ status: "disconnected" });
+    expect(c.useUi.getState().calendar.message).toMatch(/blocked/);
+
+    c.connectCalendar();
+    config!.callback({ access_token: "ya29.partial", expires_in: 3599, scope: "openid" });
+    await flush();
+    expect(c.useUi.getState().calendar.status).toBe("disconnected");
+    expect(revoked).toEqual(["ya29.partial"]);
+
+    c.connectCalendar();
+    config!.error_callback!({ type: "popup_closed" });
+    await flush();
+    expect(c.useUi.getState().calendar.status).toBe("disconnected");
+    expect(c.getToken()).toBeNull();
+    expect(fetched).toEqual([]);
+  });
+
+  it("never loads Google's script for a Guest", async () => {
+    vi.stubGlobal("google", undefined);
+    const c = await load();
+    c.useUi.getState().set({ entry: { kind: "guest" } });
+    c.connectCalendar();
+    c.openAlmanac();
+    await flush();
+    expect(createElement).not.toHaveBeenCalled();
+    expect(c.useUi.getState().calendar.status).toBe("disconnected");
+  });
+
+  it("revokes the token when the entry becomes a Guest", async () => {
+    const c = await load();
+    c.useUi.getState().set({ entry: { kind: "player", realmId: "gh-1", token: "rr-session" } });
+    c.connectCalendar();
+    config!.callback({ access_token: "ya29.player", expires_in: 3599, scope: SCOPE });
+    await vi.waitFor(() => expect(c.useUi.getState().calendar.lastUpdated).not.toBeNull());
+    const stop = c.startCalendar();
+    c.useUi.getState().set({ entry: { kind: "guest" } });
+    await vi.waitFor(() => expect(revoked).toEqual(["ya29.player"]));
+    expect(c.getToken()).toBeNull();
+    expect(c.useUi.getState().calendar).toMatchObject({ status: "disconnected", source: "demo" });
+    stop();
+  });
+});
+
+describe("reminders and Focus time on the timer", () => {
+  const T = new Date(2026, 11, 1, 10, 0).getTime();
+  const ev = (p: Partial<CalendarEvent>): CalendarEvent => ({ id: "standup", title: "Stand-up", start: T, end: T + 15 * MIN, allDay: false, htmlLink: null, joinUrl: "https://meet.google.com/abc-defg-hij", kind: "default", free: false, ...p });
+  const focus = ev({ id: "focus", title: "Focus time", kind: "focusTime", start: T + 30 * MIN, end: T + 120 * MIN, joinUrl: null });
+
+  it("reminds once 5 minutes before, and seals for Focus time when opted in", async () => {
+    const c = await load();
+    vi.useFakeTimers({ now: T - 4 * MIN });
+    c.useUi.getState().set({ entry: { kind: "player", realmId: "gh-1", token: "rr-session" }, calendar: { status: "connected", source: "google", events: [ev({}), focus], lastUpdated: T - 10 * MIN, message: null } });
+    c.useUi.getState().setSettings({ focusSeal: true });
+    const stop = c.startCalendar();
+    const texts = () => c.useUi.getState().toasts.map((t) => t.text);
+    expect(texts()).toEqual(["Stand-up starts in 4 minutes. Join from the Almanac (K)"]);
+    vi.advanceTimersByTime(60_000);
+    expect(texts()).toHaveLength(1);
+
+    vi.setSystemTime(T + 30 * MIN);
+    vi.advanceTimersByTime(15_000);
+    expect(act).toHaveBeenLastCalledWith({ type: "settings", sealed: true });
+    c.useUi.getState().set({ sealed: true });
+    vi.setSystemTime(T + 60 * MIN);
+    vi.advanceTimersByTime(15_000);
+    expect(act).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(T + 121 * MIN);
+    vi.advanceTimersByTime(15_000);
+    expect(act).toHaveBeenLastCalledWith({ type: "settings", sealed: false });
+    expect(act).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
+  it("gives a Player who hasn't connected no demo reminders or seals, but a Guest gets demo reminders", async () => {
+    const c = await load();
+    vi.useFakeTimers({ now: new Date(2026, 11, 1, 9, 56).getTime() });
+    c.useUi.getState().set({ entry: { kind: "player", realmId: "gh-1", token: "rr-session" } });
+    c.useUi.getState().setSettings({ focusSeal: true });
+    let stop = c.startCalendar();
+    expect(c.useUi.getState().calendar.source).toBe("demo");
+    expect(c.useUi.getState().toasts).toEqual([]);
+    vi.setSystemTime(new Date(2026, 11, 1, 15, 31).getTime());
+    vi.advanceTimersByTime(15_000);
+    expect(act).not.toHaveBeenCalled();
+    stop();
+
+    vi.setSystemTime(new Date(2026, 11, 1, 9, 56).getTime());
+    c.useUi.getState().set({ entry: { kind: "guest" } });
+    stop = c.startCalendar();
+    expect(c.useUi.getState().toasts.map((t) => t.text)).toEqual(["Demo calendar: Stand-up starts in 4 minutes. Join from the Almanac (K)"]);
+    stop();
+  });
+});

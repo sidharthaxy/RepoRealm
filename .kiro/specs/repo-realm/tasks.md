@@ -320,9 +320,9 @@ Conventions:
   - _Requirements: 22.1, 12.2–12.8_
 
 - [ ] 53. Google Calendar [P1]
-  - [ ] 53.1 Connect and disconnect in Settings (Google Identity Services token client, read-only scope, token in memory); event fetch and normalisation; the Almanac panel with a Hall wall calendar, HUD button, and key; the demo calendar
+  - [x] 53.1 Connect and disconnect in Settings (Google Identity Services token client, read-only scope, token in memory); event fetch and normalisation; the Almanac panel with a Hall wall calendar, HUD button, and key; the demo calendar
     - _Requirements: 36.1–36.3, 36.7_
-  - [ ] 53.2 Reminder toasts 5 minutes before events; opt-in Sealed_Chamber during Focus time
+  - [x] 53.2 Reminder toasts 5 minutes before events; opt-in Sealed_Chamber during Focus time
     - _Requirements: 36.4, 36.6_
   - [ ] 53.3 Opt-in busy sharing: `settings { busy }`, busy marker on the character, "In a meeting until …" on the Adventurer_Card, never persisted
     - _Requirements: 36.5_
