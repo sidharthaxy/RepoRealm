@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DeviceFlow, LoginCodes, normalize } from "../src/auth/device.ts";
 import { hashToken, looksLikeRepoToken, newToken } from "../src/auth/repoTokens.ts";
 import { TokenService } from "../src/auth/tokens.ts";
-import { loadEnv } from "../src/env.ts";
+import { isLocalDatabase, loadEnv } from "../src/env.ts";
 import { validSignature } from "../src/github/webhooks.ts";
 
 const SECRET = "unit-secret-unit-secret-unit-secret-00";
@@ -49,7 +49,8 @@ describe("device flow", () => {
     expect(d.poll(s.deviceCode)).toEqual({ status: "pending" });
     now += 100;
     expect(d.poll(s.deviceCode)).toEqual({ status: "slow_down" });
-    expect(d.lookup(s.userCode.toLowerCase().replace("-", ""))).toEqual({ label: "rr on laptop" });
+    // The browser is told which terminal asked, and when, before approving.
+    expect(d.lookup(s.userCode.toLowerCase().replace("-", ""))).toEqual({ label: "rr on laptop", createdAt: new Date(0).toISOString() });
     expect(d.approve(s.userCode, { token: "rr_t", realmId: "gh-1", realmName: "R" })).toBe(true);
     expect(d.approve(s.userCode, { token: "rr_u", realmId: "gh-1", realmName: "R" })).toBe(false);
     now += 10_000;
@@ -100,8 +101,24 @@ describe("environment", () => {
   it("needs every GitHub App setting or none", () => {
     expect(loadEnv({}).github).toBeNull();
     expect(() => loadEnv({ GITHUB_APP_ID: "1" })).toThrow(/GITHUB_APP_SLUG/);
-    const full = loadEnv({ GITHUB_APP_ID: "1", GITHUB_APP_SLUG: "rr", GITHUB_APP_CLIENT_ID: "c", GITHUB_APP_CLIENT_SECRET: "s", GITHUB_APP_PRIVATE_KEY: "-----BEGIN-----\\nabc\\n-----END-----", GITHUB_WEBHOOK_SECRET: "w" });
+    const app = { GITHUB_APP_ID: "1", GITHUB_APP_SLUG: "rr", GITHUB_APP_CLIENT_ID: "c", GITHUB_APP_CLIENT_SECRET: "s", GITHUB_APP_PRIVATE_KEY: "-----BEGIN-----\\nabc\\n-----END-----", GITHUB_WEBHOOK_SECRET: "w" };
+    const full = loadEnv({ ...app, JWT_SECRET: "k".repeat(32) });
     expect(full.github?.privateKey).toBe("-----BEGIN-----\nabc\n-----END-----");
     expect(() => loadEnv({ NODE_ENV: "production", JWT_SECRET: "x".repeat(40), GITHUB_FIXTURE: "1" })).toThrow(/production/);
+  });
+
+  it("refuses to start without a real JWT_SECRET in production, with a GitHub App, or with a database elsewhere", () => {
+    const app = { GITHUB_APP_ID: "1", GITHUB_APP_SLUG: "rr", GITHUB_APP_CLIENT_ID: "c", GITHUB_APP_CLIENT_SECRET: "s", GITHUB_APP_PRIVATE_KEY: "k", GITHUB_WEBHOOK_SECRET: "w" };
+    expect(() => loadEnv({ NODE_ENV: "production" })).toThrow(/JWT_SECRET must be set in production/);
+    expect(() => loadEnv(app)).toThrow(/JWT_SECRET must be set when a GitHub App is configured/);
+    expect(() => loadEnv({ DATABASE_URL: "postgresql://rr@db.example.com:5432/rr?sslmode=require" })).toThrow(/JWT_SECRET must be set when DATABASE_URL isn't on this machine/);
+    expect(() => loadEnv({ ...app, JWT_SECRET: "too-short" })).toThrow(/JWT_SECRET/);
+    expect(loadEnv({ ...app, JWT_SECRET: "s".repeat(32) }).JWT_SECRET).toBe("s".repeat(32));
+    // Local development and tests keep working without one: fixture GitHub, a database on this machine.
+    for (const url of ["postgresql://reporealm@localhost:5433/reporealm", "postgresql://reporealm@127.0.0.1:5433/reporealm_test", "postgresql://u@[::1]/db", "postgresql:///reporealm?host=/tmp"])
+      expect(loadEnv({ GITHUB_FIXTURE: "1", DATABASE_URL: url }).JWT_SECRET).toMatch(/^dev-only-/);
+    expect(loadEnv({ NODE_ENV: "test" }).JWT_SECRET).toMatch(/^dev-only-/);
+    expect(isLocalDatabase("postgresql://u@localhost.evil.example/db")).toBe(false);
+    expect(isLocalDatabase("not a url")).toBe(false);
   });
 });

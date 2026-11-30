@@ -41,6 +41,11 @@ export function authRoutes(deps: AuthDeps): Router {
   const callbackUrl = `${env.SERVER_URL.replace(/\/$/, "")}/auth/github/callback`;
   const authLimit = rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: "draft-8", legacyHeaders: false });
   const session = requireSession(tokens);
+  // Looking up, approving, and denying user codes share one budget per address and one per
+  // signed-in Player, so codes can't be guessed at speed.
+  const deviceIp = rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: "draft-8", legacyHeaders: false, identifier: "device-ip" });
+  const deviceSession = rateLimit({ windowMs: 60_000, limit: 20, standardHeaders: "draft-8", legacyHeaders: false, identifier: "device-session", keyGenerator: (req) => `s:${(req as SessionRequest).session.sub}` });
+  const deviceCodes = [deviceIp, session, deviceSession];
   const back = (query: Record<string, string>) => `${env.clientUrl}/?${new URLSearchParams(query).toString()}`;
 
   /* ---------------- GitHub sign-in (Requirement 1) ---------------- */
@@ -122,15 +127,16 @@ export function authRoutes(deps: AuthDeps): Router {
     res.json(device.poll(body.deviceCode));
   });
 
-  r.post("/api/device/lookup", session, (req, res) => {
+  /** What the browser shows before approving: the terminal's label and when it asked (`DeviceInfo` in the client). */
+  r.post("/api/device/lookup", ...deviceCodes, (req, res) => {
     const body = parseBody(UserCodeSchema, req, res);
     if (!body) return;
     const p = device.lookup(body.userCode);
     if (!p) return sendError(res, 404, "unknown_code", "That code is wrong or expired. Run `rr login` again.");
-    res.json(p);
+    res.json({ label: p.label, createdAt: p.createdAt });
   });
 
-  r.post("/api/device/approve", session, async (req, res) => {
+  r.post("/api/device/approve", ...deviceCodes, async (req, res) => {
     const body = parseBody(ApproveSchema, req, res);
     if (!body) return;
     try {
@@ -147,7 +153,7 @@ export function authRoutes(deps: AuthDeps): Router {
     }
   });
 
-  r.post("/api/device/deny", session, (req, res) => {
+  r.post("/api/device/deny", ...deviceCodes, (req, res) => {
     const body = parseBody(UserCodeSchema, req, res);
     if (!body) return;
     res.json({ ok: device.deny(body.userCode) });

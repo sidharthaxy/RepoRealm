@@ -1,4 +1,4 @@
-import { canEnter, canSeeGuild, canSeeLeaderboard, type AccessFacts, type AccessTarget } from "../access.ts";
+import { canEnter, canSeeGuild, canSeeLeaderboard, guildIsPublic, type AccessFacts, type AccessTarget } from "../access.ts";
 import { CONFIG } from "../config.ts";
 import { GHOSTS, ISSUES, LINT, PRS, RESIDENTS, SCRIPTED_GHOST, type DemoGhost, type DemoIssue, type DemoPerson } from "../demo/data.ts";
 import { applyTestRun, claimGhost, EMPTY_GHOSTS, releaseGhost, type GhostChanges, type GhostRec, type GhostState } from "../domain/ghosts.ts";
@@ -453,7 +453,7 @@ export class RealmSim {
 
   private npc(p: DemoPerson, x: number, y: number, extra: Partial<CharacterEntity> = {}): CharacterEntity {
     const until = this.npcBuffs.get(p.id) ?? 0;
-    return { id: p.id, kind: "npc", x, y, name: p.name, cls: p.cls, appearance: this.appearanceOf(p), guild: p.guild, view: "front", flip: false, pose: "idle", vx: 0, vy: 0, ...(until > this.time ? { buff: "loot" as const, buffUntil: until } : {}), ...extra };
+    return { id: p.id, kind: "npc", x, y, name: p.name, cls: p.cls, appearance: this.appearanceOf(p), guild: this.publicGuild(p.guild), view: "front", flip: false, pose: "idle", vx: 0, vy: 0, ...(until > this.time ? { buff: "loot" as const, buffUntil: until } : {}), ...extra };
   }
 
   private resident(id: string, x: number, y: number, cls: ClassName, preset: Appearance["preset"], idlePose: CharacterEntity["pose"], home?: CharacterEntity["home"]): CharacterEntity {
@@ -585,7 +585,12 @@ export class RealmSim {
 
   join(input: { id: string; name: string; guild: string; guilds?: string[]; readable?: string[]; isGuest: boolean; appearance?: Appearance; cls?: ClassName; guildmasterOf?: string[]; xp?: number; leaderboard?: boolean }): SimPlayer {
     const existing = this.players.get(input.id);
-    if (existing) return existing;
+    if (existing) {
+      // A reconnect inside the grace period: apply the access computed for this connection, not the old one.
+      const guilds = input.guilds ?? (input.guild ? [input.guild] : []);
+      this.setAccess(existing.id, { guilds, readable: input.readable ?? guilds.flatMap((g) => this.guildOf(g)?.repos ?? []), guild: input.guild, ...(input.guildmasterOf ? { guildmasterOf: input.guildmasterOf } : {}) });
+      return existing;
+    }
     const guilds = input.guilds ?? (input.guild ? [input.guild] : []);
     const readable = new Set(input.readable ?? guilds.flatMap((g) => this.guildOf(g)?.repos ?? []));
     const cls = input.cls ?? "ghost-hunter";
@@ -652,10 +657,42 @@ export class RealmSim {
   }
 
   facts(p: SimPlayer): AccessFacts {
+    return { isGuest: p.isGuest, realmIsDemo: this.world.isDemo, realmMember: true, guildsOf: new Set(p.guilds), readableRepos: p.readable, foyer: this.foyers(), admittedByKnock: p.admitted };
+  }
+
+  private foyers(): Record<string, "open" | "knock" | "hidden"> {
     const foyer: Record<string, "open" | "knock" | "hidden"> = {};
     // A secret GitHub team stays hidden whatever its Foyer_Setting (Requirement 2.5).
     for (const x of this.world.guilds) foyer[x.id] = x.secret ? "hidden" : x.foyer;
-    return { isGuest: p.isGuest, realmIsDemo: this.world.isDemo, realmMember: true, guildsOf: new Set(p.guilds), readableRepos: p.readable, foyer, admittedByKnock: p.admitted };
+    return foyer;
+  }
+
+  /**
+   * The Guild shown on a world entity. Entities are the same for every viewer, so they name a
+   * Guild only when every Realm member may see it (not secret, Foyer not hidden); else "".
+   */
+  private publicGuild(guildId: string): string {
+    return guildIsPublic(this.foyers(), guildId) ? guildId : "";
+  }
+
+  /** A Guild as one viewer may see it on a card or in the directory: hidden ones are redacted. */
+  private guildFor(viewer: SimPlayer, guildId: string, facts: AccessFacts = this.facts(viewer)): { guild: string; guildName: string; visible: boolean } {
+    if (!guildId || !canSeeGuild(facts, guildId)) return { guild: "", guildName: "", visible: false };
+    return { guild: guildId, guildName: this.guildOf(guildId)?.name ?? guildId, visible: true };
+  }
+
+  /** Where someone is, as one viewer may know it: a Hall of a Guild the viewer can't see isn't named. */
+  private placeFor(viewer: SimPlayer, areaId: string | undefined, facts: AccessFacts = this.facts(viewer)): string {
+    if (areaId?.startsWith("hall:") && !canSeeGuild(facts, areaId.slice(5))) return "in a Guild Hall";
+    return this.placeName(areaId);
+  }
+
+  /** Entities name a Player's Guild only while every member may see it; re-tag after a change. */
+  private retag(players: Iterable<SimPlayer>): void {
+    for (const p of players) {
+      const e = this.areas.get(p.areaId)?.entities.get(p.id);
+      if (e?.kind === "player") e.guild = this.publicGuild(p.guild);
+    }
   }
 
   /** Move a Player into an Area at an arrival point. */
@@ -667,7 +704,7 @@ export class RealmSim {
     }
     const a = this.area(areaId);
     const spot = at ?? a.layout.arrivals[arrival] ?? a.layout.spawn;
-    const me: CharacterEntity = { id: p.id, kind: "player", x: spot.x, y: spot.y, name: p.name, cls: p.cls, appearance: p.appearance, guild: p.guild, view: "front", flip: false, pose: "idle", vx: 0, vy: 0, ...(p.buffUntil > this.time ? { buff: "loot" as const, buffUntil: p.buffUntil } : {}) };
+    const me: CharacterEntity = { id: p.id, kind: "player", x: spot.x, y: spot.y, name: p.name, cls: p.cls, appearance: p.appearance, guild: this.publicGuild(p.guild), view: "front", flip: false, pose: "idle", vx: 0, vy: 0, ...(p.buffUntil > this.time ? { buff: "loot" as const, buffUntil: p.buffUntil } : {}) };
     a.entities.set(p.id, me);
     p.areaId = areaId;
     p.visitor = visitor;
@@ -681,7 +718,8 @@ export class RealmSim {
     const [kind, id] = areaId.split(":") as [string, string];
     p.room = "";
     me.sealed = p.sealed || undefined;
-    this.setChannel(p, kind === "crypt" ? `#${id}/lobby` : kind === "hall" ? `#${id}-hall` : kind === "tavern" ? "#tavern" : `#${id}-forest`);
+    // Foyer visitors get the Foyer's channel: a Guild's own Hall chat and its history stay with its members.
+    this.setChannel(p, kind === "crypt" ? `#${id}/lobby` : kind === "hall" ? (visitor ? `#${id}-foyer` : `#${id}-hall`) : kind === "tavern" ? "#tavern" : `#${id}-forest`);
     // Real Realms get Familiars from the Familiar_Bridge (Layer 4), not the demo brain.
     if (this.world.isDemo) p.familiar.onArea(a, spot);
     if (kind === "forest") {
@@ -1373,7 +1411,7 @@ export class RealmSim {
     }
     const id = this.newId("inv");
     this.invites.set(id, { fromId: p.id, toId, until: this.time + CONFIG.inviteTtlMs / 1000 });
-    const invite: Invite = { id, fromId: p.id, fromName: p.name, place: this.placeName(p.areaId) };
+    const invite: Invite = { id, fromId: p.id, fromName: p.name, place: this.placeFor(to, p.areaId) };
     this.notify(toId, { kind: "invite", invite });
     this.notify(p.id, { kind: "toast", text: `Invite sent to ${to.name}`, icon: "chat" });
   }
@@ -1398,10 +1436,10 @@ export class RealmSim {
     if (!me || !p.guild) return;
     const id = this.newId("flare");
     this.flares.set(id, { fromId: p.id, areaId: p.areaId, x: me.x, y: me.y, until: this.time + CONFIG.flareTtlMs / 1000 });
-    const flare: Invite = { id, fromId: p.id, fromName: p.name, place: this.placeName(p.areaId) };
     let sent = 0;
     for (const q of this.players.values()) {
       if (q.id === p.id || q.sealed || !q.guilds.includes(p.guild)) continue;
+      const flare: Invite = { id, fromId: p.id, fromName: p.name, place: this.placeFor(q, p.areaId) };
       this.notify(q.id, { kind: "flare", flare });
       sent++;
     }
@@ -1650,6 +1688,8 @@ export class RealmSim {
         if (a.layout.kind === "crypt" && !free) this.notify(p.id, { kind: "toast", text: "The Crypt shifted with the latest push. You're back in the Lobby.", icon: "door" });
       }
     }
+    // A Guild may have turned secret or hidden its Foyer: entities stop naming it.
+    this.retag(this.players.values());
     for (const p of this.players.values()) this.recheckAccess(p);
     this.broadcastCounts();
   }
@@ -1663,6 +1703,7 @@ export class RealmSim {
     p.readable = new Set(access.readable);
     if (access.guild !== undefined) p.guild = access.guild;
     else if (!p.guilds.includes(p.guild)) p.guild = p.guilds[0] ?? "";
+    this.retag([p]);
     this.recheckAccess(p);
     this.notify(p.id, { kind: "counts", counts: this.guildCounts(p.guild) });
   }
@@ -1738,6 +1779,11 @@ export class RealmSim {
     const a = this.area(p.areaId);
     const e = a.entities.get(id);
     if (!e) return false;
+    // Only work in a repository GitHub lets this Player read (the host checks again).
+    if ((e.kind === "ghost" || e.kind === "gremlin") && !p.readable.has(e.repo)) {
+      this.notify(p.id, { kind: "toast", text: "You can't claim that.", icon: "flag" });
+      return false;
+    }
     if (this.persistent && e.kind === "ghost") {
       this.outbox.push({ to: "host", event: { kind: "claim", playerId: p.id, repo: e.repo, testId: e.testId } });
       return true;
@@ -1842,6 +1888,10 @@ export class RealmSim {
   }
 
   claimPoolItem(p: SimPlayer, itemKey: string): boolean {
+    // Only open work this Player's Guild offers and GitHub lets them read (Property 10). Anything
+    // else, taken or in a repository they can't read, gets the same answer.
+    const guilds = new Set([p.guild, ...p.guilds].filter(Boolean));
+    if (![...guilds].some((g) => this.openPool(g, p.readable).some((x) => x.itemKey === itemKey))) return false;
     if (itemKey.startsWith("issue:")) {
       const is = this.issues.get(itemKey.slice(6));
       if (!is || is.claimant) return false;
@@ -1937,7 +1987,7 @@ export class RealmSim {
         break;
       case "vanquish":
         if (this.claimPoolItem(p, action.itemKey)) this.notify(p.id, { kind: "toast", text: "Quest claimed. Good hunting!", icon: "flag" });
-        else this.notify(p.id, { kind: "toast", text: "Someone already took that quest.", icon: "flag" });
+        else this.notify(p.id, { kind: "toast", text: "That quest isn't available any more.", icon: "flag" });
         break;
       case "encounter:done":
         p.encounterWith = undefined;
@@ -2211,13 +2261,16 @@ export class RealmSim {
         // An Alliance: another Guild sharing one of my Guilds' repositories (Requirement 13.5).
         ally: !viewer.guilds.includes(g.id) && g.repos.some((r) => viewer.guilds.some((mg) => this.guildOf(mg)?.repos.includes(r))),
       }));
-    const visible = new Set(guilds.map((g) => g.id));
-    const shown = (guild: string) => !guild || visible.has(guild);
+    // Everyone is listed; a Guild the viewer can't see (a secret team) is redacted, and so is its Hall.
+    const as = (guildId: string) => {
+      const g = this.guildFor(viewer, guildId, facts);
+      return { guild: g.guild, guildName: g.guildName };
+    };
     const list = [
-      ...people.filter((x) => shown(x.guild)).map((x) => ({ id: x.id, name: x.name, cls: x.cls, guild: x.guild, guildName: this.guildOf(x.guild)?.name ?? x.guild, place: this.placeName(this.where.get(x.id)), appearance: this.appearanceOf(x), isPlayer: false })),
+      ...people.map((x) => ({ id: x.id, name: x.name, cls: x.cls, ...as(x.guild), place: this.placeFor(viewer, this.where.get(x.id), facts), appearance: this.appearanceOf(x), isPlayer: false })),
       ...players
-        .filter((x) => x.id !== viewer.id && shown(x.guild))
-        .map((x) => ({ id: x.id, name: x.name, cls: x.cls, guild: x.guild, guildName: this.guildOf(x.guild)?.name ?? x.guild, place: x.hideLocation ? "location hidden" : x.sealed ? "in a Sealed Chamber" : this.placeName(x.areaId), appearance: x.appearance, isPlayer: true })),
+        .filter((x) => x.id !== viewer.id)
+        .map((x) => ({ id: x.id, name: x.name, cls: x.cls, ...as(x.guild), place: x.hideLocation ? "location hidden" : x.sealed ? "in a Sealed Chamber" : this.placeFor(viewer, x.areaId, facts), appearance: x.appearance, isPlayer: true })),
     ].filter((x) => !query || x.name.toLowerCase().includes(query));
     return { guilds, people: list };
   }
@@ -2226,14 +2279,14 @@ export class RealmSim {
     const readable = this.facts(viewer).readableRepos;
     const person = this.people.get(id);
     if (person) {
-      const g = this.guildOf(person.guild);
+      const g = this.guildFor(viewer, person.guild);
       return {
         id,
         name: person.name,
         cls: person.cls,
-        guild: person.guild,
-        guildName: g?.name ?? person.guild,
-        guildmaster: !!person.guildmaster,
+        guild: g.guild,
+        guildName: g.guildName,
+        guildmaster: g.visible && !!person.guildmaster,
         timeZone: person.tz,
         status: person.status,
         quest: readable.has(person.questRepo) ? person.quest : "On a quest",
@@ -2248,17 +2301,19 @@ export class RealmSim {
     const self = other.id === viewer.id;
     const questRepo = [...other.claimed].map((c) => c.split(":")[1]?.split("#")[0] ?? "").find(Boolean);
     const quest = other.claimed.size === 0 ? "Looking for a quest" : questRepo && readable.has(questRepo) ? `On a quest in ${questRepo}` : "On a quest";
+    // A Guild the viewer can't see (a secret team) is redacted, with its trophies.
+    const g = self ? { guild: other.guild, guildName: this.guildOf(other.guild)?.name ?? other.guild, visible: true } : this.guildFor(viewer, other.guild);
     return {
       id,
       name: other.name,
       cls: other.cls,
-      guild: other.guild,
-      guildName: this.guildOf(other.guild)?.name ?? other.guild,
-      guildmaster: other.guildmasterOf.includes(other.guild),
+      guild: g.guild,
+      guildName: g.guildName,
+      guildmaster: g.visible && other.guildmasterOf.includes(other.guild),
       ...(other.timeZone ? { timeZone: other.timeZone } : {}),
       status: other.sealed ? "In a Sealed Chamber" : other.status || (other.isGuest ? "Here for the Kiroween demo" : "Adventuring"),
       quest,
-      trophies: this.world.isDemo ? ["First steps in Hollowmere"] : (this.guildOf(other.guild)?.trophies ?? []).slice(-3),
+      trophies: this.world.isDemo ? ["First steps in Hollowmere"] : g.visible ? (this.guildOf(other.guild)?.trophies ?? []).slice(-3) : [],
       appearance: other.appearance,
       isSelf: self,
       xp: self ? other.xp : undefined,

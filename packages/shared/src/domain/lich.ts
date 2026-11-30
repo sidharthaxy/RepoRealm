@@ -105,18 +105,31 @@ export function applyPrEvent(state: LichState, e: PrEvent): { state: LichState; 
   return { state: { prs: { ...state.prs, [e.number]: next } }, changes };
 }
 
+/**
+ * Apply a Test_Run for a pull request. Only pull requests already known from GitHub take
+ * runs: a run alone never creates one (the host refuses runs for unknown pull requests).
+ */
 export function applyPrRun(state: LichState, run: PrRunEvent): { state: LichState; changes: LichChanges } {
   const changes = none();
   const prev = state.prs[run.prNumber];
   const at: FileRun = { runAt: run.runAt, runId: run.runId };
-  if (prev && !newerRun(at, prev.lastRun)) return { state, changes };
-  const base = prev ?? placeholder(run.prNumber);
+  if (!prev || !newerRun(at, prev.lastRun)) return { state, changes };
+  const base = prev;
   const failing = [...new Set(run.failing)].sort();
   const before = base.failing ?? null;
   // Damage: tests that failed before and pass now (Requirement 8.2).
   const amount = before ? before.filter((t) => !failing.includes(t)).length : Math.max(0, (base.fallbackChecks ?? 0) - failing.length);
   const next = settle(prev, { ...base, lastRun: at, failing }, changes, { amount, by: run.by, runId: run.runId });
   return { state: { prs: { ...state.prs, [run.prNumber]: next } }, changes };
+}
+
+/**
+ * Whether a pull request is known from GitHub and can take Test_Runs: open, against the
+ * default branch, with a head commit (check suites alone don't name one).
+ */
+export function acceptsPrRuns(state: LichState, prNumber: number): PrRec | null {
+  const pr = state.prs[prNumber];
+  return pr && pr.state === "open" && pr.toDefault && pr.headSha ? pr : null;
 }
 
 /** Failed check runs count only for pull requests without Test_Runs (Requirement 8.6). */

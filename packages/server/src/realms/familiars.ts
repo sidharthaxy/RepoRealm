@@ -26,6 +26,11 @@ export class Familiars {
     return this.links.has(playerId);
   }
 
+  /** Bridges registered here (a Realm with any isn't unloaded). */
+  count(): number {
+    return this.links.size;
+  }
+
   connect(playerId: string, link: BridgeLink): void {
     const old = this.links.get(playerId);
     if (old && old.id !== link.id) old.close("Another `rr familiar` took over for this account.");

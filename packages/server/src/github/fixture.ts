@@ -1,5 +1,5 @@
 import { DEMO_NOW, hashString, REPOS } from "@reporealm/shared";
-import type { GhAccount, GhCommitChecks, GhIssue, GhPermission, GhPull, GhRepo, GhTeam, GhTreeFile, GhUser, GitHubApi } from "./api.ts";
+import type { GhAccount, GhCommitAuthor, GhCommitChecks, GhIssue, GhPermission, GhPull, GhRepo, GhTeam, GhTreeFile, GhUser, GitHubApi } from "./api.ts";
 
 /**
  * A pretend GitHub organization, "crypt-keepers", for tests and for running the server
@@ -19,7 +19,7 @@ export interface FixtureOrg {
   account: GhAccount;
   users: GhUser[];
   teams: (GhTeam & { members: { login: string; role: "member" | "maintainer" }[]; repos: string[] })[];
-  repos: (GhRepo & { files: GhTreeFile[]; issues: GhIssue[]; pulls: GhPull[]; checks: Record<number, number>; commits: Record<string, FixtureCommit> })[];
+  repos: (GhRepo & { files: GhTreeFile[]; issues: GhIssue[]; pulls: (GhPull & { author?: string })[]; checks: Record<number, number>; commits: Record<string, FixtureCommit> })[];
   /** Explicit permissions; team members otherwise read their teams' repositories. */
   permissions: Record<string, Record<string, GhPermission>>;
 }
@@ -30,7 +30,7 @@ const files = (demo: string) => (REPOS[demo] ?? []).map((f) => ({ path: f.path, 
 export function fixtureOrg(): FixtureOrg {
   const at = Date.UTC(2026, 10, 20);
   const issue = (repo: string, number: number, title: string, labels: string[], body = ""): GhIssue => ({ number, title, state: "open", labels, body, url: `https://github.com/crypt-keepers/${repo}/issues/${number}`, updatedAt: at + number });
-  const repo = (id: number, name: string, demo: string, issues: GhIssue[] = []) => ({ id, name, fullName: `crypt-keepers/${name}`, defaultBranch: "main", private: true, files: files(demo), issues, pulls: [] as GhPull[], checks: {} as Record<number, number>, commits: {} as Record<string, FixtureCommit> });
+  const repo = (id: number, name: string, demo: string, issues: GhIssue[] = []) => ({ id, name, fullName: `crypt-keepers/${name}`, defaultBranch: "main", private: true, files: files(demo), issues, pulls: [] as (GhPull & { author?: string })[], checks: {} as Record<number, number>, commits: {} as Record<string, FixtureCommit> });
   return {
     installationId: 4242,
     account: { id: 9001, login: "crypt-keepers", type: "Organization", name: "Crypt Keepers" },
@@ -176,6 +176,14 @@ export class FixtureGitHub implements GitHubApi {
     const c = this.repoOf(installationId, repo).commits[sha];
     if (!c?.green) return { green: false, authorLogin: null, changedFiles: [] };
     return { green: true, authorLogin: c.author, changedFiles: [...c.files] };
+  }
+
+  async commitAuthor(installationId: number, repo: GhRepo, sha: string): Promise<GhCommitAuthor | null> {
+    const r = this.repoOf(installationId, repo);
+    const c = r.commits[sha];
+    const heads = r.pulls.filter((p) => p.state === "open" && p.headSha === sha);
+    if (!c && heads.length === 0) return null;
+    return { login: c?.author ?? null, openPrAuthors: heads.flatMap((p) => (p.author ? [p.author] : [])) };
   }
 }
 

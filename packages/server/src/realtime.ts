@@ -36,6 +36,36 @@ class Bucket {
   }
 }
 
+/** Live sockets per key (a Player or an address), so no one can open connections without bound. */
+export class SocketCaps {
+  private live = new Map<string, number>();
+  constructor(readonly max: number) {}
+  full(key: string): boolean {
+    return (this.live.get(key) ?? 0) >= this.max;
+  }
+  add(key: string): void {
+    this.live.set(key, (this.live.get(key) ?? 0) + 1);
+  }
+  remove(key: string): void {
+    const n = (this.live.get(key) ?? 0) - 1;
+    if (n > 0) this.live.set(key, n);
+    else this.live.delete(key);
+  }
+}
+
+/** Main-namespace sockets per Player (a few tabs) and per address (Guests share one behind a NAT). */
+export const MAX_SOCKETS_PER_PLAYER = 5;
+export const MAX_SOCKETS_PER_ADDRESS = 50;
+/** Familiar_Bridge sockets per Player (the latest registered bridge wins anyway). */
+export const MAX_BRIDGES_PER_PLAYER = 3;
+
+/** The client's address as Express sees it with `trust proxy` 1: the last X-Forwarded-For hop, else the peer. */
+function clientAddress(h: { headers: Record<string, string | string[] | undefined>; address: string }): string {
+  const xff = h.headers["x-forwarded-for"];
+  const hops = (Array.isArray(xff) ? xff.join(",") : (xff ?? "")).split(",").map((s) => s.trim()).filter(Boolean);
+  return hops.at(-1) ?? h.address;
+}
+
 const REALM_ID = /^gh-\d{1,15}$/;
 
 export function attachRealtime(http: HttpServer, deps: { env: Env; tokens: TokenService; realms: Realms; db?: Db | null; log: Logger }) {
@@ -46,14 +76,18 @@ export function attachRealtime(http: HttpServer, deps: { env: Env; tokens: Token
     pingInterval: 10_000,
     pingTimeout: 8_000,
   });
+  const perPlayer = new SocketCaps(MAX_SOCKETS_PER_PLAYER);
+  const perAddress = new SocketCaps(MAX_SOCKETS_PER_ADDRESS);
 
   // Who is connecting, and to which Realm. Guests only ever reach the Demo_Realm (rule 5).
   io.use(async (socket, next) => {
     try {
+      if (perAddress.full(clientAddress(socket.handshake))) return next(new Error("too_many_connections"));
       const auth = (socket.handshake.auth ?? {}) as { token?: unknown; realm?: unknown };
       const token = typeof auth.token === "string" ? auth.token : "";
       const claims = token ? await tokens.verify(token) : null;
       if (!claims) return next(new Error("unauthorized"));
+      if (perPlayer.full(claims.sub)) return next(new Error("too_many_connections"));
       if (claims.role === "guest") {
         socket.data.claims = claims;
         socket.data.runtime = realms.demo;
@@ -62,7 +96,8 @@ export function attachRealtime(http: HttpServer, deps: { env: Env; tokens: Token
       }
       const realmId = typeof auth.realm === "string" ? auth.realm : "";
       if (!db || !REALM_ID.test(realmId)) return next(new Error("no_realm"));
-      const host = await realms.host(realmId);
+      // Membership before loading: someone outside the Realm can't make the Server load it.
+      const host = await realms.hostForMember(realmId, claims.sub);
       const access = host ? await host.access(claims.sub) : null;
       if (!host || !access) return next(new Error("no_access"));
       const player = await db.player.findUnique({ where: { id: claims.sub } });
@@ -79,6 +114,15 @@ export function attachRealtime(http: HttpServer, deps: { env: Env; tokens: Token
 
   io.on("connection", (socket) => {
     const { runtime, player } = socket.data;
+    // Checked again here, where it can't race: handshakes run concurrently, connections one at a time.
+    const address = clientAddress(socket.handshake);
+    if (perPlayer.full(player.id) || perAddress.full(address)) {
+      socket.emit("notify", { kind: "error", code: "too_many_connections", message: "Too many RepoRealm tabs are open. Close one and reload." });
+      socket.disconnect(true);
+      return;
+    }
+    perPlayer.add(player.id);
+    perAddress.add(address);
     const conn: Connection = {
       id: socket.id,
       playerId: player.id,
@@ -122,6 +166,8 @@ export function attachRealtime(http: HttpServer, deps: { env: Env; tokens: Token
     });
 
     socket.on("disconnect", () => {
+      perPlayer.remove(player.id);
+      perAddress.remove(address);
       runtime.detach(conn);
       log.info({ player: player.id }, "player disconnected");
     });
@@ -138,11 +184,13 @@ export function attachRealtime(http: HttpServer, deps: { env: Env; tokens: Token
 function attachFamiliars(io: Server, deps: { realms: Realms; db?: Db | null; log: Logger }) {
   const { realms, db, log } = deps;
   const nsp = io.of("/familiar") as unknown as import("socket.io").Namespace<BridgeToServerEvents, ServerToBridgeEvents, Record<string, never>, { token: RepoTokenInfo }>;
+  const bridges = new SocketCaps(MAX_BRIDGES_PER_PLAYER);
   nsp.use(async (socket, next) => {
     try {
       const token = typeof socket.handshake.auth?.token === "string" ? socket.handshake.auth.token : "";
       const info = db && token ? await verifyRepoToken(db, token) : null;
       if (!info) return next(new Error("unauthorized"));
+      if (bridges.full(info.playerId)) return next(new Error("too_many_bridges"));
       socket.data.token = info;
       next();
     } catch (err) {
@@ -152,15 +200,24 @@ function attachFamiliars(io: Server, deps: { realms: Realms; db?: Db | null; log
   });
   nsp.on("connection", (socket) => {
     const { realmId, playerId } = socket.data.token;
+    // Checked again here, where it can't race (handshakes run concurrently).
+    if (bridges.full(playerId)) {
+      socket.disconnect(true);
+      return;
+    }
+    bridges.add(playerId);
+    // Every bridge event is rate-limited; a hello reads the database and GitHub, so it gets fewer.
+    const hellos = new Bucket(0.2, 3);
     const actions = new Bucket(10, 20);
     let registered: { repo: string; host: NonNullable<Awaited<ReturnType<Realms["host"]>>> } | null = null;
 
     socket.on("familiar:hello", async (raw, ack) => {
       if (typeof ack !== "function") return;
+      if (!hellos.take()) return ack({ ok: false, message: "Too many hellos from this bridge. Wait a few seconds." });
       const m = BridgeHelloSchema.safeParse(raw);
       if (!m.success) return ack({ ok: false, message: "Invalid hello." });
       try {
-        const host = await realms.host(realmId);
+        const host = await realms.hostForMember(realmId, playerId);
         if (!host) return ack({ ok: false, message: "That Realm isn't available." });
         const repo = await host.readableRepo(playerId, m.data.repo).catch((err: Error) => {
           throw new Error(err.message);
@@ -189,18 +246,22 @@ function attachFamiliars(io: Server, deps: { realms: Realms; db?: Db | null; log
       if (a.success) registered.host.familiars.action(playerId, socket.id, a.data);
     });
     socket.on("familiar:busy", (raw) => {
+      if (!registered || !actions.take()) return;
       const b = BridgeBusySchema.safeParse(raw);
-      if (registered && b.success) registered.host.familiars.busy(playerId, socket.id, b.data.busy);
+      if (b.success) registered.host.familiars.busy(playerId, socket.id, b.data.busy);
     });
     socket.on("familiar:permission", (raw) => {
+      if (!registered || !actions.take()) return;
       const p = BridgePermissionSchema.safeParse(raw);
-      if (registered && p.success && actions.take()) registered.host.familiars.permission(playerId, socket.id, p.data);
+      if (p.success) registered.host.familiars.permission(playerId, socket.id, p.data);
     });
     socket.on("familiar:permission:done", (raw) => {
+      if (!registered || !actions.take()) return;
       const d = BridgePermissionDoneSchema.safeParse(raw);
-      if (registered && d.success) registered.host.familiars.permission(playerId, socket.id, null);
+      if (d.success) registered.host.familiars.permission(playerId, socket.id, null);
     });
     socket.on("disconnect", () => {
+      bridges.remove(playerId);
       registered?.host.familiars.disconnect(playerId, socket.id);
       log.info({ player: playerId }, "familiar bridge disconnected");
     });

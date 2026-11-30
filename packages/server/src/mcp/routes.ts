@@ -1,31 +1,33 @@
-import express, { type Request, type Router } from "express";
-import { rateLimit } from "express-rate-limit";
+import express, { type NextFunction, type Request, type Response, type Router } from "express";
 import { MCP_TOOL_SCHEMAS, type McpToolName } from "@reporealm/shared/schemas";
 import type { Logger } from "pino";
-import { hashToken, verifyRepoToken } from "../auth/repoTokens.ts";
 import type { Db } from "../db.ts";
-import { bearer, handleError, parseBody, sendError } from "../http/util.ts";
+import { handleError, parseBody, repoTokenGate, sendError, type TokenRequest } from "../http/util.ts";
 import type { Realms } from "../realms/Realms.ts";
 
 /**
  * `POST /api/mcp/:tool` for the MCP_Server (Requirement 16). Repo_Token auth, shared-schema
- * validation, and per-token rate limits. These handlers read world state, move the Familiar,
- * and record commit claims; they import no enemy reducer and change no enemy (rule 8).
+ * validation, and per-address and per-token rate limits, all before the body is read. These
+ * handlers read world state, move the Familiar, and record commit claims; they import no
+ * enemy reducer and change no enemy (rule 8).
  */
 export function mcpRoutes(deps: { db: Db; realms: Realms; log: Logger }): Router {
   const { db, realms, log } = deps;
   const r = express.Router();
-  const limit = rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: "draft-8", legacyHeaders: false, keyGenerator: (req) => `mcp:${hashToken(bearer(req) ?? "")}` });
+  const gate = repoTokenGate({ db, log, prefix: "mcp", perIp: 600, perToken: 120 });
+  const json = express.json({ limit: "64kb" });
+  // Only the tools themselves: never a name inherited from Object.prototype (`constructor`, `__proto__`).
+  const knownTool = (req: Request, res: Response, next: NextFunction) => {
+    const tool = String(req.params.tool);
+    if (!Object.hasOwn(MCP_TOOL_SCHEMAS, tool)) return sendError(res, 404, "unknown_tool", "No MCP tool by that name.");
+    next();
+  };
 
-  r.post("/api/mcp/:tool", limit, async (req: Request, res) => {
+  r.post("/api/mcp/:tool", knownTool, ...gate, json, async (req: Request, res) => {
     const tool = String(req.params.tool) as McpToolName;
-    const schema = MCP_TOOL_SCHEMAS[tool];
-    if (!schema) return sendError(res, 404, "unknown_tool", `No MCP tool named ${tool}.`);
     try {
-      const t = bearer(req);
-      const token = t ? await verifyRepoToken(db, t) : null;
-      if (!token) return sendError(res, 401, "unauthorized", "Missing, unknown, or revoked Repo_Token. Run `rr login`.");
-      const host = await realms.host(token.realmId);
+      const token = (req as TokenRequest).repoToken;
+      const host = await realms.hostForMember(token.realmId, token.playerId);
       if (!host) return sendError(res, 404, "unknown_realm", "That Realm isn't available.");
       const sim = host.runtime.sim;
       switch (tool) {
@@ -56,6 +58,8 @@ export function mcpRoutes(deps: { db: Db; realms: Realms; log: Logger }): Router
           await host.recordAgentCommit(token.playerId, body.repo, body.commitSha);
           return res.json({ ok: true, message: "Recorded the commit. Damage to the Merge Lich comes only from a Test_Run that shows tests passing (run `pnpm rr test --ci` in CI, or `pnpm rr test`)." });
         }
+        default:
+          return sendError(res, 404, "unknown_tool", "No MCP tool by that name.");
       }
     } catch (err) {
       handleError(res, err, log);

@@ -72,12 +72,21 @@ export const realScheduler: Scheduler = {
 };
 
 /**
+ * Most client inputs and actions waiting for the next Game_Loop step. Past this they are
+ * dropped (clients resend input; a lost action is a lost click). WorldCommands carry state
+ * that is already persisted, so they are always kept.
+ */
+export const MAX_CLIENT_COMMANDS = 5000;
+
+/**
  * A Realm on the Server: the simulation, its serial command inbox, the 60 Hz Game_Loop,
  * the 20 Hz Broadcaster, and the connections of the Players inside it.
  */
 export class RealmRuntime {
   readonly sim: RealmSim;
   private inbox: Command[] = [];
+  /** Client commands (input, act) in the inbox. */
+  private clientCommands = 0;
   private conns = new Map<string, Set<Connection>>();
   private grace = new Map<string, () => void>();
   private differ = new AreaDiffer();
@@ -138,7 +147,13 @@ export class RealmRuntime {
     const now = this.scheduler.now();
     this.carry = runSteps(this.sim, this.inbox, this.carry, now - this.last);
     this.last = now;
+    this.clientCommands = this.inbox.length === 0 ? 0 : this.inbox.filter((c) => c.kind !== "world").length;
     this.route();
+  }
+
+  /** Commands waiting for the next Game_Loop step. */
+  get pending(): number {
+    return this.inbox.length;
   }
 
   attach(conn: Connection, player: PlayerInfo): void {
@@ -177,10 +192,14 @@ export class RealmRuntime {
   }
 
   input(playerId: string, msg: InputMsg): void {
+    if (this.clientCommands >= MAX_CLIENT_COMMANDS) return;
+    this.clientCommands++;
     this.inbox.push({ kind: "input", playerId, msg });
   }
 
   act(playerId: string, action: ClientAction): void {
+    if (this.clientCommands >= MAX_CLIENT_COMMANDS) return;
+    this.clientCommands++;
     this.inbox.push({ kind: "act", playerId, action });
   }
 

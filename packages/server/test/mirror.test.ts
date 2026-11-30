@@ -1,9 +1,11 @@
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { createServer, type AddressInfo, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { lastModifiedTimes } from "../src/github/mirror.ts";
+import { GITHUB_TIMEOUT_MS, withTimeout } from "../src/github/api.ts";
+import { GIT_TIMEOUT_MS, lastModifiedTimes } from "../src/github/mirror.ts";
 
 describe("blobless mirror", () => {
   it("reads each file's last commit time from history, and refreshes on fetch", async () => {
@@ -31,5 +33,34 @@ describe("blobless mirror", () => {
     const b = await lastModifiedTimes(opts);
     expect(b.sha).not.toBe(a.sha);
     expect(b.times.get("src/old.ts")).toBe(Date.parse("2026-09-01T00:00:00Z"));
+  });
+});
+
+describe("time limits inside the Event_Queue", () => {
+  it("are about 20 seconds for GitHub calls and for a silent git command", () => {
+    expect(GITHUB_TIMEOUT_MS).toBe(20_000);
+    expect(GIT_TIMEOUT_MS).toBe(20_000);
+  });
+
+  it("a git server that never answers is given up on, not waited for", async () => {
+    const held: Socket[] = [];
+    const server = createServer((s) => void held.push(s));
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const { port } = server.address() as AddressInfo;
+    try {
+      const dir = mkdtempSync(join(tmpdir(), "rr-mirrors-"));
+      const t0 = Date.now();
+      await expect(lastModifiedTimes({ dir, fullName: "o/stuck", branch: "main", token: "t", url: `http://127.0.0.1:${port}/o/stuck.git`, timeoutMs: 300 })).rejects.toThrow(/timeout/i);
+      expect(Date.now() - t0).toBeLessThan(5000);
+    } finally {
+      for (const s of held) s.destroy();
+      server.close();
+    }
+  });
+
+  it("a GitHub call that never settles is abandoned after its limit", async () => {
+    const never = new Promise<number>(() => undefined);
+    await expect(withTimeout(never, 30, "openIssues")).rejects.toThrow(/timed out after 30 ms: openIssues/);
+    await expect(withTimeout(Promise.resolve(7), 30, "x")).resolves.toBe(7);
   });
 });

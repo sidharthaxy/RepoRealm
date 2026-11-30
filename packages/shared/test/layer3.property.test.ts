@@ -1,9 +1,9 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { applyFileDeleted, applyTestRun, EMPTY_GHOSTS, type TestRunEvent } from "../src/domain/ghosts.ts";
+import { applyFileDeleted, applyTestRun, clampRunAt, EMPTY_GHOSTS, RUN_AT_WINDOW, type TestRunEvent } from "../src/domain/ghosts.ts";
 import { applyIssueEvent, claimIssue, EMPTY_GREMLINS, openIssues, roomHintOf, type IssueEvent } from "../src/domain/gremlins.ts";
 import { forestCreatures, openPool, sizeFromLabels, type PoolFacts } from "../src/domain/forest.ts";
-import { activeLiches, applyCheckSuite, applyPrEvent, applyPrRun, EMPTY_LICHES, type CheckSuiteEvent, type LichState, type PrEvent, type PrRunEvent } from "../src/domain/lich.ts";
+import { acceptsPrRuns, activeLiches, applyCheckSuite, applyPrEvent, applyPrRun, EMPTY_LICHES, type CheckSuiteEvent, type LichState, type PrEvent, type PrRunEvent } from "../src/domain/lich.ts";
 import { awardFor, EMPTY_LEDGER, recordAwards, totals, type FinishedWork } from "../src/domain/progress.ts";
 import { applyLintRun, EMPTY_SPIKES, type LintRunEvent } from "../src/domain/spikes.ts";
 
@@ -70,17 +70,23 @@ describe("Property 4: Gremlins follow the latest known issue state", () => {
 
 const TESTS = ["a > 1", "a > 2", "b > 1", "b > 2", "c > 1"];
 type LichEv = { t: "pr"; e: PrEvent } | { t: "run"; e: PrRunEvent } | { t: "check"; e: CheckSuiteEvent };
+const prEvent = (number: fc.Arbitrary<number>): fc.Arbitrary<PrEvent> =>
+  fc.record({ number, title: fc.constant("PR"), state: fc.constantFrom<"open" | "closed" | "merged">("open", "open", "closed", "merged"), toDefault: fc.boolean(), headSha: fc.constant("abc"), url: fc.constant(""), updatedAt: fc.integer({ min: 0, max: 5 }) });
 const lichEvent: fc.Arbitrary<LichEv> = fc.oneof(
-  fc.record({ number: fc.integer({ min: 1, max: 2 }), title: fc.constant("PR"), state: fc.constantFrom<"open" | "closed" | "merged">("open", "open", "closed", "merged"), toDefault: fc.boolean(), headSha: fc.constant("abc"), url: fc.constant(""), updatedAt: fc.integer({ min: 0, max: 5 }) }).map((e): LichEv => ({ t: "pr", e })),
+  prEvent(fc.integer({ min: 1, max: 2 })).map((e): LichEv => ({ t: "pr", e })),
   fc.record({ prNumber: fc.integer({ min: 1, max: 2 }), runId: fc.stringMatching(/^[a-z]{1,4}$/), runAt: fc.integer({ min: 0, max: 5 }), failing: fc.subarray(TESTS) }).map((e): LichEv => ({ t: "run", e })),
   fc.record({ prNumbers: fc.subarray([1, 2], { minLength: 1 }), failed: fc.integer({ min: 0, max: 4 }) }).map((e): LichEv => ({ t: "check", e })),
 );
+/** GitHub announces both pull requests (a `pull_request` event each) before the rest arrives. */
+const announcedThen: fc.Arbitrary<LichEv[]> = fc
+  .tuple(prEvent(fc.constant(1)), prEvent(fc.constant(2)), fc.array(lichEvent, { maxLength: 20 }))
+  .map(([a, b, rest]) => [{ t: "pr", e: a }, { t: "pr", e: b }, ...rest]);
 const applyLich = (s: LichState, x: LichEv) => (x.t === "pr" ? applyPrEvent(s, x.e) : x.t === "run" ? applyPrRun(s, x.e) : applyCheckSuite(s, x.e));
 
 describe("Property 2: Merge_Lich HP is exact and never negative", () => {
   it("after any sequence of PR runs, PR events, and check suites", () => {
     fc.assert(
-      fc.property(fc.array(lichEvent, { maxLength: 20 }), (evs) => {
+      fc.property(announcedThen, (evs) => {
         let s = EMPTY_LICHES;
         for (const x of evs) {
           s = applyLich(s, x).state;
@@ -105,6 +111,37 @@ describe("Property 2: Merge_Lich HP is exact and never negative", () => {
     );
   });
 
+  it("a run for a pull request nobody announced changes nothing; HP still follows the latest applied run", () => {
+    fc.assert(
+      fc.property(fc.array(lichEvent, { maxLength: 20 }), (evs) => {
+        let s = EMPTY_LICHES;
+        const applied: PrRunEvent[] = [];
+        for (const x of evs) {
+          if (x.t === "run" && !s.prs[x.e.prNumber]) {
+            const r = applyLich(s, x);
+            expect(r.state).toBe(s);
+            expect(r.changes).toEqual({ summoned: [], damaged: [], defeated: [], dismissed: [] });
+            continue;
+          }
+          if (x.t === "run") applied.push(x.e);
+          s = applyLich(s, x).state;
+          for (const p of Object.values(s.prs)) {
+            expect(p.hp).toBeGreaterThanOrEqual(0);
+            expect(p.maxHp).toBeGreaterThanOrEqual(p.hp);
+            expect(p.status === "active").toBe(p.state === "open" && p.toDefault && p.hp > 0);
+          }
+        }
+        for (const p of Object.values(s.prs)) {
+          const runs = applied.filter((e) => e.prNumber === p.number);
+          if (!runs.length) continue;
+          const latest = runs.reduce((a, b) => (b.runAt > a.runAt || (b.runAt === a.runAt && b.runId > a.runId) ? b : a));
+          expect(p.hp).toBe(new Set(latest.failing).size);
+        }
+      }),
+      { numRuns: 300 },
+    );
+  });
+
   it("damage equals tests that started passing; 0 HP defeats, closing first dismisses", () => {
     const pr: PrEvent = { number: 9, title: "Midnight", state: "open", toDefault: true, headSha: "a", url: "", updatedAt: 1 };
     let s = applyPrEvent(EMPTY_LICHES, pr).state;
@@ -121,6 +158,38 @@ describe("Property 2: Merge_Lich HP is exact and never negative", () => {
     s = applyCheckSuite(applyPrEvent(EMPTY_LICHES, pr).state, { prNumbers: [9], failed: 2 }).state;
     expect(s.prs[9]!.hp).toBe(2);
     expect(applyCheckSuite(win.state, { prNumbers: [9], failed: 5 }).state.prs[9]!.hp).toBe(0);
+  });
+
+  it("a run alone never creates a pull request; only open PRs to the default branch with a head take runs", () => {
+    const ghost = applyPrRun(EMPTY_LICHES, { prNumber: 5, runId: "r1", runAt: 1, failing: ["x"] });
+    expect(ghost.state).toBe(EMPTY_LICHES);
+    expect(ghost.changes.summoned).toEqual([]);
+    const pr: PrEvent = { number: 5, title: "PR", state: "open", toDefault: true, headSha: "abc", url: "", updatedAt: 1 };
+    const known = applyPrEvent(EMPTY_LICHES, pr).state;
+    expect(acceptsPrRuns(known, 5)?.headSha).toBe("abc");
+    expect(acceptsPrRuns(known, 6)).toBeNull();
+    expect(acceptsPrRuns(applyPrEvent(EMPTY_LICHES, { ...pr, toDefault: false }).state, 5)).toBeNull();
+    expect(acceptsPrRuns(applyPrEvent(known, { ...pr, state: "closed", updatedAt: 2 }).state, 5)).toBeNull();
+    // A check suite knows the number but not the head: no runs until the pull_request event.
+    expect(acceptsPrRuns(applyCheckSuite(EMPTY_LICHES, { prNumbers: [7], failed: 1 }).state, 7)).toBeNull();
+  });
+});
+
+describe("clampRunAt: the host decides runAt", () => {
+  const now = 1_000_000_000_000;
+  it("keeps runs inside [now − 10 min, now + 1 min] and clamps the rest, preserving order", () => {
+    expect(clampRunAt(now - 5_000, now)).toBe(now - 5_000);
+    expect(clampRunAt(now + 30_000, now)).toBe(now + 30_000);
+    expect(clampRunAt(now + 365 * 86_400_000, now)).toBe(now + RUN_AT_WINDOW.futureMs);
+    expect(clampRunAt(1, now)).toBe(now - RUN_AT_WINDOW.pastMs);
+    fc.assert(
+      fc.property(fc.integer({ min: 0, max: 2 * now }), fc.integer({ min: 0, max: 2 * now }), (a, b) => {
+        const ca = clampRunAt(a, now);
+        expect(ca).toBeGreaterThanOrEqual(now - RUN_AT_WINDOW.pastMs);
+        expect(ca).toBeLessThanOrEqual(now + RUN_AT_WINDOW.futureMs);
+        if (a <= b) expect(ca).toBeLessThanOrEqual(clampRunAt(b, now));
+      }),
+    );
   });
 });
 

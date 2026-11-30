@@ -28,7 +28,8 @@ export function guildRoutes(deps: { tokens: TokenService; realms: Realms; log: L
     const body = parseBody(SettingsSchema, req, res);
     if (!body) return;
     try {
-      const host = await deps.realms.host(body.realm);
+      // Membership first: someone outside the Realm can't make the Server load it.
+      const host = await deps.realms.hostForMember(body.realm, (req as SessionRequest).session.sub);
       if (!host) return sendError(res, 404, "unknown_realm", "That Realm isn't available.");
       const { realm: _r, slackUrl, ...rest } = body;
       void _r;

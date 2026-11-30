@@ -51,6 +51,19 @@ export function newerRun(a: FileRun, b: FileRun | undefined): boolean {
   return a.runId > b.runId;
 }
 
+/** How far a client's `runAt` may lag behind, or run ahead of, the Server's clock. */
+export const RUN_AT_WINDOW = { pastMs: 10 * 60_000, futureMs: 60_000 } as const;
+
+/**
+ * The `runAt` the Server applies for a run a client stamped `runAt`: clamped to
+ * [now − 10 min, now + 1 min], so a skewed or hostile clock can't pin a file's state far
+ * into the future. Runs inside the window keep their order (Property 1); the reducers still
+ * take `runAt` as input and the host decides it.
+ */
+export function clampRunAt(runAt: number, now: number): number {
+  return Math.min(now + RUN_AT_WINDOW.futureMs, Math.max(now - RUN_AT_WINDOW.pastMs, runAt));
+}
+
 function noChanges(): GhostChanges {
   return { risen: [], banished: [], updated: [], appliedFiles: [], skippedFiles: [] };
 }

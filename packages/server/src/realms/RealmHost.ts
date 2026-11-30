@@ -1,6 +1,8 @@
 import {
+  acceptsPrRuns,
   activeLiches,
   applyCheckSuite,
+  clampRunAt,
   applyFileDeleted,
   applyGreenPush,
   applyIssueEvent,
@@ -40,6 +42,7 @@ import {
   type LichChanges,
   type LichState,
   type LootState,
+  type PrEvent,
   type PrRec,
   type SpikeState,
   type XpAward,
@@ -47,7 +50,7 @@ import {
 import type { LintRunInput, TestRunInput } from "@reporealm/shared/schemas";
 import type { Logger } from "pino";
 import type { Db } from "../db.ts";
-import type { GhIssue, GhPull, GitHubApi } from "../github/api.ts";
+import { GITHUB_TIMEOUT_MS, timedGitHub, type GhIssue, type GhPull, type GitHubApi } from "../github/api.ts";
 import { refreshTree, syncRealm } from "../github/sync.ts";
 import { EventQueue } from "../runtime/EventQueue.ts";
 import { RealmRuntime, realScheduler, type Scheduler } from "../runtime/RealmRuntime.ts";
@@ -79,6 +82,8 @@ export interface HostDeps {
   allowDebug: boolean;
   scheduler?: Scheduler;
   now?: () => number;
+  /** How long one GitHub call made by the host may take (default GITHUB_TIMEOUT_MS). */
+  githubTimeoutMs?: number;
 }
 
 export interface GuildSettings {
@@ -89,7 +94,7 @@ export interface GuildSettings {
   leaderboard?: boolean;
 }
 
-type Tx = Parameters<Parameters<Db["$transaction"]>[0]>[0];
+export type Tx = Parameters<Parameters<Db["$transaction"]>[0]>[0];
 
 /**
  * A synced GitHub Realm on the Server: its simulation (RealmRuntime) and its serial
@@ -116,12 +121,15 @@ export class RealmHost {
   private optedIn = new Map<string, { name: string; guilds: string[] }>();
   private stops: (() => void)[] = [];
   private now: () => number;
+  /** GitHub with every call bounded in time, so a slow answer can't hold the serial Event_Queue. */
+  private gh: GitHubApi;
 
   private constructor(
     readonly realmId: string,
     private deps: HostDeps,
   ) {
     this.now = deps.now ?? Date.now;
+    this.gh = timedGitHub(deps.gh, deps.githubTimeoutMs ?? GITHUB_TIMEOUT_MS);
   }
 
   static async load(realmId: string, deps: HostDeps): Promise<RealmHost | null> {
@@ -159,10 +167,7 @@ export class RealmHost {
     this.repos.clear();
     for (const r of rows) {
       this.repos.set(r.name, { id: r.id, name: r.name, fullName: r.fullName, defaultBranch: r.defaultBranch, private: r.private });
-      const g: GhostState = {
-        files: Object.fromEntries(r.testFiles.map((f) => [f.testFile, { runAt: Number(f.lastRunAt), runId: f.lastRunId }])),
-        ghosts: Object.fromEntries(r.ghosts.map((x) => [x.testId, { testId: x.testId, testFile: x.testFile, message: x.message, ...(x.claimantId ? { claimantId: x.claimantId, claimedAt: x.claimedAt?.getTime() ?? 0 } : {}) }])),
-      };
+      const g = ghostStateOf(r);
       const s: SpikeState = { files: Object.fromEntries(r.lintFiles.map((f) => [f.filePath, { filePath: f.filePath, errorCount: f.errorCount, runAt: Number(f.lastRunAt), runId: f.lastRunId }])) };
       const i: GremlinState = { issues: Object.fromEntries(r.issues.map((x) => [x.number, issueRow(x)])) };
       const l: LichState = { prs: Object.fromEntries(r.pulls.map((x) => [x.number, prRow(x)])) };
@@ -223,7 +228,12 @@ export class RealmHost {
   }
 
   access(playerId: string, opts: { fresh?: boolean } = {}): Promise<PlayerAccess | null> {
-    return playerAccess(this.deps.db, this.deps.gh, this.realmId, playerId, opts);
+    return playerAccess(this.deps.db, this.gh, this.realmId, playerId, opts);
+  }
+
+  private async canRead(playerId: string, repo: RepoRow): Promise<boolean> {
+    const access = await this.access(playerId);
+    return !!access?.readable.includes(repo.name);
   }
 
   private async requireReader(playerId: string, repoName: string): Promise<RepoRow> {
@@ -260,33 +270,12 @@ export class RealmHost {
 
   /* ================= Ghosts ================= */
 
-  private async writeGhosts(tx: Tx, repoId: number, before: GhostState, after: GhostState): Promise<void> {
-    for (const [file, run] of Object.entries(after.files)) {
-      const prev = before.files[file];
-      if (prev && prev.runAt === run.runAt && prev.runId === run.runId) continue;
-      await tx.testFileState.upsert({
-        where: { repoId_testFile: { repoId, testFile: file } },
-        create: { repoId, testFile: file, lastRunAt: BigInt(run.runAt), lastRunId: run.runId },
-        update: { lastRunAt: BigInt(run.runAt), lastRunId: run.runId },
-      });
-    }
-    const goneFiles = Object.keys(before.files).filter((f) => !(f in after.files));
-    if (goneFiles.length) await tx.testFileState.deleteMany({ where: { repoId, testFile: { in: goneFiles } } });
-    const gone = Object.keys(before.ghosts).filter((id) => !(id in after.ghosts));
-    if (gone.length) await tx.ghost.deleteMany({ where: { repoId, testId: { in: gone } } });
-    for (const g of Object.values(after.ghosts)) {
-      if (JSON.stringify(before.ghosts[g.testId]) === JSON.stringify(g)) continue;
-      const data = { testFile: g.testFile, message: g.message, claimantId: g.claimantId ?? null, claimedAt: g.claimedAt !== undefined ? new Date(g.claimedAt) : null };
-      await tx.ghost.upsert({ where: { repoId_testId: { repoId, testId: g.testId } }, create: { repoId, testId: g.testId, ...data }, update: data });
-    }
-  }
-
   private async commitGhosts(repo: RepoRow, next: GhostState, changes?: Pick<GhostChanges, "risen" | "banished">, opts: { work?: FinishedWork[]; after?: (sim: RealmRuntime["sim"]) => void } = {}): Promise<void> {
     const before = this.ghosts.get(repo.id) ?? EMPTY_GHOSTS;
     const xp = this.stage(opts.work ?? []);
     if (next !== before || xp.awards.length)
       await this.deps.db.$transaction(async (tx) => {
-        if (next !== before) await this.writeGhosts(tx, repo.id, before, next);
+        if (next !== before) await writeGhosts(tx, repo.id, before, next);
         await xp.ops(tx);
       });
     this.ghosts.set(repo.id, next);
@@ -304,16 +293,22 @@ export class RealmHost {
   submitTestRun(playerId: string, run: TestRunInput): Promise<{ skippedFiles: string[] }> {
     return this.queue.run(async () => {
       const repo = await this.requireReader(playerId, run.repo);
+      // The host decides runAt: the client's clock, clamped to the Server's (Property 1 order is kept inside the window).
+      const runAt = clampRunAt(run.runAt, this.now());
       if (run.prNumber) {
+        // Only pull requests GitHub told us about, and only their current head (no placeholders from runs).
+        const pr = acceptsPrRuns(this.lichState.get(repo.id) ?? EMPTY_LICHES, run.prNumber);
+        if (!pr) throw new HttpError(409, "unknown_pull_request", `RepoRealm doesn't know an open pull request #${run.prNumber} to ${repo.defaultBranch} in ${repo.fullName} yet. Runs count only for open pull requests to the default branch; try again once GitHub has sent the pull request.`);
+        if (run.prHeadSha && run.prHeadSha !== pr.headSha) throw new HttpError(409, "stale_head", `This run is for commit ${run.prHeadSha.slice(0, 7)}, but pull request #${pr.number}'s head is ${pr.headSha.slice(0, 7)}. Run the tests on the latest commit.`);
         const failing = run.results.filter((r) => r.status === "fail").map((r) => r.testId);
         // Damage XP goes to whoever made the commit: an agent's commit claim names its Player (Requirement 10.2).
         const claim = await this.deps.db.agentCommitClaim.findUnique({ where: { repoId_commitSha: { repoId: repo.id, commitSha: run.prHeadSha ?? run.commitSha } } });
         const by = claim?.playerId ?? playerId;
-        await this.lichEvent(repo, (s) => applyPrRun(s, { prNumber: run.prNumber!, runId: run.runId, runAt: run.runAt, failing, by }));
+        await this.lichEvent(repo, (s) => applyPrRun(s, { prNumber: run.prNumber!, runId: run.runId, runAt, failing, by }));
         return { skippedFiles: [] };
       }
       const before = this.ghosts.get(repo.id) ?? EMPTY_GHOSTS;
-      const res = applyTestRun(before, { runId: run.runId, runAt: run.runAt, testFiles: run.testFiles, results: run.results });
+      const res = applyTestRun(before, { runId: run.runId, runAt, testFiles: run.testFiles, results: run.results });
       const next = touchClaims(res.state, playerId, res.changes.appliedFiles, this.now());
       // A claimed Ghost banished is finished work for its claimant (Requirement 10.2).
       const work: FinishedWork[] = res.changes.banished.filter((g) => g.claimantId).map((g) => ({ kind: "ghost", repo: repo.name, testId: g.testId, runId: run.runId, claimantId: g.claimantId! }));
@@ -324,32 +319,12 @@ export class RealmHost {
 
   /* ================= Gremlins (Requirement 7) ================= */
 
-  private async writeIssues(tx: Tx, repoId: number, before: GremlinState, after: GremlinState): Promise<void> {
-    for (const r of Object.values(after.issues)) {
-      if (JSON.stringify(before.issues[r.number]) === JSON.stringify(r)) continue;
-      const data = {
-        title: r.title,
-        state: r.state,
-        labels: r.labels,
-        roomHint: r.roomHint,
-        url: r.url,
-        updatedAt: BigInt(r.updatedAt),
-        version: r.version,
-        closedBy: r.closedBy ?? null,
-        closedAt: r.closedAt !== undefined ? BigInt(r.closedAt) : null,
-        claimantId: r.claimantId ?? null,
-        claimedAt: r.claimedAt !== undefined ? new Date(r.claimedAt) : null,
-      };
-      await tx.issue.upsert({ where: { repoId_number: { repoId, number: r.number } }, create: { repoId, number: r.number, ...data }, update: data });
-    }
-  }
-
   private async commitIssues(repo: RepoRow, next: GremlinState, changes?: GremlinChanges, opts: { work?: FinishedWork[]; closers?: Map<number, string>; after?: (sim: RealmRuntime["sim"]) => void } = {}): Promise<void> {
     const before = this.gremlins.get(repo.id) ?? EMPTY_GREMLINS;
     const xp = this.stage(opts.work ?? []);
     if (next !== before || xp.awards.length)
       await this.deps.db.$transaction(async (tx) => {
-        if (next !== before) await this.writeIssues(tx, repo.id, before, next);
+        if (next !== before) await writeIssues(tx, repo.id, before, next);
         await xp.ops(tx);
       });
     this.gremlins.set(repo.id, next);
@@ -368,8 +343,7 @@ export class RealmHost {
 
   private async applyIssue(repo: RepoRow, gi: GhIssue): Promise<void> {
     const before = this.gremlins.get(repo.id) ?? EMPTY_GREMLINS;
-    const ev: IssueEvent = { number: gi.number, title: gi.title, state: gi.state, labels: gi.labels, body: gi.body, url: gi.url, updatedAt: gi.updatedAt, ...(gi.closedBy ? { closedBy: gi.closedBy } : {}), ...(gi.closedAt !== undefined ? { closedAt: gi.closedAt } : {}) };
-    const res = applyIssueEvent(before, ev);
+    const res = applyIssueEvent(before, issueEventOf(gi));
     if (res.state === before) return;
     const work: FinishedWork[] = [];
     const closers = new Map<number, string>();
@@ -393,29 +367,6 @@ export class RealmHost {
 
   /* ================= Merge_Liches (Requirement 8) ================= */
 
-  private async writePulls(tx: Tx, repoId: number, before: LichState, after: LichState): Promise<void> {
-    for (const p of Object.values(after.prs)) {
-      if (JSON.stringify(before.prs[p.number]) === JSON.stringify(p)) continue;
-      const data = {
-        title: p.title,
-        state: p.state,
-        toDefault: p.toDefault,
-        headSha: p.headSha,
-        url: p.url,
-        updatedAt: BigInt(p.updatedAt),
-        version: p.version,
-        lastRunAt: p.lastRun ? BigInt(p.lastRun.runAt) : null,
-        lastRunId: p.lastRun?.runId ?? null,
-        failing: p.failing ?? undefined,
-        fallbackChecks: p.fallbackChecks ?? null,
-        hp: p.hp,
-        maxHp: p.maxHp,
-        status: p.status,
-      };
-      await tx.pullRequest.upsert({ where: { repoId_number: { repoId, number: p.number } }, create: { repoId, number: p.number, ...data }, update: data });
-    }
-  }
-
   private async lichEvent(repo: RepoRow, apply: (s: LichState) => { state: LichState; changes: LichChanges }): Promise<void> {
     const before = this.lichState.get(repo.id) ?? EMPTY_LICHES;
     const res = apply(before);
@@ -425,7 +376,7 @@ export class RealmHost {
     const guilds = this.runtime.sim.world.guilds.filter((g) => g.repos.includes(repo.name));
     const trophies = res.changes.defeated.flatMap((pr) => guilds.map((g) => ({ guildSlug: g.id, title: `Lich Slayer · ${repo.name} #${pr.number}` })));
     await this.deps.db.$transaction(async (tx) => {
-      await this.writePulls(tx, repo.id, before, res.state);
+      await writePulls(tx, repo.id, before, res.state);
       await xp.ops(tx);
       if (trophies.length) await tx.trophy.createMany({ data: trophies.map((t) => ({ realmId: this.realmId, ...t })) });
     });
@@ -437,15 +388,11 @@ export class RealmHost {
     });
   }
 
-  private prEventOf(repo: RepoRow, p: GhPull) {
-    return { number: p.number, title: p.title, state: p.state, toDefault: p.baseRef === repo.defaultBranch, headSha: p.headSha, url: p.url, updatedAt: p.updatedAt };
-  }
-
   /** A `pull_request` webhook. */
   pullEvent(repoId: number, p: GhPull): Promise<void> {
     return this.queue.run(async () => {
       const repo = this.repoById(repoId);
-      if (repo) await this.lichEvent(repo, (s) => applyPrEvent(s, this.prEventOf(repo, p)));
+      if (repo) await this.lichEvent(repo, (s) => applyPrEvent(s, prEventOf(repo, p)));
     });
   }
 
@@ -456,7 +403,7 @@ export class RealmHost {
       if (!repo || prNumbers.length === 0) return;
       const realm = await this.deps.db.realm.findUnique({ where: { id: this.realmId } });
       if (!realm?.installationId) return;
-      const failed = await this.deps.gh.failedChecks(realm.installationId, repo, suiteId);
+      const failed = await this.gh.failedChecks(realm.installationId, repo, suiteId);
       await this.lichEvent(repo, (s) => applyCheckSuite(s, { prNumbers, failed }));
     });
   }
@@ -468,14 +415,14 @@ export class RealmHost {
     const crypts = new Set(this.runtime.sim.world.guilds.flatMap((g) => g.repos));
     for (const repo of this.repos.values()) {
       if (!crypts.has(repo.name)) continue;
-      const issues = await this.deps.gh.openIssues(realm.installationId, repo);
+      const issues = await this.gh.openIssues(realm.installationId, repo);
       for (const gi of issues) await this.applyIssue(repo, gi);
       // Open here but not on GitHub any more: closed while we weren't listening.
       const openNow = new Set(issues.map((i) => i.number));
       for (const r of openIssues(this.gremlins.get(repo.id) ?? EMPTY_GREMLINS))
         if (!openNow.has(r.number)) await this.applyIssue(repo, { number: r.number, title: r.title, state: "closed", labels: r.labels, body: "", url: r.url, updatedAt: r.updatedAt + 1 });
-      const pulls = await this.deps.gh.openPulls(realm.installationId, repo);
-      for (const p of pulls) await this.lichEvent(repo, (s) => applyPrEvent(s, this.prEventOf(repo, p)));
+      const pulls = await this.gh.openPulls(realm.installationId, repo);
+      for (const p of pulls) await this.lichEvent(repo, (s) => applyPrEvent(s, prEventOf(repo, p)));
       const openPrs = new Set(pulls.map((p) => p.number));
       for (const pr of Object.values((this.lichState.get(repo.id) ?? EMPTY_LICHES).prs))
         if (pr.state === "open" && !openPrs.has(pr.number)) await this.lichEvent(repo, (s) => applyPrEvent(s, { number: pr.number, title: pr.title, state: "closed", toDefault: pr.toDefault, headSha: pr.headSha, url: pr.url, updatedAt: pr.updatedAt + 1 }));
@@ -498,6 +445,8 @@ export class RealmHost {
         const before = this.ghosts.get(repo.id) ?? EMPTY_GHOSTS;
         const entityId = `ghost:${repo.name}:${e.testId}`;
         if (e.kind === "claim") {
+          // GitHub read access first; a refusal looks the same as a missing or taken Ghost.
+          if (!(await this.canRead(e.playerId, repo))) return this.runtime.command((sim) => sim.claimFeedback(e.playerId, entityId, false));
           const r = claimGhost(before, e.testId, e.playerId, this.now());
           if (!r.ok) return this.runtime.command((sim) => sim.claimFeedback(e.playerId, entityId, false));
           await this.commitGhosts(repo, r.state, undefined, { after: (sim) => sim.claimFeedback(e.playerId, entityId, true) });
@@ -514,6 +463,7 @@ export class RealmHost {
         const before = this.gremlins.get(repo.id) ?? EMPTY_GREMLINS;
         const entityId = `gremlin:${repo.name}#${e.number}`;
         if (e.kind === "claim-issue") {
+          if (!(await this.canRead(e.playerId, repo))) return this.runtime.command((sim) => sim.claimFeedback(e.playerId, entityId, false));
           const r = claimIssue(before, e.number, e.playerId, this.now());
           if (!r.ok) return this.runtime.command((sim) => sim.claimFeedback(e.playerId, entityId, false));
           await this.commitIssues(repo, r.state, undefined, { after: (sim) => sim.claimFeedback(e.playerId, entityId, true) });
@@ -593,7 +543,7 @@ export class RealmHost {
     return this.queue.run(async () => {
       const repo = await this.requireReader(playerId, run.repo);
       const before = this.spikes.get(repo.id) ?? EMPTY_SPIKES;
-      const res = applyLintRun(before, { runId: run.runId, runAt: run.runAt, files: run.files });
+      const res = applyLintRun(before, { runId: run.runId, runAt: clampRunAt(run.runAt, this.now()), files: run.files });
       if (res.state !== before) {
         const { db } = this.deps;
         await db.$transaction(
@@ -617,10 +567,20 @@ export class RealmHost {
 
   /* ================= MCP (Requirement 16): read state, move the Familiar, record commits ================= */
 
-  /** Records that an agent made a commit; it never deals damage (Requirement 16.3). */
-  recordAgentCommit(playerId: string, repoName: string, commitSha: string): Promise<void> {
+  /**
+   * Records that an agent made a commit; it never deals damage (Requirement 16.3). Only the
+   * commit's GitHub author, or the author of an open pull request whose head it is, may claim it.
+   * GitHub is asked before the Event_Queue, so a slow answer doesn't hold up the Realm.
+   */
+  async recordAgentCommit(playerId: string, repoName: string, commitSha: string): Promise<void> {
+    const repo = await this.requireReader(playerId, repoName);
+    const [player, realm] = await Promise.all([this.deps.db.player.findUnique({ where: { id: playerId }, select: { login: true } }), this.deps.db.realm.findUnique({ where: { id: this.realmId }, select: { installationId: true } })]);
+    if (!player || !realm?.installationId) throw new HttpError(403, "not_your_commit", "RepoRealm can't check this commit's author on GitHub.");
+    const who = await this.gh.commitAuthor(realm.installationId, repo, commitSha);
+    const me = player.login.toLowerCase();
+    const mine = !!who && (who.login?.toLowerCase() === me || who.openPrAuthors.some((a) => a.toLowerCase() === me));
+    if (!mine) throw new HttpError(403, "not_your_commit", `GitHub doesn't show ${player.login} as the author of ${commitSha.slice(0, 7)} or of an open pull request whose head it is, so it can't be claimed for you.`);
     return this.queue.run(async () => {
-      const repo = await this.requireReader(playerId, repoName);
       await this.deps.db.agentCommitClaim.upsert({ where: { repoId_commitSha: { repoId: repo.id, commitSha } }, create: { repoId: repo.id, commitSha, playerId }, update: {} });
     });
   }
@@ -658,7 +618,7 @@ export class RealmHost {
     return this.queue.run(async () => {
       const realm = await this.deps.db.realm.findUnique({ where: { id: this.realmId } });
       if (!realm?.installationId) return;
-      await syncRealm(this.deps.db, this.deps.gh, realm.installationId);
+      await syncRealm(this.deps.db, this.gh, realm.installationId);
       await this.reloadWorld();
       await this.refreshAccess();
       await this.importOpenWork();
@@ -668,10 +628,10 @@ export class RealmHost {
   /** A push to a default branch: re-read the tree, drop Ghosts of deleted test files, rebuild the Crypt (Requirements 4.7, 6.7). */
   push(repoId: number, ref: string): Promise<void> {
     return this.queue.run(async () => {
-      const { db, gh } = this.deps;
+      const { db } = this.deps;
       const row = await db.repo.findUnique({ where: { id: repoId }, include: { realm: true } });
       if (!row || row.realmId !== this.realmId || ref !== `refs/heads/${row.defaultBranch}` || !row.realm.installationId) return;
-      const changed = await refreshTree(db, gh, row.realm.installationId, repoId);
+      const changed = await refreshTree(db, this.gh, row.realm.installationId, repoId);
       if (!changed) return;
       const repo = this.repoById(repoId) ?? { id: row.id, name: row.name, fullName: row.fullName, defaultBranch: row.defaultBranch, private: row.private };
       let state = this.ghosts.get(repo.id) ?? EMPTY_GHOSTS;
@@ -730,14 +690,14 @@ export class RealmHost {
    */
   greenPush(repoId: number, sha: string): Promise<void> {
     return this.queue.run(async () => {
-      const { db, gh } = this.deps;
+      const { db } = this.deps;
       const repo = this.repoById(repoId);
       if (!repo) return;
       const before = this.loot.get(repo.id) ?? EMPTY_LOOT;
       if (sha in before.grants) return;
       const realm = await db.realm.findUnique({ where: { id: this.realmId } });
       if (!realm?.installationId) return;
-      const checks = await gh.commitChecks(realm.installationId, repo, sha);
+      const checks = await this.gh.commitChecks(realm.installationId, repo, sha);
       if (!checks.green) return;
       const authorId = await this.playerByLogin(checks.authorLogin ?? undefined);
       const wr = this.runtime.sim.world.repos[repo.name];
@@ -779,12 +739,94 @@ export class RealmHost {
   }
 }
 
+/* ================= Rows and writes (shared with the persist-only path in offline.ts) ================= */
+
+/** A repository's Ghost state from its stored rows. */
+export function ghostStateOf(r: { testFiles: { testFile: string; lastRunAt: bigint; lastRunId: string }[]; ghosts: { testId: string; testFile: string; message: string; claimantId: string | null; claimedAt: Date | null }[] }): GhostState {
+  return {
+    files: Object.fromEntries(r.testFiles.map((f) => [f.testFile, { runAt: Number(f.lastRunAt), runId: f.lastRunId }])),
+    ghosts: Object.fromEntries(r.ghosts.map((x) => [x.testId, { testId: x.testId, testFile: x.testFile, message: x.message, ...(x.claimantId ? { claimantId: x.claimantId, claimedAt: x.claimedAt?.getTime() ?? 0 } : {}) }])),
+  };
+}
+
+export function issueEventOf(gi: GhIssue): IssueEvent {
+  return { number: gi.number, title: gi.title, state: gi.state, labels: gi.labels, body: gi.body, url: gi.url, updatedAt: gi.updatedAt, ...(gi.closedBy ? { closedBy: gi.closedBy } : {}), ...(gi.closedAt !== undefined ? { closedAt: gi.closedAt } : {}) };
+}
+
+export function prEventOf(repo: { defaultBranch: string }, p: GhPull): PrEvent {
+  return { number: p.number, title: p.title, state: p.state, toDefault: p.baseRef === repo.defaultBranch, headSha: p.headSha, url: p.url, updatedAt: p.updatedAt };
+}
+
+export async function writeGhosts(tx: Tx, repoId: number, before: GhostState, after: GhostState): Promise<void> {
+  for (const [file, run] of Object.entries(after.files)) {
+    const prev = before.files[file];
+    if (prev && prev.runAt === run.runAt && prev.runId === run.runId) continue;
+    await tx.testFileState.upsert({
+      where: { repoId_testFile: { repoId, testFile: file } },
+      create: { repoId, testFile: file, lastRunAt: BigInt(run.runAt), lastRunId: run.runId },
+      update: { lastRunAt: BigInt(run.runAt), lastRunId: run.runId },
+    });
+  }
+  const goneFiles = Object.keys(before.files).filter((f) => !(f in after.files));
+  if (goneFiles.length) await tx.testFileState.deleteMany({ where: { repoId, testFile: { in: goneFiles } } });
+  const gone = Object.keys(before.ghosts).filter((id) => !(id in after.ghosts));
+  if (gone.length) await tx.ghost.deleteMany({ where: { repoId, testId: { in: gone } } });
+  for (const g of Object.values(after.ghosts)) {
+    if (JSON.stringify(before.ghosts[g.testId]) === JSON.stringify(g)) continue;
+    const data = { testFile: g.testFile, message: g.message, claimantId: g.claimantId ?? null, claimedAt: g.claimedAt !== undefined ? new Date(g.claimedAt) : null };
+    await tx.ghost.upsert({ where: { repoId_testId: { repoId, testId: g.testId } }, create: { repoId, testId: g.testId, ...data }, update: data });
+  }
+}
+
+export async function writeIssues(tx: Tx, repoId: number, before: GremlinState, after: GremlinState): Promise<void> {
+  for (const r of Object.values(after.issues)) {
+    if (JSON.stringify(before.issues[r.number]) === JSON.stringify(r)) continue;
+    const data = {
+      title: r.title,
+      state: r.state,
+      labels: r.labels,
+      roomHint: r.roomHint,
+      url: r.url,
+      updatedAt: BigInt(r.updatedAt),
+      version: r.version,
+      closedBy: r.closedBy ?? null,
+      closedAt: r.closedAt !== undefined ? BigInt(r.closedAt) : null,
+      claimantId: r.claimantId ?? null,
+      claimedAt: r.claimedAt !== undefined ? new Date(r.claimedAt) : null,
+    };
+    await tx.issue.upsert({ where: { repoId_number: { repoId, number: r.number } }, create: { repoId, number: r.number, ...data }, update: data });
+  }
+}
+
+export async function writePulls(tx: Tx, repoId: number, before: LichState, after: LichState): Promise<void> {
+  for (const p of Object.values(after.prs)) {
+    if (JSON.stringify(before.prs[p.number]) === JSON.stringify(p)) continue;
+    const data = {
+      title: p.title,
+      state: p.state,
+      toDefault: p.toDefault,
+      headSha: p.headSha,
+      url: p.url,
+      updatedAt: BigInt(p.updatedAt),
+      version: p.version,
+      lastRunAt: p.lastRun ? BigInt(p.lastRun.runAt) : null,
+      lastRunId: p.lastRun?.runId ?? null,
+      failing: p.failing ?? undefined,
+      fallbackChecks: p.fallbackChecks ?? null,
+      hp: p.hp,
+      maxHp: p.maxHp,
+      status: p.status,
+    };
+    await tx.pullRequest.upsert({ where: { repoId_number: { repoId, number: p.number } }, create: { repoId, number: p.number, ...data }, update: data });
+  }
+}
+
 /** Whether a Player's stored settings opt them in to the leaderboard (default off). */
 function optedInOf(settings: unknown): boolean {
   return !!settings && typeof settings === "object" && (settings as { leaderboard?: unknown }).leaderboard === true;
 }
 
-function issueRow(x: { number: number; title: string; state: string; labels: string[]; roomHint: string; url: string; updatedAt: bigint; version: string; closedBy: string | null; closedAt: bigint | null; claimantId: string | null; claimedAt: Date | null }): IssueRec {
+export function issueRow(x: { number: number; title: string; state: string; labels: string[]; roomHint: string; url: string; updatedAt: bigint; version: string; closedBy: string | null; closedAt: bigint | null; claimantId: string | null; claimedAt: Date | null }): IssueRec {
   return {
     number: x.number,
     title: x.title,
@@ -800,7 +842,7 @@ function issueRow(x: { number: number; title: string; state: string; labels: str
   };
 }
 
-function prRow(x: { number: number; title: string; state: string; toDefault: boolean; headSha: string; url: string; updatedAt: bigint; version: string; lastRunAt: bigint | null; lastRunId: string | null; failing: unknown; fallbackChecks: number | null; hp: number; maxHp: number; status: string }): PrRec {
+export function prRow(x: { number: number; title: string; state: string; toDefault: boolean; headSha: string; url: string; updatedAt: bigint; version: string; lastRunAt: bigint | null; lastRunId: string | null; failing: unknown; fallbackChecks: number | null; hp: number; maxHp: number; status: string }): PrRec {
   return {
     number: x.number,
     title: x.title,

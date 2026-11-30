@@ -16,7 +16,7 @@ const EnvSchema = z.object({
   CLIENT_ORIGIN: z.string().default("http://localhost:5173"),
   /** This server's public URL, for the GitHub sign-in callback. */
   SERVER_URL: z.string().url().default("http://localhost:8787"),
-  /** Signs session and guest tokens. Required in production (at least 32 characters). */
+  /** Signs session and guest tokens (at least 32 characters). Required in production, with a GitHub App, or with a database that isn't local. */
   JWT_SECRET: z.string().min(32).optional(),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
   /** PostgreSQL. Without it the server runs the Demo_Realm only. */
@@ -53,6 +53,21 @@ export type Env = Omit<z.infer<typeof EnvSchema>, "JWT_SECRET"> & {
   webhookSecret: string | null;
 };
 
+/** Whether a PostgreSQL URL points at this machine: a loopback host or a local Unix socket. */
+export function isLocalDatabase(url: string): boolean {
+  const local = (h: string) => h === "localhost" || h === "::1" || /^127(\.\d{1,3}){3}$/.test(h);
+  try {
+    const u = new URL(url);
+    const host = u.hostname.replace(/^\[|\]$/g, "");
+    if (host) return local(host);
+    // postgresql:///db?host=/tmp is a Unix socket on this machine.
+    const socket = u.searchParams.get("host") ?? "";
+    return socket === "" || socket.startsWith("/") || local(socket);
+  } catch {
+    return false;
+  }
+}
+
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const parsed = EnvSchema.safeParse(source);
   if (!parsed.success) {
@@ -60,9 +75,6 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     throw new Error(`Invalid server environment: ${fields}`);
   }
   const env = parsed.data;
-  if (env.NODE_ENV === "production" && !env.JWT_SECRET) throw new Error("JWT_SECRET must be set in production (at least 32 characters).");
-  // Development and tests get a fixed, obviously non-secret key.
-  const JWT_SECRET = env.JWT_SECRET ?? "dev-only-secret-do-not-use-in-production-0000";
   const origins = env.CLIENT_ORIGIN.split(",").map((s) => s.trim().replace(/\/$/, "")).filter(Boolean);
   const keys = [env.GITHUB_APP_ID, env.GITHUB_APP_SLUG, env.GITHUB_APP_CLIENT_ID, env.GITHUB_APP_CLIENT_SECRET, env.GITHUB_APP_PRIVATE_KEY, env.GITHUB_WEBHOOK_SECRET];
   const someSet = keys.some(Boolean);
@@ -86,5 +98,11 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     : null;
   const githubFixture = env.GITHUB_FIXTURE === "1";
   if (githubFixture && env.NODE_ENV === "production") throw new Error("GITHUB_FIXTURE cannot be used in production.");
+  // Sessions signed with a key anyone can read would let anyone sign in as anyone: a real key
+  // is needed in production, with a GitHub App, or with a database that isn't on this machine.
+  const why = env.NODE_ENV === "production" ? "in production" : github ? "when a GitHub App is configured" : env.DATABASE_URL && !isLocalDatabase(env.DATABASE_URL) ? "when DATABASE_URL isn't on this machine" : null;
+  if (why && !env.JWT_SECRET) throw new Error(`JWT_SECRET must be set ${why} (at least 32 characters).`);
+  // Local development and tests (fixture GitHub, local database) get a fixed, obviously non-secret key.
+  const JWT_SECRET = env.JWT_SECRET ?? "dev-only-secret-do-not-use-in-production-0000";
   return { ...env, JWT_SECRET, origins, clientUrl: origins[0] ?? "http://localhost:5173", github, githubFixture, webhookSecret: github?.webhookSecret ?? env.GITHUB_WEBHOOK_SECRET ?? null };
 }

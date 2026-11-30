@@ -1,7 +1,10 @@
-import type { NextFunction, Request, Response } from "express";
+import type { NextFunction, Request, RequestHandler, Response } from "express";
+import { rateLimit } from "express-rate-limit";
 import type { z } from "zod";
 import { issuesOf } from "@reporealm/shared/schemas";
+import { verifyRepoToken, type RepoTokenInfo } from "../auth/repoTokens.ts";
 import type { SessionClaims, TokenService } from "../auth/tokens.ts";
+import type { Db } from "../db.ts";
 import { HttpError } from "../realms/RealmHost.ts";
 import { QueueFullError } from "../runtime/EventQueue.ts";
 
@@ -23,6 +26,37 @@ export function parseBody<T>(schema: z.ZodType<T>, req: Request, res: Response):
 }
 
 export type SessionRequest = Request & { session: SessionClaims };
+export type TokenRequest = Request & { repoToken: RepoTokenInfo };
+
+/**
+ * The front of every Repo_Token route, in order: a per-address limit (made-up bearer strings
+ * all share it), the token check, then a per-token limit keyed on the verified token. Routes
+ * parse their bodies only after these, so an unknown token never gets a body read.
+ */
+export function repoTokenGate(deps: { db: Db; log: { error: (o: object, m: string) => void }; prefix: string; perIp: number; perToken: number }): RequestHandler[] {
+  const { db, log, prefix } = deps;
+  const perIp = rateLimit({ windowMs: 60_000, limit: deps.perIp, standardHeaders: "draft-8", legacyHeaders: false, identifier: `${prefix}-ip` });
+  const perToken = rateLimit({
+    windowMs: 60_000,
+    limit: deps.perToken,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    identifier: `${prefix}-token`,
+    keyGenerator: (req) => `${prefix}:${(req as TokenRequest).repoToken.id}`,
+  });
+  const auth: RequestHandler = async (req, res, next) => {
+    try {
+      const t = bearer(req);
+      const info = t ? await verifyRepoToken(db, t) : null;
+      if (!info) return sendError(res, 401, "unauthorized", "Missing, unknown, or revoked Repo_Token. Run `rr login`.");
+      (req as TokenRequest).repoToken = info;
+      next();
+    } catch (err) {
+      handleError(res, err, log);
+    }
+  };
+  return [perIp, auth, perToken];
+}
 
 /** Require a signed-in Player (not a Guest). */
 export function requireSession(tokens: TokenService) {

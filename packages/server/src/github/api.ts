@@ -95,6 +95,60 @@ export interface GitHubApi {
    * check suite that ran completed with success, neutral, or skipped.
    */
   commitChecks(installationId: number, repo: GhRepo, sha: string): Promise<GhCommitChecks>;
+  /**
+   * Who may claim a commit (MCP `apply_commit_damage`): its author's login, and the authors of
+   * open pull requests whose head it is. Null when GitHub doesn't know the commit.
+   */
+  commitAuthor(installationId: number, repo: GhRepo, sha: string): Promise<GhCommitAuthor | null>;
+}
+
+export interface GhCommitAuthor {
+  /** The commit author's GitHub login, when GitHub links the commit to an account. */
+  login: string | null;
+  /** Authors of open pull requests whose head commit this is. */
+  openPrAuthors: string[];
+}
+
+/** How long one GitHub call may take before it is abandoned, so it can't stall a Realm's Event_Queue. */
+export const GITHUB_TIMEOUT_MS = 20_000;
+
+/** Reject when `call` hasn't settled after `ms` (the call itself is abandoned, not cancelled). */
+export function withTimeout<T>(call: Promise<T>, ms: number, what: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`GitHub call timed out after ${ms} ms: ${what}`)), ms);
+  });
+  return Promise.race([call, expired]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * The same GitHub API with every call (pagination, retries, and rate-limit waits included)
+ * abandoned after `ms`, for use from a Realm's serial Event_Queue. `tree` is passed through:
+ * its git steps stop after GIT_TIMEOUT_MS without output and its API call after GITHUB_TIMEOUT_MS.
+ */
+export function timedGitHub(gh: GitHubApi, ms = GITHUB_TIMEOUT_MS): GitHubApi {
+  const t = <T>(what: string, call: Promise<T>) => withTimeout(call, ms, what);
+  return {
+    kind: gh.kind,
+    installUrl: () => gh.installUrl(),
+    authorizeUrl: (state, redirectUri) => gh.authorizeUrl(state, redirectUri),
+    exchangeCode: (code, redirectUri) => t("exchangeCode", gh.exchangeCode(code, redirectUri)),
+    user: (token) => t("user", gh.user(token)),
+    userInstallations: (token) => t("userInstallations", gh.userInstallations(token)),
+    installation: (id) => t("installation", gh.installation(id)),
+    members: (id, account) => t("members", gh.members(id, account)),
+    teams: (id, org) => t("teams", gh.teams(id, org)),
+    teamMembers: (id, org, slug) => t("teamMembers", gh.teamMembers(id, org, slug)),
+    teamRepos: (id, org, slug) => t("teamRepos", gh.teamRepos(id, org, slug)),
+    installationRepos: (id) => t("installationRepos", gh.installationRepos(id)),
+    permission: (id, repo, login) => t("permission", gh.permission(id, repo, login)),
+    tree: (id, repo) => gh.tree(id, repo),
+    openIssues: (id, repo) => t("openIssues", gh.openIssues(id, repo)),
+    openPulls: (id, repo) => t("openPulls", gh.openPulls(id, repo)),
+    failedChecks: (id, repo, suiteId) => t("failedChecks", gh.failedChecks(id, repo, suiteId)),
+    commitChecks: (id, repo, sha) => t("commitChecks", gh.commitChecks(id, repo, sha)),
+    commitAuthor: (id, repo, sha) => t("commitAuthor", gh.commitAuthor(id, repo, sha)),
+  };
 }
 
 export interface GhCommitChecks {

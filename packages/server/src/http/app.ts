@@ -45,8 +45,9 @@ export function createApp(deps: AppDeps) {
 
   // Webhooks verify the raw body, so they come before the JSON parser.
   if (db) app.use(webhookRoutes({ db, realms, secret: env.webhookSecret, log }));
-  // Test runs can be large; their router parses its own bodies with a higher limit.
+  // Repo_Token routes check the token before reading a body, so they parse their own (test runs can be large).
   if (db) app.use(ingestRoutes({ db, realms, log }));
+  if (db && gh) app.use(mcpRoutes({ db, realms, log }));
   app.use(express.json({ limit: "64kb" }));
 
   app.get("/healthz", (_req, res) => {
@@ -62,7 +63,6 @@ export function createApp(deps: AppDeps) {
 
   if (db && gh) app.use(authRoutes({ env, tokens, db, gh, realms, device: deps.device, loginCodes: deps.loginCodes, log }));
   if (db && gh) app.use(guildRoutes({ tokens, realms, log }));
-  if (db && gh) app.use(mcpRoutes({ db, realms, log }));
   else {
     app.get("/auth/github/login", (_req, res) => {
       res.redirect(302, `${env.clientUrl}/?login_error=not_configured`);
@@ -79,7 +79,8 @@ export function createApp(deps: AppDeps) {
       const realmId = typeof req.query.realm === "string" ? req.query.realm : "demo";
       if (!AREA_ID.test(id) || !REALM_ID.test(realmId)) return sendError(res, 404, "not_found", "No such Area.");
       if (claims.role === "guest" && realmId !== "demo") return sendError(res, 403, "guest_forbidden", "Guests can only visit the Demo Realm.");
-      const sim = realmId === "demo" ? realms.demo.sim : (await realms.host(realmId))?.runtime.sim;
+      // A GitHub Realm is loaded only for one of its members (never just because someone asked).
+      const sim = realmId === "demo" ? realms.demo.sim : (await realms.hostForMember(realmId, claims.sub))?.runtime.sim;
       if (!sim || !sim.hasArea(id)) return sendError(res, 404, "not_found", "No such Area.");
       if (realmId !== "demo") {
         // A layout shows a repository's folders: only for Players who may be there (rule 5).

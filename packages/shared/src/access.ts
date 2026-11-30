@@ -59,3 +59,11 @@ export function canSeeGuild(f: AccessFacts, guildId: string): boolean {
   if (f.guildsOf.has(guildId)) return true;
   return f.realmMember && (f.foyer[guildId] ?? "hidden") !== "hidden";
 }
+
+/**
+ * Whether every member of the Realm may see a Guild, so it can be named on shared world
+ * state (entities aren't per viewer): exactly when a member of no Guild could see it.
+ */
+export function guildIsPublic(foyer: Readonly<Record<string, FoyerSetting>>, guildId: string): boolean {
+  return canSeeGuild({ isGuest: false, realmIsDemo: false, realmMember: true, guildsOf: new Set(), readableRepos: new Set(), foyer, admittedByKnock: new Set() }, guildId);
+}

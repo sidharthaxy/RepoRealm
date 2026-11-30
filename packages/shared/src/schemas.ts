@@ -108,6 +108,60 @@ export const LintRunSchema = z.object({
 });
 export type LintRunInput = z.infer<typeof LintRunSchema>;
 
+/* ---------------- GitHub webhooks (GitHub → Server, after the signature check) ---------------- */
+
+const ghId = z.number().int().positive();
+const ghDate = z.string().max(40).refine((s) => !Number.isNaN(Date.parse(s)), "must be a date");
+const ghSha = z.string().regex(/^[0-9a-f]{40,64}$/);
+
+/** The fields the Server reads from a webhook payload; anything else in it is dropped. */
+export const GitHubWebhookSchema = z.object({
+  action: z.string().max(100).optional(),
+  installation: z.object({ id: ghId, account: z.object({ id: ghId }).optional() }).optional(),
+  repository: z.object({ id: ghId, owner: z.object({ id: ghId }).optional() }).optional(),
+  organization: z.object({ id: ghId }).optional(),
+  ref: z.string().max(300).optional(),
+  sender: z.object({ login: z.string().min(1).max(100) }).optional(),
+  issue: z
+    .object({
+      number: ghId,
+      title: z.string().max(1000),
+      state: z.string().max(20),
+      labels: z.array(z.union([z.string().max(200), z.object({ name: z.string().max(200).optional() })])).max(200),
+      body: z.string().max(1_000_000).nullable().optional(),
+      html_url: z.string().max(500),
+      updated_at: ghDate,
+      closed_at: ghDate.nullable().optional(),
+      closed_by: z.object({ login: z.string().max(100) }).nullable().optional(),
+      pull_request: z.unknown().optional(),
+    })
+    .optional(),
+  pull_request: z
+    .object({
+      number: ghId,
+      title: z.string().max(1000),
+      state: z.string().max(20),
+      merged: z.boolean().nullable().optional(),
+      merged_at: ghDate.nullable().optional(),
+      base: z.object({ ref: z.string().min(1).max(300) }),
+      head: z.object({ sha: ghSha }),
+      html_url: z.string().max(500),
+      updated_at: ghDate,
+    })
+    .optional(),
+  check_suite: z
+    .object({
+      id: ghId,
+      status: z.string().max(40).nullable().optional(),
+      conclusion: z.string().max(40).nullable().optional(),
+      head_branch: z.string().max(300).nullable().optional(),
+      head_sha: ghSha.optional(),
+      pull_requests: z.array(z.object({ number: ghId })).max(500).optional(),
+    })
+    .optional(),
+});
+export type GitHubWebhook = z.infer<typeof GitHubWebhookSchema>;
+
 /** Format zod issues for an `invalid_payload` error without echoing the input back. */
 export function issuesOf(err: z.ZodError): string[] {
   return err.issues.slice(0, 5).map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`);

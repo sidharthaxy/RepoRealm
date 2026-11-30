@@ -2,8 +2,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { App, Octokit } from "octokit";
 import type { GitHubAppEnv } from "../env.ts";
-import type { GhAccount, GhCommitChecks, GhIssue, GhPermission, GhPull, GhRepo, GhTeam, GhTreeFile, GhUser, GitHubApi } from "./api.ts";
+import { GITHUB_TIMEOUT_MS, type GhAccount, type GhCommitAuthor, type GhCommitChecks, type GhIssue, type GhPermission, type GhPull, type GhRepo, type GhTeam, type GhTreeFile, type GhUser, type GitHubApi } from "./api.ts";
 import { lastModifiedTimes } from "./mirror.ts";
+
+/** `fetch` that gives up after GITHUB_TIMEOUT_MS, so one slow GitHub call can't stall a Realm's Event_Queue. */
+function timedFetch(url: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> {
+  const timeout = AbortSignal.timeout(GITHUB_TIMEOUT_MS);
+  return fetch(url, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout });
+}
+
+const TimedOctokit = Octokit.defaults({ request: { fetch: timedFetch } });
 
 /** The RepoRealm GitHub App. Every call is a read (architecture rule 6). */
 export class AppGitHub implements GitHubApi {
@@ -14,7 +22,8 @@ export class AppGitHub implements GitHubApi {
     private cfg: GitHubAppEnv,
     private mirrorDir = join(tmpdir(), "reporealm-mirrors"),
   ) {
-    this.app = new App({ appId: cfg.appId, privateKey: cfg.privateKey, oauth: { clientId: cfg.clientId, clientSecret: cfg.clientSecret } });
+    // Every request (as the App, an installation, or a user) gives up after GITHUB_TIMEOUT_MS.
+    this.app = new App({ appId: cfg.appId, privateKey: cfg.privateKey, oauth: { clientId: cfg.clientId, clientSecret: cfg.clientSecret }, Octokit: TimedOctokit });
   }
 
   installUrl(): string {
@@ -36,12 +45,12 @@ export class AppGitHub implements GitHubApi {
   }
 
   async user(userToken: string): Promise<GhUser> {
-    const { data } = await new Octokit({ auth: userToken }).rest.users.getAuthenticated();
+    const { data } = await new TimedOctokit({ auth: userToken }).rest.users.getAuthenticated();
     return { id: data.id, login: data.login, name: data.name ?? null, avatarUrl: data.avatar_url ?? null };
   }
 
   async userInstallations(userToken: string): Promise<{ id: number; account: GhAccount }[]> {
-    const kit = new Octokit({ auth: userToken });
+    const kit = new TimedOctokit({ auth: userToken });
     const list = await kit.paginate(kit.rest.apps.listInstallationsForAuthenticatedUser, { per_page: 100 });
     return list.flatMap((i) => (i.account && "login" in i.account ? [{ id: i.id, account: account(i.account) }] : []));
   }
@@ -150,6 +159,21 @@ export class AppGitHub implements GitHubApi {
     if (!green) return { green: false, authorLogin: null, changedFiles: [] };
     const { data } = await kit.rest.repos.getCommit({ owner, repo: name, ref: sha, per_page: 300 });
     return { green, authorLogin: data.author && "login" in data.author ? data.author.login : null, changedFiles: (data.files ?? []).map((f) => f.filename) };
+  }
+
+  async commitAuthor(installationId: number, r: GhRepo, sha: string): Promise<GhCommitAuthor | null> {
+    const kit = await this.kit(installationId);
+    const [owner, name] = r.fullName.split("/") as [string, string];
+    try {
+      const { data } = await kit.rest.repos.getCommit({ owner, repo: name, ref: sha, per_page: 1 });
+      const pulls = await kit.rest.repos.listPullRequestsAssociatedWithCommit({ owner, repo: name, commit_sha: sha, per_page: 100 });
+      const openPrAuthors = pulls.data.filter((p) => p.state === "open" && p.head.sha === sha && p.user).map((p) => p.user!.login);
+      return { login: data.author && "login" in data.author ? data.author.login : null, openPrAuthors };
+    } catch (err) {
+      const status = (err as { status?: number }).status;
+      if (status === 404 || status === 422) return null;
+      throw err;
+    }
   }
 }
 

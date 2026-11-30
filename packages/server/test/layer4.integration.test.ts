@@ -180,8 +180,16 @@ describe.skipIf(!DB_URL)("Layer 4: Familiars over ACP and the MCP tools (databas
     expect((await h.post("/api/mcp/nope", token, {})).status).toBe(404);
     expect((await h.post("/api/mcp/get_dungeon_state", "rr_bad", {})).status).toBe(401);
 
-    // A commit claim credits the Merge_Lich damage of a later PR run to the agent's Player.
+    // A commit claim credits the Merge_Lich damage of a later PR run to the agent's Player:
+    // only for a commit GitHub shows Mira (the token's Player) as the author of.
     const sha = "e".repeat(40);
+    const theirs = "f".repeat(40);
+    const web = h.gh.org.repos.find((r) => r.fullName === REPO)!;
+    web.commits[sha] = { author: "mira", files: ["src/lib/brew.ts"], green: false };
+    web.commits[theirs] = { author: "tobias", files: ["src/lib/brew.ts"], green: false };
+    expect((await h.post("/api/mcp/apply_commit_damage", token, { repo: REPO, commitSha: theirs })).status).toBe(403);
+    expect((await h.post("/api/mcp/apply_commit_damage", token, { repo: REPO, commitSha: "0".repeat(40) })).status).toBe(403);
+    expect(await h.db.agentCommitClaim.count()).toBe(0);
     expect(await (await h.post("/api/mcp/apply_commit_damage", token, { repo: REPO, commitSha: sha })).json()).toMatchObject({ ok: true });
     expect(await h.db.agentCommitClaim.count()).toBe(1);
     const repo = { id: 7001, owner: { id: 9001 } };
@@ -190,7 +198,7 @@ describe.skipIf(!DB_URL)("Layer 4: Familiars over ACP and the MCP tools (databas
     await h.webhook("pull_request", { action: "opened", pull_request: pull, repository: repo, installation }, "l4-pr-1");
     const prRun = (failing: boolean) => ({ ...testRun(failing ? "fail" : "pass"), commitSha: sha, prNumber: 77 });
     const tobias = await h.repoToken(await h.signIn("tobias"));
-    await h.post("/api/test-runs", tobias, prRun(true));
+    expect((await h.post("/api/test-runs", tobias, prRun(true))).status).toBe(202);
     await m.until(() => m.entities().some((e: Entity) => e.kind === "lich"), 3000, "Lich");
     // The claim alone did no damage.
     expect((m.entities().find((e) => e.kind === "lich") as Entity & { hp: number }).hp).toBe(1);

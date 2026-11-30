@@ -14,6 +14,8 @@ interface Pending {
   deviceCode: string;
   userCode: string;
   label: string;
+  /** When `rr login` asked (epoch ms). */
+  createdAt: number;
   expiresAt: number;
   lastPollAt: number;
   /** Set once approved; handed out on the next poll, then forgotten. */
@@ -43,17 +45,20 @@ export class DeviceFlow {
       const pick = () => Array.from({ length: 4 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
       userCode = `${pick()}-${pick()}`;
     } while (this.byUser.has(userCode));
-    const p: Pending = { deviceCode, userCode, label: label.slice(0, 80) || "rr CLI", expiresAt: this.now() + EXPIRES_MS, lastPollAt: 0 };
+    const p: Pending = { deviceCode, userCode, label: label.slice(0, 80) || "rr CLI", createdAt: this.now(), expiresAt: this.now() + EXPIRES_MS, lastPollAt: 0 };
     this.byDevice.set(deviceCode, p);
     this.byUser.set(userCode, p);
     return { deviceCode, userCode, expiresIn: EXPIRES_MS / 1000, interval: POLL_INTERVAL_S };
   }
 
-  /** The pending login for a user code typed in the browser (case and dash insensitive). */
-  lookup(userCode: string): { label: string } | null {
+  /**
+   * The pending login for a user code typed in the browser (case and dash insensitive): the
+   * terminal that asked and when, so the Player can tell it is theirs before approving.
+   */
+  lookup(userCode: string): { label: string; createdAt: string } | null {
     const p = this.byUser.get(normalize(userCode));
     if (!p || p.expiresAt < this.now() || p.result || p.denied) return null;
-    return { label: p.label };
+    return { label: p.label, createdAt: new Date(p.createdAt).toISOString() };
   }
 
   approve(userCode: string, result: { token: string; realmId: string; realmName: string }): boolean {
