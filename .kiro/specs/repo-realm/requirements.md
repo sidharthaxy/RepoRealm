@@ -12,9 +12,9 @@ This specification covers the Kiroween 2026 build (category Frankenstein; deadli
 
 ### Scope
 
-In scope: everything in Requirements 1–27.
+In scope: everything in Requirements 1–35. Requirements 28–35 (music and sound, the Guild leaderboard, Loot_Buffs, War_Rooms, Terminal_Streams, Diff_Views, History_Replay, and headless Familiars in CI) were cut from an earlier draft and are back in scope.
 
-Out of scope for this build, by product principle 5 ("link, don't rebuild") or for time: a shared diff viewer (link to the pull request instead), terminal streaming, history replay of a Crypt, manually created Alliances and War Rooms, and headless agent runs in CI. Proximity voice (Requirement 25) is wanted but may be cut if time runs short.
+The Diff_View and the leaderboard are built to fit the product principles: the Diff_View is read-only and always links to the pull request on GitHub, where review happens; the leaderboard counts only XP from finished work and shows only Players who opt in. Proximity voice (Requirement 25) is wanted but may be cut if time runs short.
 
 ---
 
@@ -52,7 +52,14 @@ Out of scope for this build, by product principle 5 ("link, don't rebuild") or f
 - **MCP_Server**: The stdio Model Context Protocol server that gives Kiro agents RepoRealm tools.
 - **Repo_Token**: A Realm-scoped secret for the CLI, Familiar_Bridge, and MCP_Server.
 - **Encounter**: A prompt when two Players come within range in the Tavern. **Adventurer_Card**: a Player's profile card. **Table**: a Tavern seating zone with a topic sign. **Signal_Flare**: a call for help. **Sealed_Chamber**: a focus mode that suppresses social prompts.
-- **Alliance**: A link between two Guilds that share a repository.
+- **Alliance**: A link between two Guilds: automatic when they share a repository, or manual when both Guildmasters agree. A manual Alliance has a **War_Room**: an Area for members of both Guilds with its own chat and a Bounty_Board filtered by one label.
+- **Leaderboard**: A Guild's ranking of opted-in members by XP from the XP_Ledger.
+- **Loot_Chest**: A chest in a Room that each Player may open once for XP. **Loot_Buff**: a timed blessing for the author of a green default-branch push.
+- **Terminal_Stream**: A command's live output shared by `rr stream` with the streamer's Room, read-only for viewers.
+- **Diff_View**: A read-only diff of one file opened in a Room for everyone there.
+- **Repo_Mirror**: The Server's blobless git clone of a repository.
+- **History_Replay**: A per-Player view of a Crypt as it was at a past default-branch commit, chosen with the **History_Slider**. **State_Snapshot**: the enemies of a Crypt recorded at a commit.
+- **Headless_Familiar**: A Familiar_Bridge run without a terminal (for example in CI) that takes one summon and answers Permission_Requests from an allowlist.
 - **Resident**: A scripted character of the world who is not a Player (the barkeep and the witches).
 - **Demo_Realm**: The bundled Realm "Hollowmere Inc." for Guests. **Demo_Director**: the server component that drives its scripted activity.
 - **Sprite_Forge**: The client code that generates every tile, prop, character, monster, icon, and UI frame.
@@ -410,3 +417,106 @@ Out of scope for this build, by product principle 5 ("link, don't rebuild") or f
 3. THE Client SHALL load the title screen without the world renderer and load the world when the Player enters.
 4. THE Server SHALL show webhook results within 5 seconds.
 5. THE deployed Client and Server SHALL stay reachable through 29 January 2027, with the Demo_Realm warm on boot.
+
+### Requirement 28: Music and sound
+
+**User Story:** As a player, I want the world to sound like the place I'm in, and to turn it down when I'm working.
+
+#### Acceptance Criteria
+
+1. THE Client SHALL play a looping music track per Area kind (Tavern, Guild_Hall and Foyer, Crypt, Haunted_Forest, War_Room) and a title track before entering the world, crossfading over 1.5 seconds on each Transition.
+2. WHILE a Merge_Lich is active in the Player's Crypt, THE Client SHALL play the Lich fight track; WHILE a Blood_Moon_Hunt runs in the Player's Forest, the hunt track; WHILE the History_Slider is open, the history track.
+3. THE Client SHALL play short stingers when a Ghost is banished, a Merge_Lich is defeated, the Vault opens, and the Player gains a level, lowering the music underneath them.
+4. THE Client SHALL play sound effects generated in code for a Ghost rising, Merge_Lich damage, a Spike_Trap hit, a Signal_Flare, Familiar actions and Permission_Requests, chat, and an encounter; and a hearth crackle near lit fires that stops when the fire is out.
+5. THE Client SHALL offer separate music and effects volumes and a mute switch in Settings, remember them on the device, and start audio only after the Player's first interaction with the page.
+6. IF a music file is missing or fails to load, THEN THE Client SHALL stay silent for that track without errors.
+7. THE music files SHALL be listed with their source in `assets/LICENSES.md`.
+
+### Requirement 29: Guild leaderboard
+
+**User Story:** As a developer, I want to see who on my team has finished the most work, if they want to be seen.
+
+#### Acceptance Criteria
+
+1. THE Guild_Hall SHALL show a leaderboard of the Guild's members ranked by XP from the XP_Ledger, updated within 5 seconds of an award.
+2. A Player SHALL appear on a leaderboard only after opting in from Settings; the default SHALL be off for GitHub Players.
+3. THE leaderboard SHALL rank only XP from finished work (Requirement 10) and SHALL NOT show presence, time online, or activity counts.
+4. A Guildmaster SHALL be able to turn the Guild's leaderboard off; WHEN it is off, THE Client SHALL show no ranking for that Guild.
+5. THE leaderboard SHALL be visible to Guild members and to visitors in the Foyer only when the Guild's Foyer_Setting is `open`.
+
+### Requirement 30: Loot_Buffs and chests
+
+**User Story:** As a developer, I want a small reward when I land a clean change on the main branch.
+
+#### Acceptance Criteria
+
+1. WHEN every check suite on a commit pushed to the default branch completes successfully, THE Server SHALL grant the commit's author (matched to a Player by GitHub login) a Loot_Buff for 30 minutes and spawn a Loot_Chest in the Room with the most changed files of that push.
+2. WHILE a Player has a Loot_Buff, THE Client SHALL show a golden aura on their character and a badge on their Adventurer_Card, and Spike_Traps SHALL NOT take their HP.
+3. THE Server SHALL grant at most one Loot_Buff and one Loot_Chest per commit, however many times the event arrives.
+4. A Loot_Buff SHALL NOT award XP by itself; opening a chest SHALL award chest XP once per Player per chest (Requirement 10.2).
+
+### Requirement 31: Manual Alliances and War_Rooms
+
+**User Story:** As a Guildmaster, I want a shared room with another team for a project we're doing together.
+
+#### Acceptance Criteria
+
+1. A Guildmaster SHALL be able to propose a manual Alliance to another Guild visible to them, with a name and an optional issue label; WHEN a Guildmaster of the other Guild accepts within 7 days, THE Server SHALL create the Alliance and its War_Room.
+2. THE War_Room SHALL be enterable only by members of the two Guilds, through the Waystone_Directory and a door in each Guild_Hall, and SHALL have its own chat channel.
+3. THE War_Room's Bounty_Board SHALL list open issues with the Alliance's label in repositories of either Guild, filtered to those the viewing Player can read, and Roll_the_Dice SHALL pick only from that list.
+4. THE Server SHALL NOT grant repository access through any Alliance; a Player in a War_Room SHALL enter a Crypt only under Requirement 2.
+5. A Guildmaster of either Guild SHALL be able to dissolve the Alliance; WHEN it is dissolved or a Player leaves both Guilds, THE Server SHALL move Players out of the War_Room to their own Guild_Hall.
+6. THE Demo_Realm SHALL include one manual Alliance between Frontend and Backend with a War_Room.
+
+### Requirement 32: Terminal_Stream
+
+**User Story:** As a developer, I want to share a command's live output with my Room, so we can watch a build or test run together.
+
+#### Acceptance Criteria
+
+1. WHEN a developer runs `rr stream -- <command>`, THE CLI SHALL run the command locally, show its output in the terminal as usual, and forward only that command's output to the Server over an authenticated connection with a personal Repo_Token.
+2. THE CLI SHALL redact values matching secret patterns (API keys, tokens, private keys, passwords in URLs, and `.env`-style assignments of names containing KEY, TOKEN, SECRET, or PASSWORD) and absolute paths outside the repository before forwarding.
+3. THE Server SHALL show the stream to Players in the streamer's Room (the Area and Room where the streamer's character is), mark the streamer's character LIVE, and let viewers open it in a read-only terminal panel.
+4. THE Server SHALL relay output only from the developer to viewers, never viewers' input to the developer; it SHALL keep at most the last 64 KB in memory for Players who open the stream late, and SHALL NOT persist it.
+5. THE Server SHALL rate-limit each stream to 32 KB per second and 5 MB in total, and allow one stream per Player.
+6. WHEN the command exits or the developer stops, THE Server SHALL show the exit status to viewers and remove the stream; IF the connection drops, THEN THE CLI SHALL reconnect for up to 30 seconds before ending the stream.
+7. THE Server SHALL refuse Terminal_Streams from Guests; the Demo_Realm SHALL show a scripted stream from a Resident or cast member so Guests can watch one.
+
+### Requirement 33: Shared Diff_View
+
+**User Story:** As a developer, I want to put a diff up in the Room so we can talk about a change without everyone opening GitHub.
+
+#### Acceptance Criteria
+
+1. WHEN a Player opens a Diff_View for a file changed in an open pull request, THE Server SHALL compute the file's diff against the pull request's merge base from the Repo_Mirror.
+2. WHEN a Player opens a Diff_View for a file outside a pull request, THE Server SHALL show the diff of the latest default-branch commit that changed it.
+3. THE Server SHALL show the Diff_View to every Player in the opener's Room and to Players who enter that Room while it is open, read-only for all, with a link to the pull request or commit on GitHub.
+4. WHEN its opener closes it, leaves the Room, or disconnects beyond the grace period, THE Server SHALL close it for everyone.
+5. THE Server SHALL cap a Diff_View at 2,000 lines and 256 KB, say when it was truncated, and refuse binary files.
+6. THE Server SHALL compute diffs only for repositories the opener can read, and SHALL NOT require any Player to have a local copy.
+
+### Requirement 34: History_Replay
+
+**User Story:** As a developer, I want to drag a slider to a past commit and see the Crypt as it was.
+
+#### Acceptance Criteria
+
+1. WHEN a Player opens the History_Slider in a Crypt, THE Server SHALL list the most recent default-branch commits (default 100), newest first, with their dates and first-line messages.
+2. WHEN the Player selects a commit, THE Server SHALL build the Crypt layout from the file tree at that commit in the Repo_Mirror with the Requirement 4 generator, with Gravestones relative to that commit's date.
+3. WHEN a State_Snapshot exists at or before the selected commit, THE Server SHALL return its enemies with the snapshot's commit; otherwise it SHALL return the structure alone and THE Client SHALL say so.
+4. WHILE the History_Slider is open, THE Client SHALL show the historical Crypt only to that Player, draw it in a sepia "memory" style, and keep the Player's live character where it was.
+5. WHEN the Player closes the History_Slider, THE Client SHALL return to the live Crypt.
+6. THE Server SHALL cache generated layouts per commit, and SHALL record a State_Snapshot for a commit whenever a Crypt's enemy set changes while that commit is the default-branch head.
+7. THE Demo_Realm SHALL include a recorded history of at least 12 commits for `hollowmere-web` with snapshots.
+
+### Requirement 35: Headless Familiars in CI
+
+**User Story:** As a team, we want a Familiar to take a crack at a failing pull request in CI and show its work in the world.
+
+#### Acceptance Criteria
+
+1. WHEN the CLI runs `rr familiar --headless`, THE Familiar_Bridge SHALL run without a terminal, take one target (the Merge_Lich of the given pull request, a given Ghost, or the first open Ghost of the repository), run one agent turn, and exit.
+2. THE Headless_Familiar SHALL answer Permission_Requests from an allowlist of command patterns given with `--allow`; it SHALL deny everything else, and SHALL deny after the Requirement 15 timeout if a Player hasn't answered in the world first.
+3. THE Headless_Familiar SHALL appear in the world as the Familiar of the Player whose personal Repo_Token it uses, in that repository's Crypt, with the same summaries-only rule (Requirement 26.6).
+4. THE CLI SHALL exit 0 when the turn ends normally and the target's tests pass in a Test_Run it submitted, 1 when they still fail, and 2 when it could not start.
+5. RepoRealm SHALL NOT commit, push, or comment on GitHub; the example workflow SHALL keep the agent's changes as a build artifact (a patch) for a person to review.

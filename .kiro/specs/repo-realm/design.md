@@ -391,6 +391,26 @@ The `familiar` and MCP handler modules must not import the ghost, gremlin, lich,
 
 ---
 
+### Layer 5 features (Requirements 28–35)
+
+Each feature follows the existing rules: simulation state lives in `RealmSim`; anything that needs I/O (GitHub, git, the database) is a `HostEvent` the RealmHost runs on the Realm's Event_Queue, persisting first and then sending a command to the simulation; the Demo_Realm runs the same simulation code with canned data, so Guests and the offline demo see every feature.
+
+**Music and sound (`client/src/audio`, Req 28).** `music.ts` plays one looping track at a time with `howler`, crossfading over 1.5 s; `director.ts` picks the track from store state (title screen; Area kind; an active Lich in the Player's Crypt; a hunt in the Forest; the History_Slider open) and plays stingers on Notify events (banish fx, Lich defeated, Vault fx, level change), ducking the loop by 60 %. `sfx.ts` synthesizes short effects with WebAudio oscillators and noise (no files). Files are served from `assets/audio/music/<name>.mp3` at `/audio/music/` by a small Vite plugin (dev middleware, and a copy on build); a missing file is skipped silently. Settings add `musicVolume`, `effectsVolume`, `muted`; audio settings persist in `localStorage`. The audio context starts on the first pointer or key event.
+
+**Leaderboard (Req 29).** `SimPlayer.onLeaderboard` comes from `Player.settings.leaderboard` (default false; the `settings` action carries `leaderboard?: boolean` and a `player-settings` HostEvent persists it). `Guild.leaderboard Boolean @default(true)` joins the Guildmaster settings. Because offline members count, the RealmHost computes each Guild's entries (opted-in members, XP from ledger totals, sorted) after every award or opt-in change and sends `sim.setLeaderboard(guildId, entries)`; the Demo_Realm computes them from cast XP values plus opted-in Guests. `Request { kind: "leaderboard"; guildId }` returns entries to Guild members, and to Foyer visitors only when the Foyer is `open`. The Guild_Hall gets a leaderboard board prop and a HUD link.
+
+**Loot_Buffs (Req 30).** The `check_suite` webhook payload adds `head_branch`, `head_sha`, and `conclusion`. A completed suite on the default branch with no pull requests calls `host.greenPush(repoId, headSha)`, which asks the port `commitChecks(installationId, repo, sha)` for `{ green, authorLogin, changedFiles }` (all suites completed with success, neutral, or skipped). The pure reducer `domain/loot.ts` `applyGreenPush(state, { sha, author, changedFiles, at })` is idempotent per SHA and returns the grant: the author's Player, the Room with the most changed files, and the expiry (30 minutes). `LootGrant (repoId, commitSha) @@id` stores it. The simulation gets `grantBuff(playerId, seconds)` (`CharacterEntity.buff = "loot"` until `buffUntil`; `checkSpikes` skips buffed Players) and `addLootChest(repo, chestId, room)`; chests are `chest:<repo>:<sha7>` and stay 24 hours. Chest XP keys become `chest:<chestId>:<playerId>`, which keeps the old key for the Crypt's built-in chest (`chest:<repo>`). The Demo_Director makes a cast member's green push every few ambient cycles.
+
+**War_Rooms (Req 31).** `Alliance { id, realmId, guildA, guildB, name, label?, status: proposed | active | dissolved, proposedBy, createdAt, decidedAt? }`. `WorldDef.alliances` lists active ones `{ id, name, guilds: [a, b], label? }`. New Area kind `warroom` (`warroom:<allianceId>`, theme `warroom`): `layout/warroom.ts` builds a lantern-lit map room with a war table (a `table` zone with seats), a `board` zone, a Waystone, and one `exit` door to each Guild_Hall; `generateHallLayout` takes `warRooms: { id, name }[]` and adds a door per Alliance. `AccessFacts.warRooms: ReadonlySet<string>` (Alliances of the Player's Guilds) feeds `canEnter` for `warroom`; Alliances never add `readableRepos`. Actions `alliance:propose { guildId, name, label? }`, `alliance:answer { allianceId, accept }`, `alliance:dissolve { allianceId }` go to HostEvents (Guildmaster checks on the host) and back as `setWorld` plus `Notify { kind: "alliance"; proposal | null }` for the other Guild's Guildmasters. The War_Room's `board` and `dice` requests use open issues with the label in either Guild's repositories, filtered by the viewer's `readable`. Chat channel `#war-<id>`. The Directory lists the Player's War_Rooms.
+
+**Terminal_Stream (Req 32).** `rr stream [--] <command…>` spawns the command with piped output, writes it to the terminal unchanged, and sends redacted chunks (`redactStream` in `cli/src/redact.ts`, line-buffered with a 100 ms flush) on namespace `/stream` (Repo_Token auth): `stream:start { title }` (ack `{ ok, streamId }`; title is the scrubbed command, ≤ 120 characters), `stream:data { seq, chunk }`, `stream:end { code }`. The CLI buffers while disconnected and gives up after 30 s. The server's `Streams` hub enforces 32 KB/s and 5 MB per stream and one stream per Player, and forwards to the simulation with `runtime.command`: `sim.streamStart(playerId, id, title)` (marks `CharacterEntity.live`), `sim.streamData(id, chunk)` (keeps the last 64 KB), `sim.streamEnd(id, code)`. Viewers send `act { type: "stream:watch" | "stream:unwatch"; streamId }`; the simulation admits only Players in the streamer's Area and Room and sends `Notify { kind: "stream"; stream }` (backlog included) and `{ kind: "streamData"; streamId; chunk }`. Leaving the Room unwatches. Streams are never persisted. The client panel uses `@xterm/xterm` with input disabled. The Demo_Realm runs a scripted `pnpm build` stream by a cast member in the Frontend Guild_Hall.
+
+**Diff_View (Req 33).** The port gains `pullFiles(installationId, repo, pr)` and `diff(installationId, repo, { pr?, path })` → `{ text, url, truncated, binary }`. `AppGitHub` computes diffs in the Repo_Mirror (fetching `+refs/pull/<n>/head:refs/rr/pr/<n>` on demand; `git diff <merge-base> <head> -- <path>`, or `git log -1` plus `git show` for the latest default-branch change), passing the auth header on every command because blob reads are lazy. `FixtureGitHub` serves canned diffs. Actions `diff:files { repo, pr }` and `diff:open { repo, path, pr? }` become HostEvents (checked with `requireReader`); results come back as `sim.openDiff(playerId, diff)`, which stores one Diff_View per Room and sends `Notify { kind: "diff"; diff | null }` to its Players and to Players entering the Room; `diff:close` (opener only), the opener leaving the Room, or `leave()` closes it. The Lich card lists the PR's changed files; Ghost and Pillar cards offer "Latest change". The panel renders unified diff hunks read-only and always links to GitHub.
+
+**History_Replay (Req 34).** The port gains `commits(installationId, repo, limit)` → `{ sha, date, message }[]` (from the mirror) and `treeAt(installationId, repo, sha)` → `RepoFile[]` (trees API sizes, mirror last-modified times up to that commit). `CryptSnapshot { repoId, commitSha, enemies Json, updatedAt } @@id([repoId, commitSha])` is upserted for the current head (`Repo.headSha`) whenever a Crypt's enemy set changes. Actions `replay:open { repo }` and `replay:pick { repo, sha }` become HostEvents; the host returns `Notify { kind: "replay:list"; repo; commits }` and `{ kind: "replay:view"; repo; sha; date; files; enemies?; snapshotSha? }` (layouts cached per commit). The client builds the layout itself with `generateCryptLayout({ repo, files, at: date })` and places the snapshot's enemies with the shared `replayEntities(layout, enemies)`, so the server sends file lists, not layouts. While replaying, the client draws that state with a sepia filter, pauses input and live deltas for the view (the Player's character stays where it is on the server), and returns with `resync()`. The Demo_Realm generates 12 commits of `hollowmere-web` history and snapshots deterministically from `DEMO_NOW`.
+
+**Headless_Familiar (Req 35).** `rr familiar --headless [--target lich|ghost|gremlin] [--pr <n>] [--test <testId>] [--issue <n>] [--allow <regex>]… [--timeout-min <m>]` reads the target from `POST /api/mcp/get_dungeon_state`, connects the bridge as usual (the Familiar appears in the world), runs one prompt with `stdin: null`, answers Permission_Requests matching an `--allow` pattern, leaves others to the world until the timeout, then denies. After the turn the CLI runs `rr test` on the target's test files itself (with `--ci` context when `--pr` is set) and exits 0 when they pass, 1 when they fail, 2 when it could not start. `.github/workflows/familiar.yml` (manual dispatch with a PR number) installs the Kiro CLI, runs the headless Familiar with `RR_TOKEN` and the Kiro credentials from repository secrets, and uploads `git diff` as a `familiar.patch` artifact; it never commits or pushes.
+
 ## Data Models
 
 Prisma. Layer 2 created `Player`, `Realm`, `OrgMember`, `Guild`, `GuildMember`, `Repo` (with `tree`, `treeSha`, `treeAt`), `GuildRepo`, `RepoAccess`, `RepoToken`, `TestFileState`, `Ghost`, `LintFile` (with `lastRunId`), and `ProcessedDelivery` (see `packages/server/prisma/schema.prisma`). Later layers add the rest in their own migrations. The full model (abridged):
@@ -477,6 +497,30 @@ For every Hall (any number of Crypts), the Tavern, and the Forest of any Guild i
 **Validates: Requirements 3.2, 3.3, 3.4, 3.5, 12.1, 14.6**
 
 ---
+
+### Property 13: Terminal_Stream redaction never leaks a secret
+
+For any output text with secrets of the recognised shapes inserted anywhere (and split across chunks at any point), the forwarded text contains none of the secret values, and text with no secrets passes through unchanged except for absolute paths outside the repository.
+
+**Validates: Requirements 32.2**
+
+### Property 14: History_Replay is the live generator at a past time
+
+For any file list and commit date, the replay layout equals `generateCryptLayout` for that input, and `replayEntities` places every snapshot enemy in the Room its file maps to, deterministically; replaying the current head with the current enemies gives the live Crypt's layout and enemy Rooms.
+
+**Validates: Requirements 34.2, 34.3**
+
+### Property 15: War_Rooms and their boards follow GitHub access
+
+A Player may enter a War_Room exactly when they belong to one of its two Guilds (and are not a Guest outside the Demo_Realm), and its Bounty_Board lists only open issues with the Alliance's label in repositories the viewer can read; Alliances never change `canEnter` for a Crypt.
+
+**Validates: Requirements 31.2, 31.3, 31.4**
+
+### Property 16: Loot is granted once per green commit
+
+Applying any sequence of green-push events, with repeats and in any order, grants at most one Loot_Buff and one Loot_Chest per commit SHA, to that commit's author, in the Room with the most changed files.
+
+**Validates: Requirements 30.1, 30.3**
 
 ## Error Handling
 

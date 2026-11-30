@@ -11,3 +11,5 @@ test-results/
 playwright-report/
 .local/
 packages/server/src/generated/
+# Local-only notes
+MUSIC_BRIEF.md

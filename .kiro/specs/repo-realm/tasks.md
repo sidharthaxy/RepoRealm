@@ -259,13 +259,72 @@ Conventions:
   - [ ] 32.2 Pairing per Room and Table (nearest 6, 10 tiles, hysteresis), signalling relay, distance gain, mute indicator, Sealed_Chamber muting; checked with two browsers on one machine
     - _Requirements: 25.1, 25.3_
 
-- [ ] 33. Presentation polish [P1]
-  - [ ] 33.1 Music (you make the tracks in Gemini; Kiro wires them in): looping tracks per Area (Tavern, Guild_Hall, Crypt, Haunted_Forest), a Merge_Lich fight track, a Blood_Moon_Hunt track, and a title track, with crossfades between Areas; files in `assets/audio/music/` and listed in `assets/LICENSES.md`
-  - [ ] 33.2 Sound effects (ambient per Area, hearth crackle that stops when the fire is out, Ghosts, Lich hits, the Vault, the Familiar) with separate music and effects volume and a mute switch in Settings
-  - [ ] 33.3 Performance pass to 60 FPS with 20 characters
-  - _Requirements: 23.6, 27.2_
+- [ ] 33. Music, sound, and performance [P1]
+  - [ ] 33.1 Music player and director (`client/src/audio`): a loop per Area kind, Lich fight, Blood_Moon_Hunt, and History tracks, stingers, 1.5 s crossfades; files from `assets/audio/music/` (names in the local `MUSIC_BRIEF.md`; you make them in Gemini), missing files silent
+    - _Requirements: 28.1–28.3, 28.6_
+  - [ ] 33.2 Sound effects synthesized in code (Ghost rise, Lich hit, spikes, flare, Familiar, chat, encounter, hearth crackle that stops when the fire is out); music and effects volume and mute in Settings, kept on the device
+    - _Requirements: 28.4, 28.5_
+  - [ ] 33.3 Add the music files and `assets/LICENSES.md` entries (you + Kiro)
+    - _Requirements: 28.7_
+  - [ ] 33.4 Performance pass to 60 FPS with 20 characters
+    - _Requirements: 23.6, 27.2_
 
-- [ ] 35. README: pitch, screenshots (night and day), architecture, local setup (fixture GitHub, local Postgres), CLI, Familiar_Bridge and MCP for Kiro, the 12 properties, licenses [P0]. The guest link and production setup are added in task 42.
+- [ ] 44. Guild leaderboard and Loot_Buffs [P1]
+  - [ ] 44.1 Leaderboard: opt-in setting persisted in `Player.settings`, Guild switch for Guildmasters, host-computed entries, Hall board and panel; demo cast entries
+    - _Requirements: 29.1–29.5_
+  - [ ] 44.2 Loot: `check_suite` on the default branch → `commitChecks` → `domain/loot.ts` → `LootGrant`; buff aura, card badge, and spike immunity; per-commit chests; demo green pushes
+    - _Requirements: 30.1–30.4_
+  - [ ] 44.3 Write the property test for loot grants
+    - **Property 16: Loot is granted once per green commit**
+    - **Validates: Requirements 30.1, 30.3**
+
+- [ ] 45. Manual Alliances and War_Rooms [P1]
+  - [ ] 45.1 `Alliance` model, propose, accept, dissolve with Guildmaster checks; `WorldDef.alliances`; proposal prompts
+    - _Requirements: 31.1, 31.5_
+  - [ ] 45.2 `warroom` Area kind: layout generator, Hall doors, access facts, travel and Directory entries, chat channel, filtered Bounty_Board and Roll_the_Dice; client theme, lights, and HUD; the demo Alliance
+    - _Requirements: 31.2, 31.3, 31.6_
+  - [ ] 45.3 Write the property test for War_Rooms
+    - **Property 15: War_Rooms and their boards follow GitHub access**
+    - **Validates: Requirements 31.2, 31.3, 31.4**
+
+- [ ] 46. Terminal_Stream [P1]
+  - [ ] 46.1 `rr stream`: spawn, tee, redaction, `/stream` namespace client, 30 s reconnect, exit status
+    - _Requirements: 32.1, 32.2, 32.6_
+  - [ ] 46.2 Server `Streams` hub (limits, one per Player, no Guests) and simulation streams (LIVE marker, Room-scoped watchers, 64 KB backlog); read-only xterm panel; scripted demo stream
+    - _Requirements: 32.3–32.5, 32.7_
+  - [ ] 46.3 Write the property test for redaction
+    - **Property 13: Terminal_Stream redaction never leaks a secret**
+    - **Validates: Requirements 32.2**
+
+- [ ] 47. Shared Diff_View [P1]
+  - [ ] 47.1 Port methods `pullFiles` and `diff` in `AppGitHub` (mirror, PR refs, lazy blobs with auth) and `FixtureGitHub` (canned diffs); caps and binary refusal
+    - _Requirements: 33.1, 33.2, 33.5, 33.6_
+  - [ ] 47.2 Room-scoped Diff_View in the simulation (open, close, opener leaves); panel with hunks and a GitHub link; entries on the Lich, Ghost, and Pillar cards; demo diffs
+    - _Requirements: 33.3, 33.4_
+
+- [ ] 48. History_Replay [P1]
+  - [ ] 48.1 Port methods `commits` and `treeAt`; `Repo.headSha`; `CryptSnapshot` upserts on enemy changes; per-commit layout cache
+    - _Requirements: 34.1, 34.2, 34.6_
+  - [ ] 48.2 History_Slider panel, client replay mode (sepia, paused input, resync on close), shared `replayEntities`; demo history of 12 commits
+    - _Requirements: 34.3–34.5, 34.7_
+  - [ ] 48.3 Write the property test for History_Replay
+    - **Property 14: History_Replay is the live generator at a past time**
+    - **Validates: Requirements 34.2, 34.3**
+
+- [ ] 49. Headless Familiars in CI [P2]
+  - `rr familiar --headless` with target selection, `--allow` patterns, the final `rr test` check and exit codes; `.github/workflows/familiar.yml` uploading a patch artifact; tests with the fake agent
+  - _Requirements: 35.1–35.5_
+
+- [ ] 50. Tests that were optional [P2]
+  - Sprite Forge snapshot hashes (7.6) and unit tests for encounter pairs, card redaction, and the high-five window (24.3)
+  - _Requirements: 22.1, 12.2–12.8_
+
+- [ ] 51. Steering refresh: `tech.md` describes the PixiJS client, audio, xterm, and the diff panel as built [P2]
+
+- [ ] 52. Layer 5 integration test and checkpoint (local) [P0]
+  - Two browsers: music follows the Area; a green push gives a buff and a chest; a War_Room proposed, accepted, entered by both Guilds, its board filtered; `rr stream` watched from the same Room; a PR diff opened for the Room; the History_Slider shows an older Crypt; the leaderboard shows only opted-in members; `rr familiar --headless` with the fake agent
+
+- [ ] 35. README: pitch, screenshots (night and day), architecture, local setup (fixture GitHub, local Postgres), CLI, Familiar_Bridge and MCP for Kiro, the 16 properties, licenses [P0]. The guest link and production setup are added in task 42.
 
 - [ ] 37. Devpost write-up draft: the Frankenstein pitch (GitHub + isometric diorama + WebRTC + ACP agents); how Kiro built it (spec, steering, hooks, MCP, ACP, property tests); the Sprite Forge; the anti-surveillance principles [P0]
 
@@ -309,11 +368,11 @@ Everything here needs your accounts or live third-party APIs. Nothing earlier de
 
 ## Notes
 
-- **Cut line:** drop `[P2]` first, then `[P1]` (voice 32, polish 33, hunt 25.3). Never cut the multiplayer demo (Layer 1), Ghosts and the CLI (Layer 2), or Familiars (Layer 4).
+- **Cut line:** drop `[P2]` first (headless Familiars 49, optional tests 50, steering 51), then `[P1]` (voice 32, music 33, leaderboard and loot 44, War_Rooms 45, Terminal_Stream 46, Diff_View 47, History_Replay 48). Never cut the multiplayer demo (Layer 1), Ghosts and the CLI (Layer 2), or Familiars (Layer 4).
 - **Fallback:** the client's offline demo (task 11.3) is the safety net; keep it working at every layer.
 - **Features first, then live APIs and deploy:** Layers 1–5 are built and checked locally against the fixture GitHub organization and a local Postgres. Real accounts, live-API testing, Neon, and the only deploy (task 34) are all in Layer 6.
 - **Familiar testing:** automated tests use the fake agent (27.5); live Kiro sessions are for tasks 30 and 40 and the video.
-- **Properties:** 1 (16.2), 2 (21.2), 3 (22.3), 4 (20.2), 5 (22.2), 6 (29.2), 7 (7.2), 8 (9.7), 9 (8.3), 10 (25.2), 11 (7.3), 12 (7.4).
+- **Properties:** 1 (16.2), 2 (21.2), 3 (22.3), 4 (20.2), 5 (22.2), 6 (29.2), 7 (7.2), 8 (9.7), 9 (8.3), 10 (25.2), 11 (7.3), 12 (7.4), 13 (46.3), 14 (48.3), 15 (45.3), 16 (44.3).
 - The previous spec (Three.js HD-2D design) is archived in `docs/archive/spec-v1/`.
 
 ## Task Dependency Graph
@@ -338,13 +397,19 @@ Everything here needs your accounts or live third-party APIs. Nothing earlier de
     { "id": 14, "tasks": ["27.1", "27.5", "28.1", "29.1"] },
     { "id": 15, "tasks": ["27.2", "27.3", "27.4", "28.2", "29.2"] },
     { "id": 16, "tasks": ["30", "31"] },
-    { "id": 17, "tasks": ["32.1", "33.1", "33.2", "33.3"] },
-    { "id": 18, "tasks": ["32.2", "35", "37"] },
-    { "id": 19, "tasks": ["13.1", "13.2", "41"] },
-    { "id": 20, "tasks": ["39", "40"] },
-    { "id": 21, "tasks": ["34"] },
-    { "id": 22, "tasks": ["42", "36", "43"] },
-    { "id": 23, "tasks": ["38"] }
+    { "id": 17, "tasks": ["33.1", "33.2", "49", "50", "51"] },
+    { "id": 18, "tasks": ["44.1", "44.2", "44.3"] },
+    { "id": 19, "tasks": ["45.1", "45.2", "45.3"] },
+    { "id": 20, "tasks": ["46.1", "46.2", "46.3"] },
+    { "id": 21, "tasks": ["47.1", "47.2"] },
+    { "id": 22, "tasks": ["48.1", "48.2", "48.3"] },
+    { "id": 23, "tasks": ["32.1", "32.2", "33.3", "33.4"] },
+    { "id": 24, "tasks": ["52", "35", "37"] },
+    { "id": 25, "tasks": ["13.1", "13.2", "41"] },
+    { "id": 26, "tasks": ["39", "40"] },
+    { "id": 27, "tasks": ["34"] },
+    { "id": 28, "tasks": ["42", "36", "43"] },
+    { "id": 29, "tasks": ["38"] }
   ]
 }
 ```
