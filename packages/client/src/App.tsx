@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect } from "react";
 import { useUi } from "./store/ui.ts";
+import { bootAccount, DeviceScreen } from "./ui/Account.tsx";
 import { installUiArt } from "./ui/art.ts";
 import { Title } from "./ui/Title.tsx";
 
@@ -15,10 +16,10 @@ function Loading() {
 export function App() {
   const screen = useUi((s) => s.screen);
   useEffect(() => {
-    const params = new URLSearchParams(location.search);
-    if (params.get("guest") === "1") useUi.getState().set({ screen: "world" });
+    void bootAccount();
   }, []);
   if (screen === "title") return <Title onEnter={() => undefined} />;
+  if (screen === "device") return <DeviceScreen />;
   return (
     <Suspense fallback={<Loading />}>
       <WorldView />

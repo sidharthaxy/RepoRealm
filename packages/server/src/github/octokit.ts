@@ -1,0 +1,128 @@
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { App, Octokit } from "octokit";
+import type { GitHubAppEnv } from "../env.ts";
+import type { GhAccount, GhPermission, GhRepo, GhTeam, GhTreeFile, GhUser, GitHubApi } from "./api.ts";
+import { lastModifiedTimes } from "./mirror.ts";
+
+/** The RepoRealm GitHub App. Every call is a read (architecture rule 6). */
+export class AppGitHub implements GitHubApi {
+  readonly kind = "app" as const;
+  private app: App;
+
+  constructor(
+    private cfg: GitHubAppEnv,
+    private mirrorDir = join(tmpdir(), "reporealm-mirrors"),
+  ) {
+    this.app = new App({ appId: cfg.appId, privateKey: cfg.privateKey, oauth: { clientId: cfg.clientId, clientSecret: cfg.clientSecret } });
+  }
+
+  installUrl(): string {
+    return `https://github.com/apps/${encodeURIComponent(this.cfg.slug)}/installations/new`;
+  }
+
+  authorizeUrl(state: string, redirectUri: string): string {
+    const u = new URL("https://github.com/login/oauth/authorize");
+    u.searchParams.set("client_id", this.cfg.clientId);
+    u.searchParams.set("redirect_uri", redirectUri);
+    u.searchParams.set("state", state);
+    u.searchParams.set("allow_signup", "true");
+    return u.toString();
+  }
+
+  async exchangeCode(code: string, redirectUri: string): Promise<string> {
+    const { authentication } = await this.app.oauth.createToken({ code, redirectUrl: redirectUri });
+    return authentication.token;
+  }
+
+  async user(userToken: string): Promise<GhUser> {
+    const { data } = await new Octokit({ auth: userToken }).rest.users.getAuthenticated();
+    return { id: data.id, login: data.login, name: data.name ?? null, avatarUrl: data.avatar_url ?? null };
+  }
+
+  async userInstallations(userToken: string): Promise<{ id: number; account: GhAccount }[]> {
+    const kit = new Octokit({ auth: userToken });
+    const list = await kit.paginate(kit.rest.apps.listInstallationsForAuthenticatedUser, { per_page: 100 });
+    return list.flatMap((i) => (i.account && "login" in i.account ? [{ id: i.id, account: account(i.account) }] : []));
+  }
+
+  private kit(installationId: number): Promise<Octokit> {
+    return this.app.getInstallationOctokit(installationId) as Promise<Octokit>;
+  }
+
+  async installation(installationId: number): Promise<{ id: number; account: GhAccount }> {
+    const { data } = await this.app.octokit.rest.apps.getInstallation({ installation_id: installationId });
+    if (!data.account || !("login" in data.account)) throw new Error("installation has no account");
+    return { id: data.id, account: account(data.account) };
+  }
+
+  async members(installationId: number, acct: GhAccount): Promise<GhUser[]> {
+    const kit = await this.kit(installationId);
+    if (acct.type === "User") {
+      const { data } = await kit.rest.users.getByUsername({ username: acct.login });
+      return [{ id: data.id, login: data.login, name: data.name ?? null, avatarUrl: data.avatar_url ?? null }];
+    }
+    const list = await kit.paginate(kit.rest.orgs.listMembers, { org: acct.login, per_page: 100 });
+    return list.map((m) => ({ id: m.id, login: m.login, name: null, avatarUrl: m.avatar_url ?? null }));
+  }
+
+  async teams(installationId: number, org: string): Promise<GhTeam[]> {
+    const kit = await this.kit(installationId);
+    const list = await kit.paginate(kit.rest.teams.list, { org, per_page: 100 });
+    return list.map((t) => ({ id: t.id, slug: t.slug, name: t.name, privacy: t.privacy === "secret" ? "secret" : "closed" }));
+  }
+
+  async teamMembers(installationId: number, org: string, teamSlug: string): Promise<{ user: GhUser; role: "member" | "maintainer" }[]> {
+    const kit = await this.kit(installationId);
+    const out: { user: GhUser; role: "member" | "maintainer" }[] = [];
+    for (const role of ["maintainer", "member"] as const) {
+      const list = await kit.paginate(kit.rest.teams.listMembersInOrg, { org, team_slug: teamSlug, role, per_page: 100 });
+      for (const m of list) if (!out.some((o) => o.user.id === m.id)) out.push({ user: { id: m.id, login: m.login, name: null, avatarUrl: m.avatar_url ?? null }, role });
+    }
+    return out;
+  }
+
+  async teamRepos(installationId: number, org: string, teamSlug: string): Promise<GhRepo[]> {
+    const kit = await this.kit(installationId);
+    const list = await kit.paginate(kit.rest.teams.listReposInOrg, { org, team_slug: teamSlug, per_page: 100 });
+    return list.map(repo);
+  }
+
+  async installationRepos(installationId: number): Promise<GhRepo[]> {
+    const kit = await this.kit(installationId);
+    const list = await kit.paginate(kit.rest.apps.listReposAccessibleToInstallation, { per_page: 100 });
+    return list.map(repo);
+  }
+
+  async permission(installationId: number, r: GhRepo, login: string): Promise<GhPermission> {
+    const kit = await this.kit(installationId);
+    const [owner, name] = r.fullName.split("/") as [string, string];
+    try {
+      const { data } = await kit.rest.repos.getCollaboratorPermissionLevel({ owner, repo: name, username: login });
+      const role = (data.role_name ?? data.permission) as string;
+      return (["admin", "maintain", "write", "triage", "read"].includes(role) ? role : "none") as GhPermission;
+    } catch (err) {
+      if ((err as { status?: number }).status === 404) return "none";
+      throw err;
+    }
+  }
+
+  async tree(installationId: number, r: GhRepo): Promise<{ sha: string; files: GhTreeFile[] }> {
+    const kit = await this.kit(installationId);
+    const [owner, name] = r.fullName.split("/") as [string, string];
+    const { token } = (await kit.auth({ type: "installation" })) as { token: string };
+    // Commit times from a blobless mirror; paths and sizes from one trees call.
+    const { sha, times } = await lastModifiedTimes({ dir: this.mirrorDir, fullName: r.fullName, branch: r.defaultBranch, token });
+    const { data } = await kit.rest.git.getTree({ owner, repo: name, tree_sha: sha, recursive: "true" });
+    const files = data.tree.filter((e) => e.type === "blob" && e.path).map((e) => ({ path: e.path!, bytes: e.size ?? 0, lastModified: times.get(e.path!) ?? 0 }));
+    return { sha, files };
+  }
+}
+
+function account(a: { id: number; login: string; type?: string; name?: string | null }): GhAccount {
+  return { id: a.id, login: a.login, type: a.type === "User" ? "User" : "Organization", name: a.name ?? null };
+}
+
+function repo(r: { id: number; name: string; full_name: string; default_branch?: string; private: boolean }): GhRepo {
+  return { id: r.id, name: r.name, fullName: r.full_name, defaultBranch: r.default_branch ?? "main", private: r.private };
+}

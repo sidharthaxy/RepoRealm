@@ -5,7 +5,9 @@ export default defineConfig({
   test: {
     projects: [
       { test: { name: "shared", root: "packages/shared", include: ["test/**/*.test.ts"], environment: "node" } },
-      { test: { name: "server", root: "packages/server", include: ["test/**/*.test.ts"], environment: "node" } },
+      // Database tests need TEST_DATABASE_URL (they are skipped without it); the schema is migrated first.
+      { test: { name: "server", root: "packages/server", include: ["test/**/*.test.ts"], environment: "node", globalSetup: ["test/globalSetup.ts"], testTimeout: 30_000 } },
+      { test: { name: "cli", root: "packages/cli", include: ["test/**/*.test.ts"], environment: "node" } },
     ],
   },
 });

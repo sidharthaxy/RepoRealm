@@ -1,5 +1,6 @@
 import type { AreaDelta, AreaLayout, AreaSnapshot, ClientAction, ClientToServerEvents, InputMsg, Notify, Request, ResponseOf, ServerToClientEvents } from "@reporealm/shared";
 import { io, type Socket } from "socket.io-client";
+import type { Entry } from "./connect.ts";
 import type { SourceHandlers, WorldSource } from "./source.ts";
 
 const TOKEN_KEY = "reporealm.guestToken";
@@ -13,7 +14,14 @@ export class ServerSource implements WorldSource {
   /** Messages are handled strictly in order, waiting for layouts to load. */
   private chain: Promise<void> = Promise.resolve();
 
-  constructor(private url: string) {}
+  constructor(
+    private url: string,
+    private entry: Entry = { kind: "guest" },
+  ) {}
+
+  private get realmQuery(): string {
+    return this.entry.kind === "player" ? `?realm=${encodeURIComponent(this.entry.realmId)}` : "";
+  }
 
   private async guestToken(fresh = false): Promise<string> {
     const saved = fresh ? null : sessionStorage.getItem(TOKEN_KEY);
@@ -28,7 +36,7 @@ export class ServerSource implements WorldSource {
   private layout(areaId: string): Promise<AreaLayout> {
     let p = this.layouts.get(areaId);
     if (!p) {
-      p = fetch(`${this.url}/api/areas/${encodeURIComponent(areaId)}/layout`, { headers: { Authorization: `Bearer ${this.token}` } }).then(async (r) => {
+      p = fetch(`${this.url}/api/areas/${encodeURIComponent(areaId)}/layout${this.realmQuery}`, { headers: { Authorization: `Bearer ${this.token}` } }).then(async (r) => {
         if (!r.ok) throw new Error(`layout ${areaId}: ${r.status}`);
         return (await r.json()) as AreaLayout;
       });
@@ -45,13 +53,14 @@ export class ServerSource implements WorldSource {
   /** Connect, or reject within `timeoutMs` so the Client can fall back to the offline demo. */
   async start(h: SourceHandlers, timeoutMs = 4000): Promise<void> {
     h.status("connecting");
-    this.token = await withTimeout(this.guestToken(), timeoutMs);
+    this.token = this.entry.kind === "player" ? this.entry.token : await withTimeout(this.guestToken(), timeoutMs);
     await withTimeout(this.connect(h, false), timeoutMs);
   }
 
   private connect(h: SourceHandlers, retried: boolean): Promise<void> {
     return new Promise((resolve, reject) => {
-      const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io(this.url, { auth: { token: this.token }, transports: ["websocket"], reconnectionDelayMax: 4000 });
+      const auth = this.entry.kind === "player" ? { token: this.token, realm: this.entry.realmId } : { token: this.token };
+      const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io(this.url, { auth, transports: ["websocket"], reconnectionDelayMax: 4000 });
       this.socket = socket;
       let first = true;
       socket.on("connect", () => {
@@ -62,6 +71,13 @@ export class ServerSource implements WorldSource {
         }
       });
       socket.on("connect_error", async (err) => {
+        // Signed-in Players: a refused Realm or an expired session ends the attempt.
+        if (this.entry.kind === "player" && ["unauthorized", "no_access", "no_realm"].includes(err.message)) {
+          socket.close();
+          if (first) reject(new Error(err.message));
+          else h.status("expired");
+          return;
+        }
         if (err.message !== "unauthorized") return;
         socket.close();
         if (!first) {

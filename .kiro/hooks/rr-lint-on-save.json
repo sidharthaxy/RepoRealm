@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "rr lint on save",
+      "trigger": "PostFileSave",
+      "description": "Lints a saved TypeScript file and reports its error count to RepoRealm as Spike Traps (Requirement 17.4). Silent until you run `pnpm rr login`.",
+      "matcher": "packages/[^/]+/(src|test|e2e)/.*\\.(ts|tsx)$",
+      "action": {
+        "type": "command",
+        "command": "pnpm -s rr lint \"{{filePath}}\" --quiet",
+        "timeout": 60
+      }
+    }
+  ]
+}

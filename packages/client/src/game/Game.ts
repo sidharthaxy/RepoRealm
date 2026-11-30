@@ -23,7 +23,7 @@ import {
   type ResponseOf,
   type WalkGrid,
 } from "@reporealm/shared";
-import { connectWorld } from "../net/connect.ts";
+import { connectWorld, sameEntry, type Entry } from "../net/connect.ts";
 import type { SourceStatus, WorldSource } from "../net/source.ts";
 import { useUi } from "../store/ui.ts";
 import type { WorldState } from "../world/model.ts";
@@ -93,30 +93,63 @@ export class Game {
   private interaction: Interaction | null = null;
   private hudAt = 0;
   private starting: Promise<void> | null = null;
+  private entry: Entry | null = null;
   private cycleOrigin: { hour: number; t: number } | null = null;
   private serverCounts = { ghosts: 0, gremlins: 0, liches: 0, spikes: 0 };
 
   /* ================= Connection ================= */
 
-  start(): Promise<void> {
-    if (!this.starting)
-      this.starting = connectWorld({
+  /**
+   * Connect for an entry (Guest, or a Player's Realm). Entering again with the same entry
+   * keeps the running world; a different one replaces it.
+   */
+  start(entry: Entry = ui().entry ?? { kind: "guest" }): Promise<void> {
+    if (this.starting && sameEntry(this.entry, entry)) return this.starting;
+    this.source?.stop();
+    this.source = null;
+    this.ready = false;
+    this.mirror = null;
+    this.display.clear();
+    this.state = blankState();
+    this.entry = entry;
+    ui().set({ chat: [], toasts: [], claimed: [], permission: null, encounter: null, panel: null });
+    const attempt = connectWorld(
+      {
         enter: (s, layout) => this.onEnter(s, layout),
         delta: (d) => this.onDelta(d),
         notify: (n) => this.onNotify(n),
         status: (s) => this.onStatus(s),
-      }).then((src) => {
+      },
+      entry,
+    ).then(
+      (src) => {
+        if (this.entry !== entry) return src.stop();
         this.source = src;
         if (src.mode === "offline") ui().say({ channel: "system", from: "RepoRealm", body: "Offline demo: the server isn't reachable, so you're exploring a local copy of Hollowmere on your own.", tone: "system" });
-      });
-    return this.starting;
+      },
+      (err: Error) => {
+        if (this.entry !== entry) return;
+        this.starting = null;
+        this.entry = null;
+        const why: Record<string, string> = {
+          no_access: "You aren't a member of that Realm on GitHub any more.",
+          no_realm: "That Realm isn't available.",
+          unauthorized: "Your sign-in expired. Sign in with GitHub again.",
+        };
+        ui().set({ screen: "title", notice: why[err.message] ?? "The RepoRealm server isn't reachable right now." });
+      },
+    );
+    this.starting = attempt;
+    return attempt;
   }
 
   private onStatus(s: SourceStatus): void {
     ui().set({ connection: s });
     if (s === "expired") {
-      ui().toast("Your guest pass expired. Enter again to keep playing.", "door");
-      ui().set({ screen: "title" });
+      const player = this.entry?.kind === "player";
+      this.starting = null;
+      this.entry = null;
+      ui().set({ screen: "title", notice: player ? "Your access changed or your sign-in expired. Sign in again." : "Your guest pass expired. Enter again to keep playing." });
     }
   }
 

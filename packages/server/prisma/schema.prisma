@@ -1,0 +1,188 @@
+// RepoRealm data model. Layer 2 tables: people, Realms and Guilds from GitHub, repositories,
+// Repo_Tokens, Ghosts, lint state, and webhook deliveries. Later layers add Issues, Pull
+// Requests, the XP_Ledger, trophies, and chat in their own migrations.
+//
+// Never stored: positions, location history, time online, activity counts (Requirement 26.5).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// A person who signed in with GitHub. Only these profile fields are kept (Requirement 1.5).
+model Player {
+  id        String   @id @default(cuid())
+  githubId  Int      @unique
+  login     String
+  name      String?
+  avatarUrl String?
+  className String?
+  settings  Json     @default("{}")
+  createdAt DateTime @default(now())
+
+  memberships OrgMember[]
+  guilds      GuildMember[]
+  access      RepoAccess[]
+  tokens      RepoToken[]
+}
+
+/// One GitHub organization (or personal account) with the App installed.
+model Realm {
+  id              String    @id
+  kind            String // "org" | "user"
+  githubAccountId Int       @unique
+  login           String
+  name            String
+  installationId  Int?
+  syncedAt        DateTime?
+  createdAt       DateTime  @default(now())
+
+  members OrgMember[]
+  guilds  Guild[]
+  repos   Repo[]
+  tokens  RepoToken[]
+}
+
+model OrgMember {
+  realmId  String
+  playerId String
+  realm    Realm  @relation(fields: [realmId], references: [id], onDelete: Cascade)
+  player   Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@id([realmId, playerId])
+  @@index([playerId])
+}
+
+/// A GitHub team. `slug` is the Guild id inside its Realm (Areas `hall:<slug>`, `forest:<slug>`).
+model Guild {
+  id           String   @id @default(cuid())
+  realmId      String
+  githubTeamId Int?
+  slug         String
+  name         String
+  privacy      String // "closed" | "secret"
+  foyer        String   @default("open") // "open" | "knock" | "hidden"
+  openLabels   String[] @default(["good first issue", "help wanted"])
+  slackUrl     String?
+  color        String
+  realm        Realm    @relation(fields: [realmId], references: [id], onDelete: Cascade)
+
+  members GuildMember[]
+  repos   GuildRepo[]
+
+  @@unique([realmId, slug])
+}
+
+model GuildMember {
+  guildId  String
+  playerId String
+  role     String // "member" | "maintainer" (Guildmaster)
+  guild    Guild  @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  player   Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@id([guildId, playerId])
+  @@index([playerId])
+}
+
+/// A repository the App can read. `name` is the Crypt id inside its Realm (`crypt:<name>`).
+model Repo {
+  id            Int       @id // GitHub repository id
+  realmId       String
+  name          String
+  fullName      String
+  defaultBranch String
+  private       Boolean   @default(true)
+  /// The default branch's file tree: [{ path, bytes, lastModified }] (derived from GitHub, rebuilt on push).
+  tree          Json?
+  treeSha       String?
+  treeAt        DateTime?
+  realm         Realm     @relation(fields: [realmId], references: [id], onDelete: Cascade)
+
+  guilds    GuildRepo[]
+  access    RepoAccess[]
+  testFiles TestFileState[]
+  ghosts    Ghost[]
+  lintFiles LintFile[]
+
+  @@unique([realmId, name])
+}
+
+model GuildRepo {
+  guildId String
+  repoId  Int
+  guild   Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  repo    Repo  @relation(fields: [repoId], references: [id], onDelete: Cascade)
+
+  @@id([guildId, repoId])
+}
+
+/// A Player's GitHub permission on a repository, cached for 10 minutes.
+model RepoAccess {
+  playerId  String
+  repoId    Int
+  level     String // "admin" | "maintain" | "write" | "triage" | "read" | "none"
+  checkedAt DateTime
+  player    Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  repo      Repo     @relation(fields: [repoId], references: [id], onDelete: Cascade)
+
+  @@id([playerId, repoId])
+}
+
+/// A Realm-scoped secret for the CLI, stored only as a SHA-256 hash (Requirement 26.2).
+model RepoToken {
+  id        String    @id @default(cuid())
+  realmId   String
+  playerId  String
+  tokenHash String    @unique
+  label     String
+  createdAt DateTime  @default(now())
+  revokedAt DateTime?
+  realm     Realm     @relation(fields: [realmId], references: [id], onDelete: Cascade)
+  player    Player    @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@index([playerId])
+}
+
+/// The latest Test_Run applied to each test file (ordered by run time, then run id).
+model TestFileState {
+  repoId    Int
+  testFile  String
+  lastRunAt BigInt
+  lastRunId String
+  repo      Repo   @relation(fields: [repoId], references: [id], onDelete: Cascade)
+
+  @@id([repoId, testFile])
+}
+
+model Ghost {
+  repoId     Int
+  testId     String
+  testFile   String
+  message    String
+  claimantId String?
+  claimedAt  DateTime?
+  repo       Repo      @relation(fields: [repoId], references: [id], onDelete: Cascade)
+
+  @@id([repoId, testId])
+}
+
+model LintFile {
+  repoId     Int
+  filePath   String
+  errorCount Int
+  lastRunAt  BigInt
+  lastRunId  String
+  repo       Repo   @relation(fields: [repoId], references: [id], onDelete: Cascade)
+
+  @@id([repoId, filePath])
+}
+
+/// GitHub webhook deliveries already handled, so duplicates are skipped (Requirement 26.1).
+model ProcessedDelivery {
+  deliveryId String   @id
+  receivedAt DateTime @default(now())
+}

@@ -1,0 +1,182 @@
+import { useEffect, useState } from "react";
+import { deviceApprove, deviceDeny, deviceLookup, fetchMe, LOGIN_ERRORS, redeemLogin, sessionToken, signInUrl, signOut, type Me } from "../net/account.ts";
+import { useUi } from "../store/ui.ts";
+import { Btn, Panel } from "./Pixel.tsx";
+
+const AFTER_LOGIN = "reporealm.afterLogin";
+
+/** Load the signed-in Player into the store. */
+export async function refreshMe(): Promise<Me | null> {
+  const s = useUi.getState();
+  if (!sessionToken()) {
+    s.set({ me: null, meStatus: "signedOut" });
+    return null;
+  }
+  s.set({ meStatus: "loading" });
+  const me = await fetchMe();
+  useUi.getState().set({ me, meStatus: me ? "signedIn" : "signedOut" });
+  return me;
+}
+
+/** Go to GitHub, coming back to `returnTo` (a path on this site) afterwards. */
+export function startSignIn(returnTo?: string): void {
+  const url = signInUrl();
+  if (!url) {
+    useUi.getState().set({ notice: LOGIN_ERRORS.not_configured! });
+    return;
+  }
+  if (returnTo) sessionStorage.setItem(AFTER_LOGIN, returnTo);
+  location.href = url;
+}
+
+/** Handle `?login=`, `?login_error=`, `/device`, and `?guest=1` when the page opens. */
+export async function bootAccount(): Promise<void> {
+  const s = useUi.getState();
+  const params = new URLSearchParams(location.search);
+  const code = params.get("login");
+  const error = params.get("login_error");
+  if (code || error) {
+    params.delete("login");
+    params.delete("login_error");
+    history.replaceState(null, "", `${location.pathname}${params.size ? `?${params}` : ""}`);
+  }
+  if (error) s.set({ notice: LOGIN_ERRORS[error] ?? "Sign-in didn't work. Try again." });
+  if (code) {
+    const problem = await redeemLogin(code);
+    if (problem) s.set({ notice: problem });
+    const after = sessionStorage.getItem(AFTER_LOGIN);
+    sessionStorage.removeItem(AFTER_LOGIN);
+    if (!problem && after?.startsWith("/") && !after.startsWith("//")) history.replaceState(null, "", after);
+  }
+  await refreshMe();
+  if (location.pathname === "/device") useUi.getState().set({ screen: "device" });
+  else if (params.get("guest") === "1") useUi.getState().set({ entry: { kind: "guest" }, screen: "world" });
+}
+
+/** The title screen's account area: sign in, pick a Realm, or install the App. */
+export function AccountPanel() {
+  const me = useUi((s) => s.me);
+  const status = useUi((s) => s.meStatus);
+  const set = useUi((s) => s.set);
+  const enterRealm = (realmId: string) => {
+    const token = sessionToken();
+    if (!token) return;
+    set({ entry: { kind: "player", realmId, token }, screen: "world", notice: null });
+  };
+  if (status === "loading" || status === "unknown") return <div className="ink-text-sm text-center text-[14px] text-parch-300">Checking your sign-in…</div>;
+  if (!me)
+    return (
+      <Btn onClick={() => startSignIn()} title="Sign in with your GitHub account">
+        Sign in with GitHub
+      </Btn>
+    );
+  const name = me.player.name || me.player.login;
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="ink-text-sm text-center text-[14px] text-parch-100">
+        Signed in as <b>{name}</b> (@{me.player.login})
+      </div>
+      {me.realms.length === 0 ? (
+        <div className="flex flex-col gap-2 text-center">
+          <div className="ink-text-sm text-[13px] text-parch-300">None of your organizations has RepoRealm yet. Install the GitHub App on an organization (or your own account) to build its Realm.</div>
+          <a className="btn btn-moss inline-flex justify-center" href={me.installUrl} target="_blank" rel="noreferrer">
+            Install RepoRealm on GitHub
+          </a>
+          <Btn onClick={() => void refreshMe()}>I've installed it</Btn>
+        </div>
+      ) : (
+        me.realms.map((r) => (
+          <Btn key={r.id} tone="moss" onClick={() => enterRealm(r.id)} title={r.guilds.length ? `Your Guilds: ${r.guilds.map((g) => g.name).join(", ")}` : "You aren't in a team yet: you'll start in the Tavern"}>
+            Enter {r.name}
+          </Btn>
+        ))
+      )}
+      <button
+        className="ink-text-sm cursor-pointer border-0 bg-transparent text-[12px] text-parch-300 underline"
+        onClick={() => {
+          signOut();
+          set({ me: null, meStatus: "signedOut", entry: null });
+        }}
+      >
+        Sign out
+      </button>
+    </div>
+  );
+}
+
+/** `/device`: approve the code `rr login` printed, choosing which Realm the token is for. */
+export function DeviceScreen() {
+  const me = useUi((s) => s.me);
+  const status = useUi((s) => s.meStatus);
+  const [code, setCode] = useState(() => new URLSearchParams(location.search).get("code") ?? "");
+  const [realmId, setRealmId] = useState("");
+  const [state, setState] = useState<{ kind: "idle" | "busy" | "done" | "error"; text?: string }>({ kind: "idle" });
+  useEffect(() => {
+    if (me && !realmId && me.realms[0]) setRealmId(me.realms[0].id);
+  }, [me, realmId]);
+  const leave = () => {
+    history.replaceState(null, "", "/");
+    useUi.getState().set({ screen: "title" });
+  };
+  const approve = async () => {
+    setState({ kind: "busy" });
+    const found = await deviceLookup(code);
+    if (!found.ok) return setState({ kind: "error", text: found.message });
+    const r = await deviceApprove(code, realmId);
+    setState(r.ok ? { kind: "done", text: `Approved. Your terminal is now connected to ${r.data.realmName}. You can close this tab.` } : { kind: "error", text: r.message });
+  };
+  const deny = async () => {
+    await deviceDeny(code);
+    setState({ kind: "done", text: "Denied. The terminal won't get a token." });
+  };
+  return (
+    <div className="flex h-full w-full items-center justify-center" style={{ background: "radial-gradient(ellipse at 50% 40%, #2a1e2e 0%, #0b0a10 100%)" }}>
+      <Panel style="parchment" title="Connect the rr command" className="w-[min(480px,92vw)]">
+        {status === "loading" || status === "unknown" ? (
+          <p>Checking your sign-in…</p>
+        ) : !me ? (
+          <div className="flex flex-col gap-3">
+            <p>Sign in with GitHub to approve this terminal.</p>
+            <Btn tone="moss" onClick={() => startSignIn(`/device${code ? `?code=${encodeURIComponent(code)}` : ""}`)}>
+              Sign in with GitHub
+            </Btn>
+          </div>
+        ) : me.realms.length === 0 ? (
+          <p>You aren't in any Realm yet. Install the RepoRealm GitHub App on an organization first.</p>
+        ) : state.kind === "done" ? (
+          <div className="flex flex-col gap-3">
+            <p>{state.text}</p>
+            <Btn onClick={leave}>Back to RepoRealm</Btn>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-3">
+            <label className="flex flex-col gap-1 text-[14px]">
+              Code shown by <code>rr login</code>
+              <input className="border-[3px] border-ink bg-parch-50 px-2 py-1 font-pixel text-[20px] uppercase tracking-widest" value={code} onChange={(e) => setCode(e.target.value)} placeholder="ABCD-EFGH" autoFocus maxLength={12} />
+            </label>
+            <label className="flex flex-col gap-1 text-[14px]">
+              Realm
+              <select className="border-[3px] border-ink bg-parch-50 px-2 py-1 text-[16px]" value={realmId} onChange={(e) => setRealmId(e.target.value)}>
+                {me.realms.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {state.kind === "error" && <p className="text-crimson-700">{state.text}</p>}
+            <div className="flex gap-2">
+              <Btn tone="moss" className="flex-1" disabled={state.kind === "busy" || code.replace(/[^a-z]/gi, "").length !== 8 || !realmId} onClick={() => void approve()}>
+                Approve
+              </Btn>
+              <Btn tone="crimson" className="flex-1" disabled={state.kind === "busy" || !code} onClick={() => void deny()}>
+                Deny
+              </Btn>
+            </div>
+            <p className="text-[12px] text-parch-700">Only approve a code you just saw in your own terminal. The token lets that machine report test and lint runs for you.</p>
+          </div>
+        )}
+      </Panel>
+    </div>
+  );
+}

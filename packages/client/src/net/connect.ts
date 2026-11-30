@@ -8,17 +8,35 @@ export function serverUrl(): string | null {
   return null;
 }
 
+/** Who is entering: a Guest (the Demo_Realm) or a signed-in Player (one of their Realms). */
+export type Entry = { kind: "guest" } | { kind: "player"; realmId: string; token: string };
+
+export const sameEntry = (a: Entry | null, b: Entry | null) =>
+  !!a && !!b && a.kind === b.kind && (a.kind === "guest" || (b.kind === "player" && a.realmId === b.realmId && a.token === b.token));
+
 /**
- * Connect to the Server, or fall back to the offline demo when it can't be reached within
- * 4 seconds (or `?offline=1` is in the URL). Both sources are loaded on demand so neither
- * socket.io nor the local simulation weighs down the title screen.
+ * Connect to the Server. Guests fall back to the offline demo when it can't be reached
+ * within 4 seconds (or `?offline=1` is in the URL); signed-in Players have no fallback.
+ * Both sources load on demand so neither weighs down the title screen.
  */
-export async function connectWorld(h: SourceHandlers): Promise<WorldSource> {
+export async function connectWorld(h: SourceHandlers, entry: Entry): Promise<WorldSource> {
   const params = new URLSearchParams(location.search);
   const url = serverUrl();
+  if (entry.kind === "player") {
+    if (!url) throw new Error("No RepoRealm server is configured.");
+    const { ServerSource } = await import("./server.ts");
+    const server = new ServerSource(url, entry);
+    try {
+      await server.start(h, 8000);
+      return server;
+    } catch (err) {
+      server.stop();
+      throw err;
+    }
+  }
   if (url && params.get("offline") !== "1") {
     const { ServerSource } = await import("./server.ts");
-    const server = new ServerSource(url);
+    const server = new ServerSource(url, entry);
     try {
       await server.start(h);
       return server;

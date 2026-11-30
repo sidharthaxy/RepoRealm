@@ -1,0 +1,24 @@
+{
+  "name": "@reporealm/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "rr: report test and lint runs to RepoRealm",
+  "bin": {
+    "rr": "./bin/rr.mjs"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@reporealm/shared": "workspace:*",
+    "commander": "15.1.0",
+    "tsx": "4.23.15"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

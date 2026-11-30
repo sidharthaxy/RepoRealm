@@ -3,28 +3,52 @@ import express, { type NextFunction, type Request, type Response } from "express
 import { rateLimit } from "express-rate-limit";
 import helmet from "helmet";
 import type { Logger } from "pino";
+import { canEnter, type AreaRef } from "@reporealm/shared";
+import type { DeviceFlow, LoginCodes } from "../auth/device.ts";
 import type { TokenService } from "../auth/tokens.ts";
+import type { Db } from "../db.ts";
 import type { Env } from "../env.ts";
-import type { RealmRuntime } from "../runtime/RealmRuntime.ts";
+import type { GitHubApi } from "../github/api.ts";
+import { webhookRoutes } from "../github/webhooks.ts";
+import type { Realms } from "../realms/Realms.ts";
+import { authRoutes } from "./auth.ts";
+import { ingestRoutes } from "./ingest.ts";
+import { bearer, sendError } from "./util.ts";
 
-const AREA_ID = /^(hall|crypt|tavern|forest):[a-z0-9-]{1,60}$/;
+export { bearer } from "./util.ts";
 
-export function bearer(req: Request): string | null {
-  const h = req.headers.authorization;
-  return h?.startsWith("Bearer ") ? h.slice(7) : null;
+/** Area ids: kind, then a Guild slug, a repository name, or a Realm id. */
+const AREA_ID = /^(hall|crypt|tavern|forest):[A-Za-z0-9._-]{1,100}$/;
+const REALM_ID = /^(demo|gh-\d{1,15})$/;
+
+export interface AppDeps {
+  env: Env;
+  tokens: TokenService;
+  realms: Realms;
+  log: Logger;
+  /** GitHub Realms need both; without them the Server runs the Demo_Realm only. */
+  db?: Db | null;
+  gh?: GitHubApi | null;
+  device: DeviceFlow;
+  loginCodes: LoginCodes;
 }
 
-export function createApp(deps: { env: Env; tokens: TokenService; runtime: RealmRuntime; log: Logger }) {
-  const { env, tokens, runtime, log } = deps;
+export function createApp(deps: AppDeps) {
+  const { env, tokens, realms, log, db, gh } = deps;
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
   app.use(helmet());
-  app.use(cors({ origin: env.origins, methods: ["GET", "POST"], maxAge: 600 }));
+  app.use(cors({ origin: env.origins, methods: ["GET", "POST", "DELETE"], maxAge: 600 }));
+
+  // Webhooks verify the raw body, so they come before the JSON parser.
+  if (db) app.use(webhookRoutes({ db, realms, secret: env.webhookSecret, log }));
+  // Test runs can be large; their router parses its own bodies with a higher limit.
+  if (db) app.use(ingestRoutes({ db, realms, log }));
   app.use(express.json({ limit: "64kb" }));
 
   app.get("/healthz", (_req, res) => {
-    res.json({ ok: true, players: runtime.playerCount() });
+    res.json({ ok: true, players: realms.demo.playerCount() });
   });
 
   // Guests get a token for the Demo Realm only. Limited per IP so it can't be farmed.
@@ -34,23 +58,39 @@ export function createApp(deps: { env: Env; tokens: TokenService; runtime: Realm
     res.json({ token, name: claims.name, guild: claims.guildId });
   });
 
+  if (db && gh) app.use(authRoutes({ env, tokens, db, gh, realms, device: deps.device, loginCodes: deps.loginCodes, log }));
+  else {
+    app.get("/auth/github/login", (_req, res) => {
+      res.redirect(302, `${env.clientUrl}/?login_error=not_configured`);
+    });
+  }
+
   const apiLimit = rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: "draft-8", legacyHeaders: false });
-  app.get("/api/areas/:id/layout", apiLimit, async (req, res) => {
-    const token = bearer(req);
-    const claims = token ? await tokens.verify(token) : null;
-    if (!claims) {
-      res.status(401).json({ error: { code: "unauthorized", message: "Sign in or enter as a guest." } });
-      return;
+  app.get("/api/areas/:id/layout", apiLimit, async (req, res, next) => {
+    try {
+      const token = bearer(req);
+      const claims = token ? await tokens.verify(token) : null;
+      if (!claims) return sendError(res, 401, "unauthorized", "Sign in or enter as a guest.");
+      const id = String(req.params.id);
+      const realmId = typeof req.query.realm === "string" ? req.query.realm : "demo";
+      if (!AREA_ID.test(id) || !REALM_ID.test(realmId)) return sendError(res, 404, "not_found", "No such Area.");
+      if (claims.role === "guest" && realmId !== "demo") return sendError(res, 403, "guest_forbidden", "Guests can only visit the Demo Realm.");
+      const sim = realmId === "demo" ? realms.demo.sim : (await realms.host(realmId))?.runtime.sim;
+      if (!sim || !sim.hasArea(id)) return sendError(res, 404, "not_found", "No such Area.");
+      if (realmId !== "demo") {
+        // A layout shows a repository's folders: only for Players who may be there (rule 5).
+        const p = sim.players.get(claims.sub);
+        const [kind, key] = id.split(":") as [AreaRef["kind"], string];
+        const allowed = !!p && (p.areaId === id || canEnter(sim.facts(p), { kind, id: key, foyer: kind === "hall" && !p.guilds.includes(key) }));
+        if (!allowed) return sendError(res, 404, "not_found", "No such Area.");
+      }
+      res.setHeader("Cache-Control", "private, max-age=300");
+      // The answer depends on the token, so caches must not reuse it for other credentials.
+      res.setHeader("Vary", "Authorization, Origin");
+      res.json(sim.layout(id));
+    } catch (err) {
+      next(err);
     }
-    const id = String(req.params.id);
-    if (!AREA_ID.test(id) || !runtime.sim.hasArea(id)) {
-      res.status(404).json({ error: { code: "not_found", message: "No such Area." } });
-      return;
-    }
-    res.setHeader("Cache-Control", "private, max-age=300");
-    // The answer depends on the token, so caches must not reuse it for other credentials.
-    res.setHeader("Vary", "Authorization, Origin");
-    res.json(runtime.sim.layout(id));
   });
 
   app.use((_req, res) => {
@@ -58,8 +98,10 @@ export function createApp(deps: { env: Env; tokens: TokenService; runtime: Realm
   });
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if ((err as { type?: string }).type === "entity.too.large") return sendError(res, 413, "too_large", "The request body is too large.");
+    if ((err as { type?: string }).type === "entity.parse.failed") return sendError(res, 400, "invalid_payload", "The request body is not valid JSON.");
     log.error({ err }, "request failed");
-    res.status(500).json({ error: { code: "internal", message: "Something went wrong." } });
+    sendError(res, 500, "internal", "Something went wrong.");
   });
 
   return app;

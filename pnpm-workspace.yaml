@@ -2,7 +2,32 @@ packages:
   - "packages/*"
 
 # Packages allowed to run install scripts. esbuild downloads its native binary (used by tsx);
-# pixi.js's optional "skills" script is not needed.
+# Prisma downloads the schema engine that runs migrations; pixi.js's optional "skills" script
+# is not needed.
 allowBuilds:
   esbuild: true
+  "@prisma/engines": true
+  prisma: true
   pixi.js: false
+
+minimumReleaseAgeExclude:
+  - "@oxlint/binding-android-arm-eabi@1.96.0"
+  - "@oxlint/binding-android-arm64@1.96.0"
+  - "@oxlint/binding-darwin-arm64@1.96.0"
+  - "@oxlint/binding-darwin-x64@1.96.0"
+  - "@oxlint/binding-freebsd-x64@1.96.0"
+  - "@oxlint/binding-linux-arm-gnueabihf@1.96.0"
+  - "@oxlint/binding-linux-arm-musleabihf@1.96.0"
+  - "@oxlint/binding-linux-arm64-gnu@1.96.0"
+  - "@oxlint/binding-linux-arm64-musl@1.96.0"
+  - "@oxlint/binding-linux-ppc64-gnu@1.96.0"
+  - "@oxlint/binding-linux-riscv64-gnu@1.96.0"
+  - "@oxlint/binding-linux-riscv64-musl@1.96.0"
+  - "@oxlint/binding-linux-s390x-gnu@1.96.0"
+  - "@oxlint/binding-linux-x64-gnu@1.96.0"
+  - "@oxlint/binding-linux-x64-musl@1.96.0"
+  - "@oxlint/binding-openharmony-arm64@1.96.0"
+  - "@oxlint/binding-win32-arm64-msvc@1.96.0"
+  - "@oxlint/binding-win32-ia32-msvc@1.96.0"
+  - "@oxlint/binding-win32-x64-msvc@1.96.0"
+  - oxlint@1.96.0

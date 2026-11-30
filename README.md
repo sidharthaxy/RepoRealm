@@ -8,7 +8,7 @@ Built for **Kiroween 2026** (category: Frankenstein).
 
 ## Status
 
-This is the client prototype. It runs entirely in the browser on the demo Realm **Hollowmere Inc.**, with scripted activity standing in for the server. The server, CLI, ACP Familiar bridge, and MCP server are specified in `.kiro/specs/repo-realm/` (requirements, design, and a dated task plan) and not built yet.
+Built so far: the diorama client, a multiplayer server (guests meet in the demo Realm **Hollowmere Inc.**), GitHub sign-in with Realms synced from organizations and teams, Ghosts from real Test_Runs, Spike Traps from lint, and the `rr` CLI with Kiro hooks. Still to come: Gremlins, the Merge Lich, XP and the social layer, Kiro Familiars over ACP, the MCP server, and voice. The plan is in `.kiro/specs/repo-realm/tasks.md`.
 
 ## Run it
 
@@ -19,7 +19,31 @@ pnpm install
 pnpm dev
 ```
 
-Open http://localhost:5173 and choose **Enter as Guest** (or go straight to http://localhost:5173/?guest=1).
+Open http://localhost:5173 and choose **Enter as Guest** (or go straight to http://localhost:5173/?guest=1). Without the server running, guests get an offline copy of the demo Realm.
+
+### With the server and GitHub (local)
+
+Needs PostgreSQL 16+ binaries (macOS: `brew install postgresql@18`).
+
+```bash
+sh scripts/dev-db.sh start                       # private Postgres on port 5433
+cp packages/server/.env.example packages/server/.env
+pnpm --filter @reporealm/server db:migrate       # create the tables
+pnpm dev:server                                  # in its own terminal
+pnpm dev                                         # in another
+```
+
+With `GITHUB_FIXTURE=1` in `packages/server/.env`, **Sign in with GitHub** signs you in as a member of a pretend organization, so everything works without a GitHub App. To use real GitHub, run `pnpm --filter @reporealm/server setup:github-app` (it creates a read-only App and writes its keys to `.env`), install the App on an organization, and run `pnpm --filter @reporealm/server webhooks` to forward webhooks.
+
+Then connect your terminal and report tests:
+
+```bash
+pnpm rr login        # approve the code in the browser
+pnpm rr test         # failing tests rise as Ghosts in your repository's Crypt
+pnpm rr lint         # lint errors become Spike Traps
+```
+
+Inside a repository other than this one, run the CLI with `node <path-to-RepoRealm>/packages/cli/bin/rr.mjs`. Kiro runs `rr test --changed` and `rr lint` on files it saves (`.kiro/hooks/`).
 
 | Key | Action |
 |---|---|
@@ -54,8 +78,10 @@ See `design/art-direction.md` for the visual rules and `design/screens/` for the
 ```
 design/                 art direction, tokens, screen mockups
 assets/LICENSES.md      asset and font licenses
-packages/shared/        types, deterministic layout generators (Tavern, Hall, Crypt, Forest), movement and pathfinding
-packages/client/        React UI, PixiJS renderer, Sprite Forge, demo Realm
+packages/shared/        types, schemas, access rules, reducers, layout generators, movement, the world simulation
+packages/server/        Express + Socket.io server, Prisma schema, GitHub App sync and webhooks
+packages/client/        React UI, PixiJS renderer, Sprite Forge
+packages/cli/           the rr command (login, test, lint)
 .kiro/                  spec and steering used to build this with Kiro
 ```
 

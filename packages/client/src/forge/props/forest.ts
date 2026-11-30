@@ -1,6 +1,6 @@
 import type { Facing } from "@reporealm/shared";
 import { pick, type C, type Ramp } from "../color.ts";
-import { drawBox, drawCylinder, EDGE, HH, HW, isoX, isoY, type FaceSample } from "../iso.ts";
+import { drawBox, drawCylinder, EDGE, isoX, isoY, type FaceSample } from "../iso.ts";
 import { hash3, vnoise } from "../noise.ts";
 import { P } from "../palette.ts";
 import { PixelBuffer } from "../pixel.ts";

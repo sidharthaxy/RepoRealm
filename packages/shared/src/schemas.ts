@@ -52,12 +52,22 @@ export const RequestSchema = z.discriminatedUnion("kind", [
 
 /* ---------------- Ingestion (CLI → Server) ---------------- */
 
-export const TestResultSchema = z.object({
-  testId: z.string().min(1).max(1000),
-  testFile: z.string().min(1).max(500),
-  status: z.enum(["pass", "fail", "skip"]),
-  failureMessage: z.string().max(4000).optional(),
-});
+/** A repository-relative path: no leading slash, no `..`, no backslashes. */
+const repoPath = z
+  .string()
+  .min(1)
+  .max(500)
+  .refine((p) => !p.startsWith("/") && !p.includes("\\") && !p.split("/").includes(".."), "must be a repository-relative path");
+
+export const TestResultSchema = z
+  .object({
+    testId: z.string().min(1).max(1000),
+    testFile: repoPath,
+    status: z.enum(["pass", "fail", "skip"]),
+    failureMessage: z.string().max(4000).optional(),
+  })
+  // A Test_ID is the test file's path, " > ", then the test's full name.
+  .refine((r) => r.testId.startsWith(`${r.testFile} > `), { message: "testId must start with the test file path and ' > '", path: ["testId"] });
 
 export const TestRunSchema = z.object({
   repo: z.string().min(1).max(200),
@@ -66,16 +76,17 @@ export const TestRunSchema = z.object({
   prNumber: z.number().int().positive().optional(),
   prHeadSha: z.string().regex(/^[0-9a-f]{7,40}$/).optional(),
   runAt: z.number().int().nonnegative(),
-  testFiles: z.array(z.string().min(1).max(500)).max(5000),
+  testFiles: z.array(repoPath).max(5000),
   results: z.array(TestResultSchema).max(50_000),
 });
 export type TestRunInput = z.infer<typeof TestRunSchema>;
 
 export const LintRunSchema = z.object({
   repo: z.string().min(1).max(200),
+  runId: z.string().min(1).max(100),
   commitSha: z.string().regex(/^[0-9a-f]{7,40}$/),
   runAt: z.number().int().nonnegative(),
-  files: z.array(z.object({ path: z.string().min(1).max(500), errorCount: z.number().int().nonnegative() })).max(10_000),
+  files: z.array(z.object({ path: repoPath, errorCount: z.number().int().nonnegative().max(100_000) })).max(10_000),
 });
 export type LintRunInput = z.infer<typeof LintRunSchema>;
 

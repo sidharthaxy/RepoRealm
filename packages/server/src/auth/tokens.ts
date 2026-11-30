@@ -9,7 +9,19 @@ export interface GuestClaims {
   name: string;
 }
 
+/** A Player signed in with GitHub. Which Realms they may enter is checked against the database on use. */
+export interface SessionClaims {
+  sub: string;
+  role: "player";
+  login: string;
+  name: string;
+}
+
+export type Claims = GuestClaims | SessionClaims;
+
 const enc = new TextEncoder();
+const SESSION_MS = 7 * 24 * 3600_000;
+const STATE_MS = 10 * 60_000;
 
 export class TokenService {
   private key: Uint8Array;
@@ -39,15 +51,50 @@ export class TokenService {
     return { token, claims };
   }
 
-  /** Verify a token; returns null for anything invalid, expired, or not a demo guest. */
-  async verify(token: string): Promise<GuestClaims | null> {
+  /** A session for a Player who signed in with GitHub, valid for 7 days. */
+  async issueSession(player: { id: string; login: string; name: string }): Promise<string> {
+    return new SignJWT({ role: "player", login: player.login, name: player.name })
+      .setProtectedHeader({ alg: "HS256" })
+      .setSubject(player.id)
+      .setIssuedAt()
+      .setExpirationTime(Math.floor((Date.now() + SESSION_MS) / 1000))
+      .sign(this.key);
+  }
+
+  /** Verify a guest or session token; null for anything invalid, expired, or of another kind. */
+  async verify(token: string): Promise<Claims | null> {
     try {
       const { payload } = await jwtVerify(token, this.key, { algorithms: ["HS256"] });
-      if (payload.role !== "guest" || payload.realmId !== "demo" || typeof payload.sub !== "string") return null;
-      if (typeof payload.guildId !== "string" || typeof payload.name !== "string") return null;
-      return { sub: payload.sub, role: "guest", realmId: "demo", guildId: payload.guildId, name: payload.name.slice(0, 60) };
+      if (typeof payload.sub !== "string") return null;
+      if (payload.role === "guest") {
+        if (payload.realmId !== "demo" || typeof payload.guildId !== "string" || typeof payload.name !== "string") return null;
+        return { sub: payload.sub, role: "guest", realmId: "demo", guildId: payload.guildId, name: payload.name.slice(0, 60) };
+      }
+      if (payload.role === "player") {
+        if (typeof payload.login !== "string" || typeof payload.name !== "string") return null;
+        return { sub: payload.sub, role: "player", login: payload.login, name: payload.name.slice(0, 80) };
+      }
+      return null;
     } catch {
       return null;
+    }
+  }
+
+  /** The OAuth `state`: a short-lived signed value tied to a browser nonce cookie (CSRF). */
+  async issueState(nonce: string): Promise<string> {
+    return new SignJWT({ role: "oauth-state", nonce })
+      .setProtectedHeader({ alg: "HS256" })
+      .setIssuedAt()
+      .setExpirationTime(Math.floor((Date.now() + STATE_MS) / 1000))
+      .sign(this.key);
+  }
+
+  async verifyState(state: string, nonce: string): Promise<boolean> {
+    try {
+      const { payload } = await jwtVerify(state, this.key, { algorithms: ["HS256"] });
+      return payload.role === "oauth-state" && typeof payload.nonce === "string" && payload.nonce.length > 0 && payload.nonce === nonce;
+    } catch {
+      return false;
     }
   }
 }

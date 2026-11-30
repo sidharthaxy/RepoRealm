@@ -6,7 +6,11 @@ import { CONFIG, type ClientAction, type InputMsg, type RealmSim } from "@repore
  * The Broadcaster turns the resulting state into messages.
  */
 
-export type Command = { kind: "input"; playerId: string; msg: InputMsg } | { kind: "act"; playerId: string; action: ClientAction };
+export type Command =
+  | { kind: "input"; playerId: string; msg: InputMsg }
+  | { kind: "act"; playerId: string; action: ClientAction }
+  /** A WorldCommand from an event handler, pushed after its changes were persisted (rule 4). */
+  | { kind: "world"; apply: (sim: RealmSim) => void };
 
 export const STEP = 1 / CONFIG.tickHz;
 
@@ -14,7 +18,8 @@ export const STEP = 1 / CONFIG.tickHz;
 export function drainInbox(sim: RealmSim, inbox: Command[]): void {
   for (const c of inbox.splice(0)) {
     if (c.kind === "input") sim.input(c.playerId, c.msg);
-    else sim.act(c.playerId, c.action);
+    else if (c.kind === "act") sim.act(c.playerId, c.action);
+    else c.apply(sim);
   }
 }
 

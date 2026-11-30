@@ -1,0 +1,51 @@
+{
+ "numTotalTests": 3,
+ "numPassedTests": 1,
+ "numFailedTests": 1,
+ "numPendingTests": 1,
+ "success": false,
+ "testResults": [
+  {
+   "assertionResults": [
+    {
+     "ancestorTitles": [
+      "brew"
+     ],
+     "fullName": "brew steeps for three minutes",
+     "status": "failed",
+     "title": "steeps for three minutes",
+     "failureMessages": [
+      "AssertionError: expected 120 to be 180 // Object.is equality\n    at /repo/src/brew.test.ts:3:52\n    at file:///home/dev/project/node_modules/vitest/dist/run.js:1:1\n    at file:///home/dev/project/node_modules/vitest/dist/run.js:1:1\n    at file:///home/dev/project/node_modules/vitest/dist/run.js:1:1\n    at new Promise (<anonymous>)\n    at runWithCancel (file:///home/dev/project/node_modules/vitest/dist/run.js:1:1)\n    at file:///home/dev/project/node_modules/vitest/dist/run.js:1:1\n    at new Promise (<anonymous>)\n    at runWithTimeout (file:///home/dev/project/node_modules/vitest/dist/run.js:1:1)\n    at file:///home/dev/project/node_modules/vitest/dist/run.js:1:1"
+     ]
+    },
+    {
+     "ancestorTitles": [
+      "brew"
+     ],
+     "fullName": "brew pours",
+     "status": "passed",
+     "title": "pours",
+     "failureMessages": []
+    },
+    {
+     "ancestorTitles": [
+      "brew"
+     ],
+     "fullName": "brew skips",
+     "status": "skipped",
+     "title": "skips",
+     "failureMessages": []
+    }
+   ],
+   "status": "failed",
+   "message": "",
+   "name": "/repo/src/brew.test.ts"
+  },
+  {
+   "assertionResults": [],
+   "status": "failed",
+   "message": "Cannot find module './does-not-exist.ts' imported from /repo/src/broken.test.ts",
+   "name": "/repo/src/broken.test.ts"
+  }
+ ]
+}

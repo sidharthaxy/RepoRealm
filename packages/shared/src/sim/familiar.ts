@@ -1,5 +1,4 @@
 import { CONFIG } from "../config.ts";
-import { GUILDS } from "../demo/data.ts";
 import type { FamiliarAction, FamiliarEntity, GhostEntity } from "../entities.ts";
 import { moveCircle } from "../physics/movement.ts";
 import { findPath } from "../physics/path.ts";
@@ -36,8 +35,7 @@ export class FamiliarBrain {
 
   /** The Familiar lives in its owner's Guild Hall and the Crypts that Guild can read. */
   private bound(areaId: string): boolean {
-    const repos = GUILDS.find((g) => g.id === this.player.guild)?.repos ?? [];
-    return areaId === `hall:${this.player.guild}` || repos.some((r) => areaId === `crypt:${r}`);
+    return areaId === `hall:${this.player.guild}` || (areaId.startsWith("crypt:") && this.player.readable.has(areaId.slice(6)));
   }
 
   private get area(): AreaState {

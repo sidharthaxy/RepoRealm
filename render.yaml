@@ -8,7 +8,9 @@ services:
     numInstances: 1
     region: oregon
     branch: main
-    buildCommand: corepack enable && pnpm install --frozen-lockfile --filter @reporealm/server...
+    buildCommand: corepack enable && pnpm install --frozen-lockfile --filter @reporealm/server... && pnpm --filter @reporealm/server db:generate
+    # Apply database migrations before each deploy goes live.
+    preDeployCommand: pnpm --filter @reporealm/server db:deploy
     startCommand: pnpm --filter @reporealm/server start
     healthCheckPath: /healthz
     buildFilter:
@@ -31,4 +33,25 @@ services:
         generateValue: true
       # The Vercel URL of the client, e.g. https://reporealm.vercel.app (comma-separate several).
       - key: CLIENT_ORIGIN
+        sync: false
+      # This service's own public URL, e.g. https://reporealm-server.onrender.com (GitHub sign-in returns here).
+      - key: SERVER_URL
+        sync: false
+      # Neon: the pooled connection string, and the direct one for migrations.
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      # The production GitHub App (task 34). The private key goes on one line with \n for line breaks.
+      - key: GITHUB_APP_ID
+        sync: false
+      - key: GITHUB_APP_SLUG
+        sync: false
+      - key: GITHUB_APP_CLIENT_ID
+        sync: false
+      - key: GITHUB_APP_CLIENT_SECRET
+        sync: false
+      - key: GITHUB_APP_PRIVATE_KEY
+        sync: false
+      - key: GITHUB_WEBHOOK_SECRET
         sync: false

@@ -45,7 +45,7 @@ describe("Game_Loop (architecture rule 1)", () => {
     ];
     runSteps(sim, inbox, 0, STEP);
     expect(inbox).toHaveLength(0);
-    const chats = sim.drain().flatMap((m) => (m.to !== "transfer" && m.notify.kind === "chat" && m.notify.from === "P" ? [m.notify.body] : []));
+    const chats = sim.drain().flatMap((m) => ((m.to === "player" || m.to === "area") && m.notify.kind === "chat" && m.notify.from === "P" ? [m.notify.body] : []));
     expect(chats).toEqual(["one", "two"]);
   });
 });

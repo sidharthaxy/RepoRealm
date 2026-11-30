@@ -12,6 +12,9 @@ import {
   type Request,
   type ResponseOf,
   type ServerToClientEvents,
+  type ClassName,
+  type HostEvent,
+  type WorldDef,
 } from "@reporealm/shared";
 import { runSteps, type Command } from "./gameLoop.ts";
 
@@ -21,13 +24,27 @@ export interface Connection {
   readonly playerId: string;
   seq: number;
   emit<K extends keyof ServerToClientEvents>(event: K, payload: Parameters<ServerToClientEvents[K]>[0]): void;
+  /** Drop the connection (access was revoked). */
+  close?(): void;
 }
 
 export interface PlayerInfo {
   id: string;
   name: string;
+  /** Primary Guild ("" for none). */
   guild: string;
+  guilds?: string[];
+  readable?: string[];
   isGuest: boolean;
+  cls?: ClassName;
+}
+
+export interface RealmRuntimeOptions {
+  allowDebug?: boolean;
+  /** The Realm to simulate; the Demo_Realm when omitted. */
+  world?: WorldDef;
+  /** Enemy changes the simulation asks for (persistent Realms): run them through the Event_Queue. */
+  onHostEvent?: (e: HostEvent) => void;
 }
 
 export interface Scheduler {
@@ -66,9 +83,36 @@ export class RealmRuntime {
 
   constructor(
     private scheduler: Scheduler = realScheduler,
-    opts: { allowDebug?: boolean } = {},
+    private opts: RealmRuntimeOptions = {},
   ) {
-    this.sim = new RealmSim({ allowDebug: opts.allowDebug });
+    this.sim = new RealmSim({ allowDebug: opts.allowDebug, world: opts.world });
+  }
+
+  /** Queue a WorldCommand; the Game_Loop applies it on its next step. */
+  command(apply: (sim: RealmSim) => void): void {
+    this.inbox.push({ kind: "world", apply });
+  }
+
+  /** Whether a Player has a live connection here. */
+  isConnected(playerId: string): boolean {
+    return this.conns.has(playerId);
+  }
+
+  connectedPlayers(): string[] {
+    return [...this.conns.keys()];
+  }
+
+  /** Remove a Player now: tell each connection why, close it, and leave the world without a grace period. */
+  kick(playerId: string, message: string): void {
+    const set = this.conns.get(playerId);
+    this.conns.delete(playerId);
+    this.grace.get(playerId)?.();
+    this.grace.delete(playerId);
+    for (const c of set ?? []) {
+      c.emit("notify", { kind: "error", code: "no_access", message });
+      c.close?.();
+    }
+    this.command((sim) => sim.leave(playerId));
   }
 
   start(): void {
@@ -97,7 +141,8 @@ export class RealmRuntime {
       cancel();
       this.grace.delete(player.id);
     }
-    this.sim.join({ id: player.id, name: player.name, guild: player.guild, isGuest: player.isGuest, appearance: { cls: "ghost-hunter", seed: player.id } });
+    const cls = player.cls ?? "ghost-hunter";
+    this.sim.join({ id: player.id, name: player.name, guild: player.guild, guilds: player.guilds, readable: player.readable, isGuest: player.isGuest, cls, appearance: { cls, seed: player.id } });
     let set = this.conns.get(player.id);
     if (!set) {
       set = new Set();
@@ -175,7 +220,9 @@ export class RealmRuntime {
     for (const m of this.sim.drain()) {
       if (m.to === "transfer") for (const c of this.connsOf(m.id)) this.sendSnapshot(c);
       else if (m.to === "player") this.send(m.id, m.notify);
-      else for (const p of this.sim.players.values()) if (p.areaId === m.id) this.send(p.id, m.notify);
+      else if (m.to === "area") {
+        for (const p of this.sim.players.values()) if (p.areaId === m.id) this.send(p.id, m.notify);
+      } else this.opts.onHostEvent?.(m.event);
     }
   }
 

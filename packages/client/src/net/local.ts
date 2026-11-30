@@ -66,7 +66,7 @@ export class LocalSource implements WorldSource {
         if (m.id === SELF) this.sendSnapshot();
       } else if (m.to === "player") {
         if (m.id === SELF) h.notify(m.notify);
-      } else if (this.sim.players.get(SELF)?.areaId === m.id) h.notify(m.notify);
+      } else if (m.to === "area" && this.sim.players.get(SELF)?.areaId === m.id) h.notify(m.notify);
     }
   }
 }

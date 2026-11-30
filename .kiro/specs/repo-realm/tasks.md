@@ -119,51 +119,52 @@ Conventions:
 ### Layer 2 — Real GitHub, Ghosts, CLI (1 Dec)
 
 - [ ] 13. Accounts (you) [P0]
-  - [ ] 13.1 Register the GitHub App: read-only permissions and events from the design; user authorization and device flow on; webhook to smee.io for local dev; private key
+  - [ ] 13.1 Register the dev GitHub App: run `pnpm --filter @reporealm/server setup:github-app` (manifest flow: read-only permissions and events, webhook to a new smee.io channel, keys written to `packages/server/.env`)
     - _Requirements: 1.4_
   - [ ] 13.2 A test organization with three teams and three small repositories (one shared by two teams)
     - _Requirements: 2.1, 13.5_
 
-- [ ] 14. Persistence and auth [P0]
-  - [ ] 14.1 `prisma/schema.prisma` from the design's Data Models; first migration
-  - [ ] 14.2 GitHub sign-in → session; Player upsert; install screen
+- [x] 14. Persistence and auth [P0]
+  - [x] 14.1 `prisma/schema.prisma` from the design's Data Models; first migration
+  - [x] 14.2 GitHub sign-in → session; Player upsert; install screen
     - _Requirements: 1.1–1.3, 1.5, 1.6_
-  - [ ] 14.3 Repo_Tokens (hashed, revocable) and the device flow for `rr login`
+  - [x] 14.3 Repo_Tokens (hashed, revocable) and RepoRealm's own device flow for `rr login` (approved at `/device` in the Client)
     - _Requirements: 26.2_
-  - [ ]* 14.4 Unit tests: guest matrix, revoked tokens, hashing
+  - [x]* 14.4 Unit tests: guest matrix, revoked tokens, hashing
 
-- [ ] 15. GitHub sync and Crypts [P0]
-  - [ ] 15.1 Octokit App client; Realm sync (members, teams with privacy, maintainers, team repos); per-Player repo permission cache; Alliances from shared repos
+- [x] 15. GitHub sync and Crypts [P0]
+  - [x] 15.1 Octokit App client; Realm sync (members, teams with privacy, maintainers, team repos); per-Player repo permission cache; Alliances from shared repos
     - _Requirements: 2.1, 2.5, 13.5_
-  - [ ] 15.2 Webhook endpoint: raw-body HMAC, `ProcessedDelivery`, routing to the Event_Queue; access re-checks on membership events
+  - [x] 15.2 Webhook endpoint: raw-body HMAC, `ProcessedDelivery`, routing to the Event_Queue; access re-checks on membership events
     - _Requirements: 2.8, 26.1_
-  - [ ] 15.3 Blobless mirror; Crypt generation and regeneration on default-branch pushes
+  - [x] 15.3 Blobless mirror (last-modified times) plus the trees API (sizes), stored on `Repo.tree`; Crypt regeneration on default-branch pushes
     - _Requirements: 4.1, 4.7_
 
-- [ ] 16. Ghosts [P0]
-  - [ ] 16.1 Ghost reducer (`applyTestRun`, `applyFileDeleted`, `claim`, `release`, `expireClaims`)
+- [x] 16. Ghosts [P0]
+  - [x] 16.1 Ghost reducer (`applyTestRun`, `applyFileDeleted`, `claim`, `release`, `expireClaims`)
     - _Requirements: 6.2–6.7, 10.1_
-  - [ ] 16.2 Write the property test for Ghosts
+  - [x] 16.2 Write the property test for Ghosts
     - **Property 1: Ghosts mirror the latest run per test file, whatever the delivery order**
     - **Validates: Requirements 6.2, 6.3, 6.4, 6.6**
-  - [ ] 16.3 `POST /api/test-runs`, Ghost manager, persistence in one transaction, world commands
+  - [x] 16.3 `POST /api/test-runs`, Ghost manager, persistence in one transaction, world commands
     - _Requirements: 6.1, 6.8_
 
-- [ ] 17. CLI and hooks [P0]
-  - [ ] 17.1 `packages/cli`: commander, config file, credentials, HTTP client with retries and `Retry-After`
+- [x] 17. CLI and hooks [P0]
+  - [x] 17.1 `packages/cli`: commander, config file, credentials, HTTP client with retries and `Retry-After`; failure messages redacted (no stack frames or local paths); `rr familiar` arrives in Layer 4
     - _Requirements: 17.3_
-  - [ ] 17.2 `rr login`, `rr test` (Vitest JSON → Test_Run, `--changed`, `--ci`), exit codes
+  - [x] 17.2 `rr login`, `rr test` (Vitest JSON → Test_Run, `--changed`, `--ci`), exit codes
     - _Requirements: 17.1, 17.2_
-  - [ ] 17.3 Kiro hooks in `.kiro/hooks/` (shell commands only): `rr test --changed` and `rr lint` on save
+  - [x] 17.3 Kiro hooks in `.kiro/hooks/` (shell commands only): `rr test --changed` and `rr lint` on save
     - _Requirements: 17.4_
-  - [ ]* 17.4 Unit tests: Vitest JSON fixtures, CI event parsing, exit codes
+  - [x]* 17.4 Unit tests: Vitest JSON fixtures, CI event parsing, exit codes
 
-- [ ] 18. Lint and Spike_Traps [P0]
-  - `rr lint` (ESLint JSON), `POST /api/lint-runs`, spike reducer and manager, Player HP and respawn in the Game_Loop
+- [x] 18. Lint and Spike_Traps [P0]
+  - `rr lint` (ESLint or oxlint JSON), `POST /api/lint-runs`, spike reducer and manager, Player HP and respawn in the Game_Loop
   - _Requirements: 9.1–9.3_
 
-- [ ] 19. Layer 2 integration test and checkpoint (local) [P0]
+- [x] 19. Layer 2 integration test and checkpoint (local) [P0]
   - Sign in → sync from fixtures → Portal into a real Crypt → save a broken test → Ghost within 2 s → claim → fix → banished → reconnect snapshot
+  - Checked against the fixture organization; a check against a real test organization waits for 13.1 and 13.2. XP for GitHub Realms comes with the ledger (22.1).
 
 ---
 

@@ -2,7 +2,7 @@ import { CLASS_LABEL, DEMO_STEPS, formatHour, type Card, type Directory, type Po
 import { useEffect, useRef, useState } from "react";
 import { lookFor } from "../forge/characters.ts";
 import { game } from "../game/Game.ts";
-import { useUi, type ClockMode, type DiceResult } from "../store/ui.ts";
+import { useUi, type ClockMode } from "../store/ui.ts";
 import type { Entity } from "../world/model.ts";
 import { portraitUrl } from "./art.ts";
 import { Btn, Icon, Kbd, Label, Panel } from "./Pixel.tsx";
@@ -656,9 +656,11 @@ export function ChatPanel() {
 
 export function DemoGuide() {
   const show = useUi((s) => s.settings.guide);
+  // The guide plays the Demo_Realm's moments; GitHub Realms have real ones.
+  const guest = useUi((s) => s.entry?.kind !== "player");
   const step = useUi((s) => s.demoStep);
   const [min, setMin] = useState(false);
-  if (!show) return null;
+  if (!show || !guest) return null;
   return (
     <div className="pointer-events-auto absolute right-4 top-[150px] w-[min(300px,40vw)]">
       <Panel style="wood">

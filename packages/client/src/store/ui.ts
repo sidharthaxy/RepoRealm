@@ -1,3 +1,5 @@
+import type { Entry } from "../net/connect.ts";
+import type { Me } from "../net/account.ts";
 import type { Appearance, AreaKind, ClassName } from "@reporealm/shared";
 import { create } from "zustand";
 
@@ -65,7 +67,14 @@ export interface DiceResult {
 }
 
 interface UiState {
-  screen: "title" | "world";
+  screen: "title" | "world" | "device";
+  /** How the Player entered the world (set on the title screen). */
+  entry: Entry | null;
+  /** The signed-in Player, from `GET /api/me`. */
+  me: Me | null;
+  meStatus: "unknown" | "loading" | "signedOut" | "signedIn";
+  /** A message for the title screen (sign-in problems, a refused Realm). */
+  notice: string | null;
   areaId: string;
   areaKind: AreaKind;
   areaName: string;
@@ -107,6 +116,10 @@ let chatId = 1;
 
 export const useUi = create<UiState>((set) => ({
   screen: "title",
+  entry: null,
+  me: null,
+  meStatus: "unknown",
+  notice: null,
   areaId: "",
   areaKind: "hall",
   areaName: "",

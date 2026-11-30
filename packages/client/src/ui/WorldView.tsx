@@ -8,7 +8,6 @@ import { ActionBar, AreaBanner, Counters, Prompt, RoomLabel, Toasts, TopLeft } f
 import { BountyPanel, CardPanel, ChatPanel, DemoGuide, DirectoryPanel, EmotePanel, EncounterPrompt, InspectPanel, PermissionPrompt, SettingsPanel } from "./Panels.tsx";
 
 let renderer: IsoRenderer | null = null;
-let started = false;
 
 export function WorldView() {
   const host = useRef<HTMLDivElement>(null);
@@ -26,10 +25,6 @@ export function WorldView() {
         renderer = new IsoRenderer();
         await renderer.init(host.current);
         game.renderer = renderer;
-        if (!started) {
-          void game.start();
-          started = true;
-        }
         let lastError = "";
         renderer.app.ticker.add((tk) => {
           const dt = tk.deltaMS / 1000;
@@ -46,6 +41,8 @@ export function WorldView() {
       } else {
         host.current.appendChild(renderer.app.canvas);
       }
+      // The same entry keeps the running world; another Realm replaces it.
+      void game.start();
       setReady(true);
     })();
     return () => {

@@ -14,7 +14,7 @@ This document describes the target system. The **client prototype is built** (se
 | Sprite Forge: pixel buffer, isometric box and cylinder rasterizer, materials, decals, props, characters, monsters, effects, UI kit | `packages/client/src/forge` |
 | Diorama_Renderer: scene and lightmap passes, flames, fog, particles, flyers, labels, occluder fade | `packages/client/src/world` |
 | React HUD and panels, settings, Demo guide | `packages/client/src/ui` |
-| Demo_Realm simulation (`RealmSim`, `FamiliarBrain`, demo script), shared by the Server and the offline demo | `packages/shared/src/sim`, `packages/shared/src/demo` |
+| The world simulation (`RealmSim`), built from a `WorldDef` (the Demo_Realm, or a GitHub Realm from the database); the demo Familiar and script; shared by the Server and the offline demo | `packages/shared/src/sim`, `packages/shared/src/demo` |
 
 Everything the prototype simulates locally is shaped so it can move to the Server without changing the renderer: the renderer draws a `WorldState` and never mutates it.
 
@@ -104,6 +104,12 @@ graph TD
 | `server` | Express, Socket.io, GitHub App and sync, RealmRuntime and AreaRuntime, managers, Prisma, Demo_Director |
 | `cli` | `rr login`, `rr test`, `rr lint`, `rr familiar` (the Familiar_Bridge) |
 | `mcp-server` | stdio MCP server forwarding to the Server's MCP endpoints |
+
+---
+
+## Components and Interfaces
+
+The system has three code areas, described below: the Client (rendering and input), Shared (domain, layout, physics, access, protocol), and the Server (runtime, managers, GitHub sync). Each interface between them is a Zod schema in `shared/src/schemas.ts`.
 
 ---
 
@@ -279,7 +285,12 @@ Visitors are confined to the Foyer by solid rope tiles that are free for members
 - **App permissions (read-only):** Contents, Metadata, Issues, Pull requests, Checks; Organization members.
 - **Events:** `installation`, `installation_repositories`, `organization`, `membership`, `team`, `team_add`, `member`, `issues`, `pull_request`, `check_suite`, `push`.
 - **Sync:** on installation, every 6 hours, and on membership webhooks: members, teams (with privacy), team members and roles, team repositories. Repo permission per Player via the collaborator-permission endpoint, cached 10 minutes.
-- **Mirror:** a blobless bare clone per repository with `simple-git` for the file tree, sizes, and last-modified times. Demo repositories clone from bundled git bundles.
+- **Mirror:** a blobless bare clone per repository (`simple-git`, token passed as a one-off HTTP header, never stored) gives last-modified times from one `git log` pass; paths and sizes come from one recursive trees call. The tree is stored on `Repo.tree` so a restart doesn't re-clone; a push to the default branch refreshes it.
+- **`GitHubApi` port:** every GitHub read goes through one interface with two implementations: the App (`octokit`) and a fixture organization ("crypt-keepers": three teams, one secret, four repositories, one shared by two teams, a member in no team) used by tests and by `GITHUB_FIXTURE=1` for development without an App.
+- **Realms on the Server:** `Realms` holds the Demo_Realm and loads GitHub Realms on first use. Each `RealmHost` builds a `WorldDef` (Guilds, Crypts with file trees) from the database for the shared `RealmSim`, and owns the Realm's Event_Queue: Test_Runs, Lint_Runs, Claims, syncs, and pushes each run the pure reducer, persist in one transaction, then push a WorldCommand (`setRepoGhosts`, `setRepoSpikes`, `setWorld`, `setAccess`). In a persistent Realm the simulation never changes enemies itself: a Claim becomes a host event that goes through the queue.
+- **Access:** a Player's Guilds come from team membership (a team they maintain comes first and is home); readable Crypts from the collaborator-permission endpoint, cached 10 minutes in `RepoAccess`. Membership webhooks re-sync (debounced 2 s), then every connected Player's access is recomputed; anyone who lost access to their Area is moved home with a notice, and anyone who left the organization is disconnected.
+- **Sign-in:** `/auth/github/login` sets a nonce cookie and sends the browser to GitHub with a signed `state`; the callback checks both, uses the user-to-server token for three reads (user, installations) and drops it, syncs any installation not synced in 5 minutes, then redirects to the Client with a one-time code (60 s) that `POST /auth/session` trades for a 7-day session token. No token ever appears in a URL.
+- **`rr login`:** RepoRealm's own device flow: `POST /auth/device/start` gives a device code and an 8-letter user code; the Player approves it at `/device` in the Client, choosing a Realm; the CLI's poll receives the Repo_Token once. Tokens are `rr_` + 32 random bytes, stored as SHA-256, revocable (`DELETE /api/tokens/:id`, and `rr logout` revokes its own).
 
 ### Socket protocol (`shared/src/protocol.ts`)
 
@@ -305,10 +316,13 @@ Layouts are fetched by REST (`GET /api/areas/:id/layout`, ETag = layout version)
 |---|---|---|
 | `GET /auth/github/login`, `GET /auth/github/callback` | none | App user authorization → session |
 | `POST /auth/guest` | none | Guest token for the Demo_Realm |
+| `POST /auth/session` | one-time code | Trade the sign-in redirect's code for a session token |
 | `POST /auth/device/start`, `POST /auth/device/poll` | none | `rr login` → personal Repo_Token |
+| `POST /api/device/lookup`, `/approve`, `/deny` | session | Approve a `rr login` code for a Realm |
+| `GET /api/tokens`, `DELETE /api/tokens/:id`, `DELETE /api/tokens/current` | session / Repo_Token | List and revoke Repo_Tokens |
 | `GET /api/me` | session | Player, Realms, Guilds, settings |
 | `GET /api/realms/:id/directory?q=` | session | Waystone_Directory, filtered by access |
-| `GET /api/areas/:id/layout` | session | Layout JSON |
+| `GET /api/areas/:id/layout?realm=` | guest or session | Layout JSON; in a GitHub Realm only for an Area the Player is in or may enter |
 | `GET /api/guilds/:id/board` | session | Bounty_Board |
 | `PATCH /api/guilds/:id/settings` | Guildmaster | Foyer_Setting, open labels, Slack link, banner |
 | `POST /api/test-runs`, `POST /api/lint-runs` | Repo_Token | Ingestion |
@@ -353,7 +367,7 @@ stdio server on `@modelcontextprotocol/sdk` with `get_dungeon_state`, `dispatch_
 
 ## Data Models
 
-Prisma (abridged):
+Prisma. Layer 2 created `Player`, `Realm`, `OrgMember`, `Guild`, `GuildMember`, `Repo` (with `tree`, `treeSha`, `treeAt`), `GuildRepo`, `RepoAccess`, `RepoToken`, `TestFileState`, `Ghost`, `LintFile` (with `lastRunId`), and `ProcessedDelivery` (see `packages/server/prisma/schema.prisma`). Later layers add the rest in their own migrations. The full model (abridged):
 
 ```prisma
 model Player        { id String @id @default(cuid()); githubId Int? @unique; login String; name String?; avatarUrl String?; className String?; statusLine String?; settings Json; createdAt DateTime @default(now()) }
@@ -422,7 +436,7 @@ For any sequence of world changes, Transitions, dropped deltas, and reconnects t
 
 ### Property 9: Access follows GitHub, exactly
 For any generated organization (members, teams with privacy, repos, direct grants, Foyer_Settings, knocks, Alliances, Guests), `canEnter` is true iff the rule table holds; no Alliance, knock, or Foyer ever grants Crypt access; Guests never enter a non-demo Area.
-**Validates: Requirements 2.2–2.7, 13.5, 24.1**
+**Validates: Requirements 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 13.5, 24.1**
 
 ### Property 10: The Forest offers only open, unclaimed, readable work
 Every `openPool` item is open, unclaimed, carries an open label (or is a Ghost), and is in a repository the viewer can read; every such item in the Guild's repositories is in the pool.
@@ -434,7 +448,7 @@ For any hour: `sun ∈ [0, 1]`; weights are non-negative, sum to 1, and at most 
 
 ### Property 12: Every Area is navigable
 For every Hall (any number of Crypts), the Tavern, and the Forest of any Guild id: the spawn and every arrival point are on free tiles, and every door, Portal, exit, Waystone, board, and Table seat is reachable from the spawn with `findPath`.
-**Validates: Requirements 3.2–3.5, 12.1, 14.6**
+**Validates: Requirements 3.2, 3.3, 3.4, 3.5, 12.1, 14.6**
 
 ---
 
@@ -462,7 +476,7 @@ For every Hall (any number of Crypts), the Tavern, and the Forest of any Guild i
 
 ## Testing Strategy
 
-- **Tools:** Vitest, fast-check, Testing Library, Supertest, socket.io-client; a Neon branch for Prisma integration tests.
+- **Tools:** Vitest, fast-check, Playwright, socket.io-client. Database tests run against `TEST_DATABASE_URL` (a local Postgres from `scripts/dev-db.sh`, a Postgres service in CI); the Layer 2 integration test drives the real HTTP, socket, and webhook paths with the fixture GitHub.
 - **Property tests:** Properties 1–12, required.
 - **Unit tests:** reducer branches, access rows, layout filters, movement and A*, `screenInputToWorld`, ACP mapping from recorded fixtures, prompt templates, permission timeout, CLI parsing and exit codes, webhook HMAC, encounter cooldowns, card redaction, `describeSky`, `skyAlphas`.
 - **Sprite Forge snapshots:** hash the pixel buffers of a fixed set of sprites (each prop, each character Class, each monster pose) and compare with committed hashes, so accidental art changes are visible in review.

@@ -8,7 +8,9 @@ import { TokenService } from "../src/auth/tokens.ts";
 import { loadEnv } from "../src/env.ts";
 import { createApp } from "../src/http/app.ts";
 import { attachRealtime } from "../src/realtime.ts";
-import { RealmRuntime } from "../src/runtime/RealmRuntime.ts";
+import { DeviceFlow, LoginCodes } from "../src/auth/device.ts";
+import { Realms } from "../src/realms/Realms.ts";
+import type { RealmRuntime } from "../src/runtime/RealmRuntime.ts";
 
 const ORIGIN = "http://allowed.test";
 let http: Server;
@@ -20,11 +22,12 @@ beforeAll(async () => {
   const env = loadEnv({ NODE_ENV: "test", CLIENT_ORIGIN: ORIGIN, JWT_SECRET: "test-secret-test-secret-test-secret-00" });
   const log = pino({ level: "silent" });
   const tokens = new TokenService(env.JWT_SECRET);
-  runtime = new RealmRuntime(undefined, { allowDebug: false });
-  http = createServer(createApp({ env, tokens, runtime, log }));
-  const io = attachRealtime(http, { env, tokens, runtime, log });
+  const realms = new Realms({ db: null, gh: null, log, allowDebug: false });
+  runtime = realms.demo;
+  http = createServer(createApp({ env, tokens, realms, log, device: new DeviceFlow(), loginCodes: new LoginCodes() }));
+  const io = attachRealtime(http, { env, tokens, realms, log });
   closeIo = () => io.close();
-  runtime.start();
+  realms.start();
   await new Promise<void>((r) => http.listen(0, "127.0.0.1", r));
   base = `http://127.0.0.1:${(http.address() as AddressInfo).port}`;
 });

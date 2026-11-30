@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "rr test on save",
+      "trigger": "PostFileSave",
+      "description": "Runs the tests related to a saved TypeScript file and reports them to RepoRealm, so failing tests rise as Ghosts (Requirement 17.4). Silent until you run `pnpm rr login`.",
+      "matcher": "packages/[^/]+/(src|test|e2e)/.*\\.(ts|tsx)$",
+      "action": {
+        "type": "command",
+        "command": "pnpm -s rr test --changed \"{{filePath}}\" --quiet",
+        "timeout": 180
+      }
+    }
+  ]
+}
