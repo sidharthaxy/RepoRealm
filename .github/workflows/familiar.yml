@@ -1,0 +1,77 @@
+name: Headless Familiar
+
+# Send a Kiro Familiar at a pull request's Merge Lich (Requirement 35). It runs one agent
+# turn on the PR head, then `rr` reruns the Lich's failing tests and reports them as a
+# Test_Run. RepoRealm never commits, pushes, or comments: the agent's change is uploaded
+# as a `familiar.patch` artifact for a person to review and apply.
+#
+# Repository secrets:
+#   RR_SERVER_URL  the RepoRealm server, e.g. https://reporealm.onrender.com
+#   RR_TOKEN       a personal Repo_Token (`rr login` prints where it is saved); the Familiar
+#                  appears in the world as that Player's Familiar
+#   KIRO_API_KEY   a Kiro API key for headless authentication
+#                  (https://kiro.dev/docs/cli/headless/)
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+        type: number
+
+permissions:
+  contents: read
+
+concurrency:
+  group: familiar-${{ inputs.pr }}
+  cancel-in-progress: false
+
+jobs:
+  familiar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/pull/${{ inputs.pr }}/head
+          # No token left in .git/config: nothing in this job can push.
+          persist-credentials: false
+      # pnpm version comes from "packageManager" in package.json.
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      # Install script and KIRO_API_KEY auth from https://kiro.dev/docs/cli/headless/
+      # (the docs' GitHub Actions example). On Linux it installs to ~/.local/bin.
+      - name: Install the Kiro CLI
+        run: |
+          curl -fsSL https://cli.kiro.dev/install | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: kiro-cli --version
+
+      - name: Run the headless Familiar
+        env:
+          RR_SERVER_URL: ${{ secrets.RR_SERVER_URL }}
+          RR_TOKEN: ${{ secrets.RR_TOKEN }}
+          # The docs describe KIRO_API_KEY for `kiro-cli chat --no-interactive`; `kiro-cli acp`
+          # is expected to read it the same way. If it doesn't, the run exits 2 ("couldn't start").
+          KIRO_API_KEY: ${{ secrets.KIRO_API_KEY }}
+        run: >-
+          node packages/cli/bin/rr.mjs familiar --headless --target lich --pr ${{ inputs.pr }}
+          --allow '^(pnpm|npx) (rr )?(test|vitest)'
+          --allow '^git (status|diff|log)'
+
+      # Keep the change even when the tests still fail: that is when a person wants to see it.
+      - name: Save the agent's change as a patch
+        if: always()
+        run: git diff > familiar.patch
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: familiar-pr-${{ inputs.pr }}
+          path: familiar.patch
+          retention-days: 14

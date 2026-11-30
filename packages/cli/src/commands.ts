@@ -74,6 +74,11 @@ export interface TestOptions {
   quiet?: boolean;
   /** Use this Vitest JSON instead of running Vitest (tests and CI pipelines that already ran it). */
   fromJson?: VitestJson;
+  /**
+   * Report the run for this pull request, at the checked-out HEAD (a headless Familiar on a
+   * `workflow_dispatch`, whose event file names no pull request).
+   */
+  pr?: number;
 }
 
 export async function test(io: Io, files: string[], opts: TestOptions): Promise<number> {
@@ -101,7 +106,11 @@ export async function test(io: Io, files: string[], opts: TestOptions): Promise<
     if (!quiet) io.out("No tests ran, so there is nothing to report.");
     return EXIT.ok;
   }
-  const ci = opts.ci ? await ciContext(io.env) : {};
+  let ci = opts.ci ? await ciContext(io.env) : {};
+  if (opts.pr && ci.prNumber !== opts.pr) {
+    const head = await headSha(root);
+    ci = { commitSha: head, prNumber: opts.pr, prHeadSha: head };
+  }
   const run = {
     repo,
     runId: randomUUID(),

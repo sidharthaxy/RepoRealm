@@ -3,8 +3,12 @@ import { createRoot } from "react-dom/client";
 import { demoAreaIds, type ClientAction } from "@reporealm/shared";
 import "./index.css";
 import { App } from "./App.tsx";
+import { audio } from "./audio/index.ts";
 import { game } from "./game/Game.ts";
 import { useUi } from "./store/ui.ts";
+
+// Audio waits for the first pointer or key press before it makes a sound.
+audio.install();
 
 if (import.meta.env.DEV) {
   /**

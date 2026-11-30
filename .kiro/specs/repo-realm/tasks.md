@@ -260,9 +260,9 @@ Conventions:
     - _Requirements: 25.1, 25.3_
 
 - [ ] 33. Music, sound, and performance [P1]
-  - [ ] 33.1 Music player and director (`client/src/audio`): a loop per Area kind, Lich fight, Blood_Moon_Hunt, and History tracks, stingers, 1.5 s crossfades; files from `assets/audio/music/` (names in the local `MUSIC_BRIEF.md`; you make them in Gemini), missing files silent
+  - [x] 33.1 Music player and director (`client/src/audio`): a loop per Area kind, Lich fight, Blood_Moon_Hunt, and History tracks, stingers, 1.5 s crossfades; files from `assets/audio/music/` (names in the local `MUSIC_BRIEF.md`; you make them in Gemini), missing files silent
     - _Requirements: 28.1–28.3, 28.6_
-  - [ ] 33.2 Sound effects synthesized in code (Ghost rise, Lich hit, spikes, flare, Familiar, chat, encounter, hearth crackle that stops when the fire is out); music and effects volume and mute in Settings, kept on the device
+  - [x] 33.2 Sound effects synthesized in code (Ghost rise, Lich hit, spikes, flare, Familiar, chat, encounter, hearth crackle that stops when the fire is out); music and effects volume and mute in Settings, kept on the device
     - _Requirements: 28.4, 28.5_
   - [ ] 33.3 Add the music files and `assets/LICENSES.md` entries (you + Kiro)
     - _Requirements: 28.7_
@@ -311,11 +311,11 @@ Conventions:
     - **Property 14: History_Replay is the live generator at a past time**
     - **Validates: Requirements 34.2, 34.3**
 
-- [ ] 49. Headless Familiars in CI [P2]
+- [x] 49. Headless Familiars in CI [P2]
   - `rr familiar --headless` with target selection, `--allow` patterns, the final `rr test` check and exit codes; `.github/workflows/familiar.yml` uploading a patch artifact; tests with the fake agent
   - _Requirements: 35.1–35.5_
 
-- [ ] 50. Tests that were optional [P2]
+- [x] 50. Tests that were optional [P2]
   - Sprite Forge snapshot hashes (7.6) and unit tests for encounter pairs, card redaction, and the high-five window (24.3)
   - _Requirements: 22.1, 12.2–12.8_
 

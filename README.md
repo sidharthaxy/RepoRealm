@@ -73,6 +73,14 @@ The MCP server gives Kiro four tools: `get_dungeon_state`, `dispatch_agent_to_ro
 
 The **Demo guide** panel on the right plays the demo moments in order: a broken test raises a Ghost, a fix banishes it, a failing PR summons the Merge Lich, fixes open the Vault, Kiro asks permission to run tests, then the Tavern and Roll the Dice in the Forest.
 
+#### Headless Familiar in CI
+
+```bash
+pnpm rr familiar --headless --pr 42 --allow '^(pnpm|npx) (rr )?(test|vitest)' --allow '^git (status|diff|log)'
+```
+
+A headless run has no terminal. It picks one target (`--target lich|ghost|gremlin`, `--pr`, `--test <testId>`, `--issue`; by default the Lich of `--pr`, else the first unclaimed Ghost), runs one agent turn with your Familiar visible in the Crypt, and stops after `--timeout-min` (default 20). Permission requests whose title matches an `--allow` pattern are allowed. Anything else waits for a Player to answer in the world and is denied after 2 minutes. Then `rr` reruns the target's tests and reports them. It exits 0 if they pass, 1 if they still fail, and 2 if it couldn't start. `.github/workflows/familiar.yml` (run it by hand with a PR number) does this on the PR head with the secrets `RR_SERVER_URL`, `RR_TOKEN`, and `KIRO_API_KEY` ([Kiro headless auth](https://kiro.dev/docs/cli/headless/)). It uploads the agent's change as a `familiar.patch` artifact and never commits or pushes.
+
 ## Time of day and Halloween
 
 The world follows your own clock. Windows show the sky outside (night with a moon and snow, dawn, day, dusk), and the Haunted Forest brightens by day. Wherever daylight reaches (outdoors, or a room with a window), the hearth, candles, lanterns and jack-o'-lanterns go out while the sun is up and light one by one at dusk; a cold hearth smoulders and smokes. Crypts are underground with no windows, so their torches stay lit at every hour unless a Room is haunted. Click the clock under the counters to switch to **Fast cycle** (a whole day every 4 minutes) or pick an hour.

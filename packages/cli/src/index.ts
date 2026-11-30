@@ -1,5 +1,6 @@
 import { Command } from "commander";
 import { EXIT, familiar, lint, login, logout, test, type Io } from "./commands.ts";
+import { headless } from "./headless.ts";
 
 /** `rr`: the RepoRealm CLI (Requirement 17). */
 const io: Io = { out: (s) => console.log(s), err: (s) => console.error(s), cwd: process.env.INIT_CWD ?? process.cwd(), env: process.env };
@@ -56,8 +57,30 @@ program
   .command("familiar")
   .description("Bring your Kiro agent into the world as a Familiar (runs `kiro-cli acp` here)")
   .option("--agent <command>", "the ACP agent to run (default: kiro-cli acp)")
-  .action(async (o: { agent?: string }) => {
-    code = await familiar(io, { server: server(), ...o });
+  .option("--headless", "no terminal: one target, one agent turn, then run its tests (for CI)")
+  .option("--target <kind>", "headless target: lich, ghost, or gremlin")
+  .option("--pr <n>", "headless: the pull request whose Merge Lich to fight", Number)
+  .option("--test <testId>", "headless: the Ghost to fix")
+  .option("--issue <n>", "headless: the Gremlin (issue) to fix", Number)
+  .option("--allow <regex>", "headless: allow Permission_Requests whose title matches (repeatable)", (v: string, prev: string[] = []) => [...prev, v])
+  .option("--timeout-min <m>", "headless: stop the agent after this many minutes (default 20)", Number)
+  .action(async (o: { agent?: string; headless?: boolean; target?: string; pr?: number; test?: string; issue?: number; allow?: string[]; timeoutMin?: number }) => {
+    const { headless: isHeadless, target, pr, test: testId, issue, allow, timeoutMin, agent } = o;
+    if (!isHeadless) {
+      if ([target, pr, testId, issue, allow, timeoutMin].some((v) => v !== undefined)) {
+        io.err("rr: --target, --pr, --test, --issue, --allow, and --timeout-min need --headless");
+        code = EXIT.usage;
+        return;
+      }
+      code = await familiar(io, { server: server(), agent });
+      return;
+    }
+    if (target !== undefined && target !== "lich" && target !== "ghost" && target !== "gremlin") {
+      io.err("rr: --target must be lich, ghost, or gremlin");
+      code = EXIT.usage;
+      return;
+    }
+    code = await headless(io, { server: server(), agent, target, pr, test: testId, issue, allow, timeoutMin });
   });
 
 program.exitOverride();

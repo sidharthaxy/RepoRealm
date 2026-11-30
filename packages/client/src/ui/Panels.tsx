@@ -473,6 +473,39 @@ export function SettingsPanel() {
       <Panel title="Settings" onClose={close} icon="gear">
         <div className="max-h-[72vh] overflow-auto pr-1 scrollbar-pixel">
         {extra}
+        <Label>Sound</Label>
+        <div className="mb-3 mt-1 flex flex-col gap-1" role="group" aria-label="Sound">
+          {(
+            [
+              { key: "musicVolume", label: "Music" },
+              { key: "effectsVolume", label: "Effects" },
+            ] as const
+          ).map((v) => (
+            <label key={v.key} className="flex items-center gap-3 bg-parch-50 px-2 py-2">
+              <span className="w-16 text-[15px] font-semibold">{v.label}</span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={s[v.key]}
+                onChange={(e) => set({ [v.key]: Number(e.target.value) })}
+                disabled={s.muted}
+                className="flex-1 accent-crimson-500 disabled:opacity-50"
+                aria-label={`${v.label} volume`}
+                aria-valuetext={`${Math.round(s[v.key] * 100)}%`}
+              />
+              <span className="w-10 text-right font-pixel text-[13px]">{Math.round(s[v.key] * 100)}%</span>
+            </label>
+          ))}
+          <label className="flex cursor-pointer items-center gap-3 bg-parch-50 px-2 py-2">
+            <input type="checkbox" checked={s.muted} onChange={(e) => set({ muted: e.target.checked })} className="h-5 w-5 accent-crimson-500" />
+            <div className="flex-1">
+              <div className="text-[16px] font-semibold">Mute</div>
+              <div className="text-[13px] text-parch-700">Silence music and effects. Sound starts after your first click or key press.</div>
+            </div>
+          </label>
+        </div>
         <Label>Time of day</Label>
         <div className="mb-3 mt-1 flex flex-col gap-1" role="radiogroup" aria-label="Time of day">
           {clocks.map((c) => (

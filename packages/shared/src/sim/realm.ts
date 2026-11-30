@@ -822,12 +822,24 @@ export class RealmSim {
       if (Math.hypot(e.x - me.x, e.y - me.y) > CONFIG.encounterRange) continue;
       if ((p.encounterSeen.get(e.id) ?? -1e9) > t - CONFIG.encounterCooldownMs / 1000) continue;
       const other = e.kind === "player" ? this.players.get(e.id) : undefined;
-      if (e.kind === "player" && (!other?.encounters || other.sealed)) continue;
+      if (e.kind === "player") {
+        // An Encounter is offered to both people of a pair (Requirement 12.2): the other Player
+        // must be free, past their own entry delay, and outside their own cooldown for us.
+        if (!other?.encounters || other.sealed || other.encounterWith) continue;
+        if (t - other.enteredAt < CONFIG.encounterEntryDelayMs / 1000) continue;
+        if ((other.encounterSeen.get(p.id) ?? -1e9) > t - CONFIG.encounterCooldownMs / 1000) continue;
+      }
       p.encounterSeen.set(e.id, t);
       p.encounterWith = e.id;
       const guild = this.guildOf(e.guild)?.name ?? e.guild;
       this.notify(p.id, { kind: "encounter", encounter: { personId: e.id, name: e.name, guild, cls: e.cls, appearance: e.appearance } });
       e.bubble = { kind: "dots", until: t + 3 };
+      if (other) {
+        other.encounterSeen.set(p.id, t);
+        other.encounterWith = p.id;
+        this.notify(other.id, { kind: "encounter", encounter: { personId: p.id, name: me.name, guild: this.guildOf(me.guild)?.name ?? me.guild, cls: me.cls, appearance: me.appearance } });
+        me.bubble = { kind: "dots", until: t + 3 };
+      }
       return;
     }
   }
@@ -917,7 +929,7 @@ export class RealmSim {
   private highFive(p: SimPlayer, me: CharacterEntity, a: AreaState, otherId: string): void {
     const other = a.entities.get(otherId);
     if (!other || (other.kind !== "npc" && other.kind !== "player") || other.guild === "resident") return;
-    if (Math.hypot(other.x - me.x, other.y - me.y) > CONFIG.highFiveRange + 1) {
+    if (Math.hypot(other.x - me.x, other.y - me.y) > CONFIG.highFiveRange) {
       this.notify(p.id, { kind: "toast", text: `Get closer to ${other.name} to high-five.`, icon: "chat" });
       return;
     }

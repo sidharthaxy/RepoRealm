@@ -3,6 +3,7 @@ import type { Me } from "../net/account.ts";
 import type { Hunt, Invite, Knock } from "@reporealm/shared";
 import type { Appearance, AreaKind, ClassName } from "@reporealm/shared";
 import { create } from "zustand";
+import { loadAudioPrefs, saveAudioPrefs } from "../audio/prefs.ts";
 
 export type Panel =
   | { kind: "inspect"; id: string }
@@ -59,6 +60,10 @@ export interface Settings {
   /** local: follow this device's clock; cycle: a whole day every 4 minutes; fixed: `fixedHour`. */
   clock: ClockMode;
   fixedHour: number;
+  /** Sound (0–1); only these three are kept in localStorage (`rr.audio`). */
+  musicVolume: number;
+  effectsVolume: number;
+  muted: boolean;
 }
 
 export interface DiceResult {
@@ -126,6 +131,8 @@ interface UiState {
   realmId: string;
   /** Where the world comes from: the Server, or the offline demo. */
   connection: "connecting" | "online" | "reconnecting" | "offline" | "expired";
+  /** The History_Slider is open (plays the history track). Nothing sets it yet. */
+  replaying: boolean;
   set: (p: Partial<UiState>) => void;
   toast: (text: string, icon: Toast["icon"]) => void;
   say: (m: Omit<ChatMessage, "id">) => void;
@@ -170,7 +177,8 @@ export const useUi = create<UiState>((set) => ({
   chat: [],
   channel: "",
   chatFocus: false,
-  settings: { reducedEffects: false, encounters: true, shareLocation: true, names: true, guide: true, clock: "local", fixedHour: 21 },
+  settings: { reducedEffects: false, encounters: true, shareLocation: true, names: true, guide: true, clock: "local", fixedHour: 21, ...loadAudioPrefs() },
+  replaying: false,
   hour: 21,
   selfId: "",
   selfName: "",
@@ -184,5 +192,10 @@ export const useUi = create<UiState>((set) => ({
   toast: (text, icon) =>
     set((s) => ({ toasts: [...s.toasts.slice(-3), { id: toastId++, text, icon, at: performance.now() }] })),
   say: (m) => set((s) => ({ chat: [...s.chat.slice(-60), { ...m, id: chatId++ }] })),
-  setSettings: (p) => set((s) => ({ settings: { ...s.settings, ...p } })),
+  setSettings: (p) =>
+    set((s) => {
+      const settings = { ...s.settings, ...p };
+      if ("musicVolume" in p || "effectsVolume" in p || "muted" in p) saveAudioPrefs(settings);
+      return { settings };
+    }),
 }));

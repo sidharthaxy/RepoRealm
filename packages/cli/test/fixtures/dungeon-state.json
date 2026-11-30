@@ -1,0 +1,19 @@
+{
+  "repo": "crypt-keepers/spellbook-web",
+  "rooms": [{ "id": "/", "label": "Lobby" }, { "id": "src/lib", "label": "lib" }],
+  "ghosts": [
+    { "testId": "src/lib/cauldron.test.ts > cauldron > bubbles", "testFile": "src/lib/cauldron.test.ts", "room": "src/lib", "message": "expected false to be true", "claimed": true },
+    { "testId": "src/lib/brew.test.ts > brew > steeps for three minutes", "testFile": "src/lib/brew.test.ts", "room": "src/lib", "message": "AssertionError: expected 120 to be 180", "claimed": false },
+    { "testId": "root.test.ts > boots", "testFile": "root.test.ts", "room": "/", "message": "boom", "claimed": false }
+  ],
+  "gremlins": [
+    { "number": 7, "title": "Lantern flickers", "labels": ["bug"], "room": "src/lib", "url": "https://github.com/crypt-keepers/spellbook-web/issues/7", "claimed": true },
+    { "number": 12, "title": "Typo in the grimoire", "labels": ["good first issue"], "room": "/", "claimed": false }
+  ],
+  "liches": [
+    { "pr": 42, "title": "Midnight brew", "hp": 3, "maxHp": 6, "failing": ["src/lib/brew.test.ts > brew > steeps for three minutes", "src/lib/brew.test.ts > brew > pours", "src/lib/cauldron.test.ts > cauldron > bubbles"], "url": "https://github.com/crypt-keepers/spellbook-web/pull/42" },
+    { "pr": 43, "title": "Newer", "hp": 0, "maxHp": 0, "failing": null }
+  ],
+  "spikes": [{ "file": "src/lib/brew.ts", "errors": 2 }],
+  "openPool": []
+}

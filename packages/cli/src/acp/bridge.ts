@@ -34,6 +34,10 @@ export interface BridgeOptions {
   permissionTimeoutMs?: number;
   /** How the agent should run `rr` in this repository; default: this CLI's own launcher. */
   rrCommand?: string;
+  /** Headless allowlist: a Permission_Request whose title passes is allowed without asking. */
+  autoAllow?: (title: string) => boolean;
+  /** Take summons from the world (default true; a headless run has its own target). */
+  acceptSummons?: boolean;
 }
 
 /** `node "<this checkout>/packages/cli/bin/rr.mjs"`: works in any repository on this machine. */
@@ -100,10 +104,11 @@ export class FamiliarBridge {
         } else this.log("Lost the connection to RepoRealm; reconnecting…");
       });
       s.on("familiar:summon", (target, ack) => {
+        if (this.o.acceptSummons === false) return ack({ accepted: false, reason: "This Familiar is on a headless run with its own target; it takes no summons." });
         if (this.busy) return ack({ accepted: false, reason: "Kiro is already working on something. Wait for it to finish." });
         if (!this.ctx) return ack({ accepted: false, reason: "Kiro is still starting. Try again in a moment." });
         ack({ accepted: true });
-        this.log(`Summoned: ${describe(target)}`);
+        this.log(`Summoned: ${describeTarget(target)}`);
         void this.run(promptFor(target, this.o.rrCommand ?? RR_COMMAND));
       });
       s.on("familiar:decision", ({ requestId, allow }) => this.answer(requestId, allow, "world"));
@@ -145,15 +150,31 @@ export class FamiliarBridge {
 
   /** Run one prompt in a new session, relaying its updates. */
   async run(prompt: string): Promise<void> {
-    if (!this.ctx || this.busy) return;
+    await this.turn(prompt);
+  }
+
+  /**
+   * Headless: run exactly one prompt and resolve with how the turn ended (`end_turn`,
+   * `cancelled`, …; `error` if the agent failed, `stopped` if the bridge stopped first,
+   * `not_ready`/`busy` if it couldn't start the turn).
+   */
+  async runOnce(prompt: string): Promise<{ stopReason: string }> {
+    if (!this.ctx) return { stopReason: "not_ready" };
+    if (this.busy) return { stopReason: "busy" };
+    return Promise.race([this.turn(prompt), this.finished.then(() => ({ stopReason: "stopped" }))]);
+  }
+
+  private async turn(prompt: string): Promise<{ stopReason: string }> {
+    if (!this.ctx || this.busy) return { stopReason: "busy" };
     this.setBusy(true);
     const mapper = new AcpMapper(this.o.cwd);
+    let stopReason = "error";
     try {
-      await this.ctx.buildSession(this.o.cwd).withSession(async (session) => {
+      stopReason = await this.ctx.buildSession(this.o.cwd).withSession(async (session) => {
         session.prompt(prompt);
         for (;;) {
           const m = await session.nextUpdate();
-          if (m.kind === "stop") return;
+          if (m.kind === "stop") return String(m.response.stopReason);
           const a = mapper.map(m.notification.update as unknown as AcpUpdate, Date.now());
           if (a) this.send(a);
         }
@@ -164,6 +185,7 @@ export class FamiliarBridge {
     } finally {
       this.setBusy(false);
     }
+    return { stopReason };
   }
 
   private setBusy(busy: boolean): void {
@@ -188,23 +210,38 @@ export class FamiliarBridge {
     const title = scrub(tc.title ?? "", this.o.cwd) || "Run a tool";
     const inferred = inferKind(tc);
     const kind = tc.kind && tc.kind !== "other" ? tc.kind : inferred === "cast" ? "execute" : inferred === "attack" ? "edit" : inferred === "study" ? "read" : "other";
+    const choose = (allow: boolean): acp.RequestPermissionResponse => {
+      // Allow once only: an allowlisted title must not turn into "always" for other commands.
+      const pick = p.options.find((o) => (allow ? o.kind === "allow_once" : o.kind === "reject_once")) ?? p.options.find((o) => (allow ? o.kind === "allow_always" : o.kind === "reject_always"));
+      if (!pick) return { outcome: { outcome: "cancelled" } };
+      return { outcome: { outcome: "selected", optionId: pick.optionId } };
+    };
+    if (this.o.autoAllow?.(title)) {
+      this.log(`Allowed by --allow: ${title}`);
+      return choose(true);
+    }
     this.socket?.emit("familiar:permission", { requestId, title, kind, ...(path ? { path } : {}) });
-    this.log(`Kiro asks permission: ${title}  [y = allow once, n = deny] (or answer in RepoRealm)`);
+    this.log(this.o.stdin === null ? `Kiro asks permission: ${title} (answer in RepoRealm)` : `Kiro asks permission: ${title}  [y = allow once, n = deny] (or answer in RepoRealm)`);
     const allow = await new Promise<boolean>((resolve) => {
       const timer = setTimeout(() => this.answer(requestId, false, "timeout"), this.o.permissionTimeoutMs ?? PERMISSION_TIMEOUT_MS);
       this.pending.set(requestId, { resolve, timer });
     });
-    const pick = p.options.find((o) => (allow ? o.kind === "allow_once" || o.kind === "allow_always" : o.kind === "reject_once" || o.kind === "reject_always"));
-    if (!pick) return { outcome: { outcome: "cancelled" } };
-    return { outcome: { outcome: "selected", optionId: pick.optionId } };
+    return choose(allow);
   }
 
-  private answer(requestId: string, allow: boolean, from: "world" | "terminal" | "timeout"): void {
+  private answer(requestId: string, allow: boolean, from: "world" | "terminal" | "timeout" | "stopped"): void {
     const p = this.pending.get(requestId);
     if (!p) return;
     this.pending.delete(requestId);
     clearTimeout(p.timer);
-    this.log(from === "timeout" ? "No answer in 2 minutes: denied." : `${allow ? "Allowed" : "Denied"} ${from === "world" ? "in RepoRealm" : "in the terminal"}.`);
+    const waited = this.o.permissionTimeoutMs ?? PERMISSION_TIMEOUT_MS;
+    this.log(
+      from === "timeout"
+        ? `No answer in ${waited >= 60_000 ? `${waited / 60_000} minutes` : `${waited / 1000} s`}: denied.`
+        : from === "stopped"
+          ? "The Familiar stopped: denied."
+          : `${allow ? "Allowed" : "Denied"} ${from === "world" ? "in RepoRealm" : "in the terminal"}.`,
+    );
     if (from !== "world") this.socket?.emit("familiar:permission:done", { requestId, allowed: allow });
     if (!allow) this.send({ kind: "fizzle", title: from === "timeout" ? "Permission timed out" : "Permission denied", status: "failed" });
     p.resolve(allow);
@@ -228,13 +265,13 @@ export class FamiliarBridge {
   async stop(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
-    for (const id of [...this.pending.keys()]) this.answer(id, false, "timeout");
+    for (const id of [...this.pending.keys()]) this.answer(id, false, "stopped");
     this.socket?.close();
     this.child?.kill();
     this.done();
   }
 }
 
-function describe(t: SummonTarget): string {
+export function describeTarget(t: SummonTarget): string {
   return t.kind === "ghost" ? `the Ghost of ${t.testId}` : t.kind === "gremlin" ? `Gremlin #${t.number} (${t.title})` : `the Merge Lich of PR #${t.pr}`;
 }

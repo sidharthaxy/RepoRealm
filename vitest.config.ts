@@ -9,6 +9,7 @@ export default defineConfig({
       { test: { name: "server", root: "packages/server", include: ["test/**/*.test.ts"], environment: "node", globalSetup: ["test/globalSetup.ts"], testTimeout: 30_000, fileParallelism: false } },
       { test: { name: "cli", root: "packages/cli", include: ["test/**/*.test.ts"], environment: "node" } },
       { test: { name: "mcp-server", root: "packages/mcp-server", include: ["test/**/*.test.ts"], environment: "node" } },
+      { test: { name: "client", root: "packages/client", include: ["test/**/*.test.ts"], environment: "node" } },
     ],
   },
 });

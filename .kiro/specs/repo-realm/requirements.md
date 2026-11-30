@@ -224,7 +224,7 @@ The Diff_View and the leaderboard are built to fit the product principles: the D
 2. WHEN two Players with Encounters enabled come within 3 tiles in the Tavern, THE Server SHALL offer both an Encounter prompt (Wave, Swap cards, High-five, Later) at most once per pair every 10 minutes, and not within 3.6 seconds of entering the Tavern.
 3. A Player SHALL be able to show their Adventurer_Card: name, Class, Guild, local time, status line, current quest, and trophies; THE Server SHALL redact the quest to "On a quest" for a viewer who can't read its repository.
 4. WHEN a Player sits at a Table, THE Client SHALL join its chat channel and voice group and show its topic; a Guild member SHALL be able to change a Table's topic sign.
-5. A Player SHALL be able to emote (wave, cheer, dance) and high-five; WHEN two Players within 1 tile choose high-five within 3 seconds, THE Server SHALL play a joint high-five.
+5. A Player SHALL be able to emote (wave, cheer, dance) and high-five; WHEN two Players standing next to each other (within 2.2 tiles) choose high-five within 3 seconds, THE Server SHALL play a joint high-five.
 6. A Player SHALL be able to invite another to the Tavern and fire a Signal_Flare to their Guild; WHEN someone accepts, THE Server SHALL move them beside the inviter or the flare.
 7. WHILE a Player is in a Sealed_Chamber, THE Server SHALL suppress Encounters, invites, and flares to them and show them as sealed.
 8. THE notice board SHALL list recent wins (Ghosts banished, Liches defeated, hunts) from Guilds the viewer can see.

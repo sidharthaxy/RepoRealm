@@ -23,6 +23,7 @@ import {
   type ResponseOf,
   type WalkGrid,
 } from "@reporealm/shared";
+import { audio } from "../audio/index.ts";
 import { connectWorld, sameEntry, type Entry } from "../net/connect.ts";
 import type { SourceStatus, WorldSource } from "../net/source.ts";
 import { useUi } from "../store/ui.ts";
@@ -275,6 +276,7 @@ export class Game {
   }
 
   private onNotify(n: Notify): void {
+    audio.onNotify(n);
     const s = ui();
     switch (n.kind) {
       case "toast":
@@ -359,6 +361,7 @@ export class Game {
     this.syncDisplay(dt);
     this.updatePrompt();
     this.animateHaunt(dt);
+    audio.frame(s);
     if (s.time - this.hudAt > 0.25) this.updateHud(false);
     s.fx = s.fx.filter((f) => s.time - f.at < 3);
   }

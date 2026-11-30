@@ -147,7 +147,7 @@ describe.skipIf(!DB_URL)("Layer 4: Familiars over ACP and the MCP tools (databas
     const t0 = Date.now();
     await summonAndWaitForPermission();
     await m.until(() => seen.some((s) => s.at >= t0 && s.action === "fizzle"), 3000, "timeout fizzle");
-    expect(logs).toContain("No answer in 2 minutes: denied.");
+    expect(logs).toContain("No answer in 0.4 s: denied.");
     expect(m.entity(GHOST)).toBeDefined();
   });
 
