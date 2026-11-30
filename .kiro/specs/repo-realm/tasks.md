@@ -2,7 +2,7 @@
 
 ## Overview
 
-The client prototype is built (Phase 0). The plan from here makes the Demo Realm multiplayer on an authoritative server first, so judges have a working, shared world as early as possible, then connects real GitHub, then Kiro agents. Every layer ends deployed and demoable.
+The client prototype is built (Phase 0). The plan from here makes the Demo Realm multiplayer on an authoritative server first, so the shared world works as early as possible, then connects real GitHub, then Kiro agents. Every layer ends tested and demoable on your machine (client on :5173, server on :8787). Nothing is deployed until the whole app is done: hosting, accounts, and production keys all happen once, in task 34.
 
 Conventions:
 - `[P0]` required for the demo, `[P1]` strongly wanted, `[P2]` cut first. Sub-tasks inherit their parent's priority.
@@ -44,75 +44,75 @@ Conventions:
 
 ---
 
-### Layer 1 — Tests for the prototype, deploy, multiplayer demo (30 Nov)
+### Layer 1 — Tests for the prototype, server, multiplayer demo (30 Nov)
 
-- [ ] 6. Deploy the offline demo now (you + Kiro) [P0]
-  - [ ] 6.1 Vercel project for `packages/client` (build `pnpm --filter @reporealm/client build`, output `dist`); share the URL
+- [ ] 6. Continuous integration and deploy config (no deploy yet) [P0]
+  - [x] 6.1 Deploy config only, used in task 34: `packages/client/vercel.json`, `render.yaml` (single instance, `JWT_SECRET` generated, `CLIENT_ORIGIN` prompted), keep-alive workflow that stays off until `SERVER_URL` is set
     - _Requirements: 27.5_
-  - [ ] 6.2 `.github/workflows/ci.yml`: install, typecheck, test, build
+  - [ ] 6.2 `.github/workflows/ci.yml`: install, typecheck, test, build, browser smoke test
     - _Requirements: 22.1_
 
-- [ ] 7. Tests for what is built [P0]
-  - [ ] 7.1 Vitest workspace and fast-check
-  - [ ] 7.2 Write the property test for Crypt layouts
+- [x] 7. Tests for what is built [P0]
+  - [x] 7.1 Vitest workspace and fast-check
+  - [x] 7.2 Write the property test for Crypt layouts
     - **Property 7: Crypt layouts are deterministic and well-formed**
     - **Validates: Requirements 4.1, 4.3, 4.4, 4.6**
-  - [ ] 7.3 Write the property test for daylight
+  - [x] 7.3 Write the property test for daylight
     - **Property 11: Daylight is consistent and monotonic**
     - **Validates: Requirements 20.3, 20.5, 20.9**
-  - [ ] 7.4 Write the property test for navigability
+  - [x] 7.4 Write the property test for navigability
     - **Property 12: Every Area is navigable**
     - **Validates: Requirements 3.2–3.5, 12.1, 14.6**
-  - [ ]* 7.5 Unit tests: `moveCircle`, `findPath`, `screenInputToWorld`, `skyAlphas`, `describeSky`
+  - [x]* 7.5 Unit tests: `moveCircle`, `findPath`, `screenInputToWorld`, `skyAlphas`, `describeSky`
   - [ ]* 7.6 Sprite Forge snapshot hashes for every prop, Class, and monster pose
     - _Requirements: 22.1_
-  - [ ] 7.7 Playwright smoke test: every Area at 22:00 and 12:00 through `window.__step`, failing on page errors
+  - [x] 7.7 Playwright smoke test: every Area at 22:00 and 12:00 through `window.__step`, failing on page errors
     - _Requirements: 18.1, 20.3_
 
-- [ ] 8. Shared contracts [P0]
-  - [ ] 8.1 `config.ts` (defaults table), `schemas.ts` (Zod: REST bodies, socket payloads, Test_Run, Lint_Run, bridge messages, MCP inputs), `protocol.ts` (typed socket events)
+- [x] 8. Shared contracts [P0]
+  - [x] 8.1 `config.ts` (defaults table), `schemas.ts` (Zod: REST bodies, socket payloads, Test_Run, Lint_Run; bridge and MCP schemas arrive with Layer 4), `protocol.ts` (typed socket events)
     - _Requirements: 26.3_
-  - [ ] 8.2 `access.ts`: `canEnter(facts, area)`
+  - [x] 8.2 `access.ts`: `canEnter(facts, area)`
     - _Requirements: 2.2–2.7, 2.9_
-  - [ ] 8.3 Write the property test for access
+  - [x] 8.3 Write the property test for access
     - **Property 9: Access follows GitHub, exactly**
     - **Validates: Requirements 2.2–2.7, 13.5, 24.1**
 
-- [ ] 9. Server foundation [P0]
-  - [ ] 9.1 `packages/server`: Express with Zod-validated env, pino, helmet, CORS allowlist, rate limits, JSON errors, `/healthz`
+- [x] 9. Server foundation [P0]
+  - [x] 9.1 `packages/server`: Express with Zod-validated env, pino, helmet, CORS allowlist, rate limits, JSON errors, `/healthz`
     - _Requirements: 26.3, 26.4_
-  - [ ] 9.2 Socket.io with session and guest auth; namespaces `/` and `/familiar`
+  - [x] 9.2 Socket.io with guest auth on `/` (session auth arrives with Layer 2 sign-in; the `/familiar` namespace with Layer 4)
     - _Requirements: 24.1, 24.7_
-  - [ ] 9.3 `RealmRuntime` (Event_Queue, Area registry, idle unload) and `AreaRuntime` (inbox, grid from layout)
+  - [x] 9.3 `RealmRuntime` (serial command inbox, connections, reconnect grace) over the shared `RealmSim` (Areas built on demand, grids from layouts)
     - _Requirements: 3.1, 27.1_
-  - [ ] 9.4 Game_Loop at 60 Hz with the shared mover, zones, and Spike_Trap contact; a test asserting it imports no I/O
+  - [x] 9.4 Game_Loop at 60 Hz with the shared mover, zones, and Spike_Trap contact; a test asserting it imports no I/O
     - _Requirements: 5.2, 9.2, 27.1_
-  - [ ] 9.5 Broadcaster (per-socket `seq`, `ackInput`, 20 Hz) and Transitions with `area:enter` snapshots
+  - [x] 9.5 Broadcaster (per-socket `seq`, `ackInput`, 20 Hz) and Transitions with `area:enter` snapshots
     - _Requirements: 3.2–3.8, 5.4_
-  - [ ] 9.6 Reconnect grace, `request_snapshot`, and gap recovery
+  - [x] 9.6 Reconnect grace, `request_snapshot`, and gap recovery
     - _Requirements: 5.5, 5.6_
-  - [ ] 9.7 Write the property test for convergence (fake transport, `fc.commands`, Transitions included)
+  - [x] 9.7 Write the property test for convergence (fake transport on a manual clock, random operation sequences with Transitions, dropped deltas, and reconnects)
     - **Property 8: Clients converge to the Server's view**
     - **Validates: Requirements 5.4, 5.5, 3.8**
 
-- [ ] 10. Demo_Realm on the Server [P0]
-  - [ ] 10.1 Move `demo/realm.ts` data into `server/demo/`; build the Demo_Realm at boot; guest rotation into Guilds
+- [x] 10. Demo_Realm on the Server [P0]
+  - [x] 10.1 Move the demo data and simulation into `shared/src/demo` and `shared/src/sim` so the Server and the offline demo run the same code; every Guest joins Frontend
     - _Requirements: 24.1–24.3_
-  - [ ] 10.2 Demo_Director: synthetic Test_Runs, PR runs, Familiar actions with Permission_Requests, Tavern chatter, all through the real handlers; minimums and the 30-minute reset
+  - [x] 10.2 Demo_Director: ambient Test_Runs and Lich re-summons every 40 s and Tavern chatter, all through the real handlers; Familiar permission requests from each Guest's own Kiro; at least two Ghosts in `hollowmere-web`; the 30-minute reset
     - _Requirements: 24.4, 24.6_
-  - [ ] 10.3 Guest-only Demo guide endpoint that enqueues each demo moment for the presenting Guest
+  - [x] 10.3 Guest-only Demo guide action (`act { type: "demo" }`) that enqueues each demo moment through the real paths, realm-wide
     - _Requirements: 24.5_
 
-- [ ] 11. Client networking [P0]
-  - [ ] 11.1 `WorldSource` interface; `LocalDemoSource` wrapping today's `DemoRealm` and `Director`
-  - [ ] 11.2 `ServerSource`: snapshots, deltas, prediction with input replay, interpolation of others 100 ms behind
+- [x] 11. Client networking [P0]
+  - [x] 11.1 `WorldSource` interface; `LocalSource` running the shared `RealmSim` in the browser
+  - [x] 11.2 `ServerSource`: snapshots, deltas, predicted position reports with a position fence, snap past 1.2 tiles, smoothing of others
     - _Requirements: 5.3–5.5_
-  - [ ] 11.3 Fallback to the offline demo after 4 s without a Server, with a notice
+  - [x] 11.3 Fallback to the offline demo after 4 s without a Server, with a notice
     - _Requirements: 27.5_
 
-- [ ] 12. Deploy Layer 1 (you + Kiro) [P0]
-  - Render (single instance, WebSockets), Neon, `VITE_SERVER_URL` on Vercel, uptime ping; two browsers meet in the demo Tavern
-  - _Requirements: 24.3, 27.5_
+- [x] 12. Layer 1 checkpoint (local) [P0]
+  - All tests green; with `pnpm dev` and `pnpm dev:server` running, two browsers meet in the demo Tavern (encounter, high-five, chat, card), and one drops and reconnects in place
+  - _Requirements: 24.3_
 
 ---
 
@@ -162,7 +162,7 @@ Conventions:
   - `rr lint` (ESLint JSON), `POST /api/lint-runs`, spike reducer and manager, Player HP and respawn in the Game_Loop
   - _Requirements: 9.1–9.3_
 
-- [ ] 19. Layer 2 integration test, checkpoint, deploy [P0]
+- [ ] 19. Layer 2 integration test and checkpoint (local) [P0]
   - Sign in → sync from fixtures → Portal into a real Crypt → save a broken test → Ghost within 2 s → claim → fix → banished → reconnect snapshot
 
 ---
@@ -213,7 +213,7 @@ Conventions:
   - [ ] 25.3 Blood_Moon_Hunt: start and end, every item visible, leaderboard, results to the notice board and trophy wall; a blood-moon tint in the client [P1]
     - _Requirements: 14.5_
 
-- [ ] 26. Layer 3 integration test, checkpoint, deploy [P0]
+- [ ] 26. Layer 3 integration test and checkpoint (local) [P0]
   - Issue webhook → Gremlin; PR runs → Lich damage and defeat → XP and trophy; lint → spikes; two Players from different Guilds meet in the Tavern, swap cards, high-five; knock at a `knock` Foyer; Roll the Dice
 
 ---
@@ -249,7 +249,7 @@ Conventions:
   - Summon a Familiar onto a real Ghost in the test organization, approve its test run in the world, watch the passing run banish the Ghost; record it for the video. Rehearse with the fake agent first.
   - _Requirements: 15.1–15.8_
 
-- [ ] 31. Layer 4 integration test, checkpoint, deploy [P0]
+- [ ] 31. Layer 4 integration test and checkpoint (local) [P0]
   - Fake agent → bridge → Familiar walks and animates → permission round trip → summon refused while busy → MCP calls → no enemy change without a Test_Run
 
 ---
@@ -266,8 +266,10 @@ Conventions:
   - Audio (ambient per Area, hearth crackle that stops when the fire is out, effects for Ghosts, Lich hits, the Vault, the Familiar) with volume controls; performance pass to 60 FPS with 20 characters
   - _Requirements: 23.6, 27.2_
 
-- [ ] 34. Final integration pass and deploy [P0]
-  - Full guest walkthrough on production on two devices at once; all tests green; Demo_Director running; Server warm through 29 January 2027
+- [ ] 34. Deploy once, then the final integration pass (you + Kiro) [P0]
+  - [ ] 34.1 Accounts and keys (you): Neon database (`DATABASE_URL`, `DIRECT_URL`); Render Blueprint from `render.yaml`; Vercel project with root `packages/client`; production GitHub App with its webhook pointed at the Render URL; TURN credentials if voice ships
+  - [ ] 34.2 Wire them together: `VITE_SERVER_URL` (Vercel) = Render URL; `CLIENT_ORIGIN` (Render) = Vercel URL; GitHub App and database secrets on Render; `prisma migrate deploy`; repository variable `SERVER_URL` turns on the keep-alive ping
+  - [ ] 34.3 Full guest walkthrough on production on two devices at once; all tests green; Demo_Director running; Server warm through 29 January 2027
   - _Requirements: 24.4, 27.5_
 
 - [ ] 35. README: pitch, guest link, screenshots (night and day), architecture, setup (GitHub App, Neon, smee, env), CLI, Familiar_Bridge and MCP for Kiro, the 12 properties, licenses [P0]
@@ -281,7 +283,8 @@ Conventions:
 ## Notes
 
 - **Cut line:** drop `[P2]` first, then `[P1]` (voice 32, polish 33, hunt 25.3). Never cut the multiplayer demo (Layer 1), Ghosts and the CLI (Layer 2), or Familiars (Layer 4).
-- **Fallback:** the client's offline demo (task 6) is the safety net; keep it working at every layer.
+- **Fallback:** the client's offline demo (task 11.3) is the safety net; keep it working at every layer.
+- **Deploy once:** layers are checked locally; the only deploy is task 34. Production keys are needed only then; local development uses fixtures, smee, and a local or Neon dev database.
 - **Familiar testing:** automated tests use the fake agent (27.5); live Kiro sessions are for task 30 and the video.
 - **Properties:** 1 (16.2), 2 (21.2), 3 (22.3), 4 (20.2), 5 (22.2), 6 (29.2), 7 (7.2), 8 (9.7), 9 (8.3), 10 (25.2), 11 (7.3), 12 (7.4).
 - The previous spec (Three.js HD-2D design) is archived in `docs/archive/spec-v1/`.

@@ -69,7 +69,8 @@ export function spikeTrap(stage: number): Art {
   return finish(b);
 }
 
-export type BubbleKind = "dots" | "alert" | "question" | "heart" | "note" | "scroll" | "sword";
+export type { BubbleKind } from "@reporealm/shared";
+import type { BubbleKind } from "@reporealm/shared";
 
 /** A speech or thought bubble with a small icon, anchored at its tail tip. */
 export function bubble(kind: BubbleKind): Art {

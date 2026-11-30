@@ -1,7 +1,6 @@
-import { JACK_VARIANTS, type AreaLayout, type DayPhase, type Prop, type Theme } from "@reporealm/shared";
+import { JACK_VARIANTS, REPO_COLORS, type AreaLayout, type DayPhase, type Prop, type Theme } from "@reporealm/shared";
 import { isoX, isoY } from "../forge/iso.ts";
 import { surfaceHeight } from "../forge/index.ts";
-import { REPO_COLORS } from "../demo/realm.ts";
 
 export type LightKind = "candle" | "torch" | "fire" | "window" | "magic" | "fill" | "portal" | "lantern" | "jack";
 

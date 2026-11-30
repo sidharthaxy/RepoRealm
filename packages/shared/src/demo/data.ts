@@ -1,4 +1,5 @@
-import type { ClassName, RepoFile } from "@reporealm/shared";
+import type { HairStyle } from "../entities.ts";
+import type { ClassName, RepoFile } from "../types.ts";
 
 /** Fixed "now" for the Demo Realm, so layouts and Gravestones never change between visits. */
 export const DEMO_NOW = Date.UTC(2026, 10, 29, 18, 0, 0);
@@ -130,7 +131,7 @@ export interface DemoPerson {
   questRepo: string;
   trophies: string[];
   hair: string;
-  hairStyle: "spiky" | "long" | "bob" | "bun" | "pony" | "bald" | "curly" | "swept";
+  hairStyle: HairStyle;
   skin: number;
 }
 
@@ -215,3 +216,15 @@ export const PRS: DemoPr[] = [
 ];
 
 export const OPEN_LABELS = ["good first issue", "help wanted"];
+
+/** The Demo_Realm's resident characters, by entity id. */
+export const RESIDENTS: Record<string, string> = {
+  moss: "Old Moss",
+  hazel: "Hazel the Hedge Witch",
+  morwen: "Morwen of the Wood",
+};
+
+/** Every Area of the Demo_Realm, for tests and tools. */
+export function demoAreaIds(): string[] {
+  return ["tavern:demo", ...GUILDS.flatMap((g) => [`hall:${g.id}`, `forest:${g.id}`]), ...Object.keys(REPOS).map((r) => `crypt:${r}`)];
+}

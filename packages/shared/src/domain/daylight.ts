@@ -67,6 +67,27 @@ export function lightIsBurning(sun: number, key: string): boolean {
   return sun < threshold;
 }
 
+/**
+ * Opacity of the dawn, day and dusk glass overlays over the baked night glass. At most two
+ * keyframes are active at once; the earlier one in draw order (dawn, day, dusk) is opaque
+ * and the later one fades in by its weight, which reproduces the blend exactly.
+ */
+export function skyAlphas(w: Record<DayPhase, number>): Record<"dawn" | "day" | "dusk", number> {
+  const out = { dawn: 0, day: 0, dusk: 0 };
+  const order = ["dawn", "day", "dusk"] as const;
+  const active = order.filter((k) => w[k] > 0.001);
+  if (active.length === 0) return out;
+  if (active.length === 1) {
+    const only = active[0]!;
+    // Blending with night (the baked base) or fully this keyframe.
+    out[only] = w.night > 0.001 ? w[only] : 1;
+    return out;
+  }
+  out[active[0]!] = 1;
+  out[active[1]!] = w[active[1]!];
+  return out;
+}
+
 export function formatHour(hour: number): string {
   const h = normalizeHour(hour);
   const hh = Math.floor(h);

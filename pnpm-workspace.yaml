@@ -1,2 +1,8 @@
 packages:
   - "packages/*"
+
+# Packages allowed to run install scripts. esbuild downloads its native binary (used by tsx);
+# pixi.js's optional "skills" script is not needed.
+allowBuilds:
+  esbuild: true
+  pixi.js: false

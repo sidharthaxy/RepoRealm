@@ -27,7 +27,7 @@ export function WorldView() {
         await renderer.init(host.current);
         game.renderer = renderer;
         if (!started) {
-          game.start();
+          void game.start();
           started = true;
         }
         let lastError = "";
@@ -69,7 +69,8 @@ export function WorldView() {
       const s = useUi.getState();
       const k = e.key.toLowerCase();
       if (s.permission && (k === "y" || k === "n")) {
-        game.director.decide(k === "y");
+        game.act({ type: "decision", requestId: s.permission.requestId, allow: k === "y" });
+        s.set({ permission: null });
         return;
       }
       if (k === "escape") {
@@ -90,7 +91,7 @@ export function WorldView() {
           s.set({ panel: { kind: "bounty" } });
           break;
         case "f":
-          game.director.summon();
+          game.act({ type: "summon" });
           break;
         case "c":
           s.set({ panel: { kind: "card", personId: "you" } });

@@ -1,0 +1,212 @@
+import {
+  AreaDiffer,
+  CONFIG,
+  isEmpty,
+  RealmSim,
+  toDelta,
+  toWire,
+  type AreaDelta,
+  type ClientAction,
+  type InputMsg,
+  type Notify,
+  type Request,
+  type ResponseOf,
+  type ServerToClientEvents,
+} from "@reporealm/shared";
+import { runSteps, type Command } from "./gameLoop.ts";
+
+/** One client connection, independent of the transport (Socket.io in production, a fake in tests). */
+export interface Connection {
+  readonly id: string;
+  readonly playerId: string;
+  seq: number;
+  emit<K extends keyof ServerToClientEvents>(event: K, payload: Parameters<ServerToClientEvents[K]>[0]): void;
+}
+
+export interface PlayerInfo {
+  id: string;
+  name: string;
+  guild: string;
+  isGuest: boolean;
+}
+
+export interface Scheduler {
+  now(): number;
+  every(ms: number, fn: () => void): () => void;
+  later(ms: number, fn: () => void): () => void;
+}
+
+export const realScheduler: Scheduler = {
+  now: () => performance.now() / 1000,
+  every: (ms, fn) => {
+    const h = setInterval(fn, ms);
+    return () => clearInterval(h);
+  },
+  later: (ms, fn) => {
+    const h = setTimeout(fn, ms);
+    return () => clearTimeout(h);
+  },
+};
+
+/**
+ * A Realm on the Server: the simulation, its serial command inbox, the 60 Hz Game_Loop,
+ * the 20 Hz Broadcaster, and the connections of the Players inside it.
+ */
+export class RealmRuntime {
+  readonly sim: RealmSim;
+  private inbox: Command[] = [];
+  private conns = new Map<string, Set<Connection>>();
+  private grace = new Map<string, () => void>();
+  private differ = new AreaDiffer();
+  private carry = 0;
+  private last = 0;
+  private stops: (() => void)[] = [];
+  /** When each connection last got a delta or snapshot (scheduler seconds). */
+  private lastSent = new WeakMap<Connection, number>();
+
+  constructor(
+    private scheduler: Scheduler = realScheduler,
+    opts: { allowDebug?: boolean } = {},
+  ) {
+    this.sim = new RealmSim({ allowDebug: opts.allowDebug });
+  }
+
+  start(): void {
+    this.last = this.scheduler.now();
+    this.stops.push(this.scheduler.every(1000 / CONFIG.tickHz, () => this.loop()));
+    this.stops.push(this.scheduler.every(1000 / CONFIG.broadcastHz, () => this.broadcast()));
+  }
+
+  stop(): void {
+    for (const s of this.stops.splice(0)) s();
+    for (const g of this.grace.values()) g();
+    this.grace.clear();
+  }
+
+  /** One Game_Loop pass: fixed steps for the elapsed time, then route the simulation's messages. */
+  loop(): void {
+    const now = this.scheduler.now();
+    this.carry = runSteps(this.sim, this.inbox, this.carry, now - this.last);
+    this.last = now;
+    this.route();
+  }
+
+  attach(conn: Connection, player: PlayerInfo): void {
+    const cancel = this.grace.get(player.id);
+    if (cancel) {
+      cancel();
+      this.grace.delete(player.id);
+    }
+    this.sim.join({ id: player.id, name: player.name, guild: player.guild, isGuest: player.isGuest, appearance: { cls: "ghost-hunter", seed: player.id } });
+    let set = this.conns.get(player.id);
+    if (!set) {
+      set = new Set();
+      this.conns.set(player.id, set);
+    }
+    set.add(conn);
+    this.route();
+    this.sendSnapshot(conn);
+  }
+
+  /** When a Player's last connection drops, keep them in the world for the grace period. */
+  detach(conn: Connection): void {
+    const set = this.conns.get(conn.playerId);
+    if (!set) return;
+    set.delete(conn);
+    if (set.size > 0) return;
+    this.conns.delete(conn.playerId);
+    this.grace.set(
+      conn.playerId,
+      this.scheduler.later(CONFIG.graceMs, () => {
+        this.grace.delete(conn.playerId);
+        if (!this.conns.has(conn.playerId)) this.sim.leave(conn.playerId);
+      }),
+    );
+  }
+
+  input(playerId: string, msg: InputMsg): void {
+    this.inbox.push({ kind: "input", playerId, msg });
+  }
+
+  act(playerId: string, action: ClientAction): void {
+    this.inbox.push({ kind: "act", playerId, action });
+  }
+
+  request(playerId: string, req: Request): ResponseOf[Request["kind"]] | null {
+    return this.sim.request(playerId, req as never);
+  }
+
+  sendSnapshot(conn: Connection): void {
+    const p = this.sim.players.get(conn.playerId);
+    if (!p) return;
+    // Bring the Broadcaster's baseline for this Area up to now first, so the snapshot and the
+    // baseline agree and the next delta carries exactly the changes after the snapshot.
+    this.flushArea(p.areaId, conn);
+    const snap = this.sim.snapshot(conn.playerId, ++conn.seq, toWire);
+    if (!snap) return;
+    conn.emit("area:enter", snap);
+    this.lastSent.set(conn, this.scheduler.now());
+  }
+
+  /** Send an Area's pending changes to its connected occupants now (except `skip`, which gets a snapshot). */
+  private flushArea(areaId: string, skip: Connection): void {
+    const changes = this.differ.diff(areaId, this.sim);
+    if (isEmpty(changes)) return;
+    for (const q of this.sim.players.values()) {
+      if (q.areaId !== areaId) continue;
+      for (const c of this.connsOf(q.id)) if (c !== skip) this.emitDelta(c, toDelta(changes, ++c.seq, this.sim.time, q.lastSeq));
+    }
+  }
+
+  playerCount(): number {
+    return this.sim.players.size;
+  }
+
+  private connsOf(playerId: string): Iterable<Connection> {
+    return this.conns.get(playerId) ?? [];
+  }
+
+  private send(playerId: string, n: Notify): void {
+    for (const c of this.connsOf(playerId)) c.emit("notify", n);
+  }
+
+  /** Deliver the simulation's outbox: transfers get a fresh snapshot, notifies go to their audience. */
+  private route(): void {
+    for (const m of this.sim.drain()) {
+      if (m.to === "transfer") for (const c of this.connsOf(m.id)) this.sendSnapshot(c);
+      else if (m.to === "player") this.send(m.id, m.notify);
+      else for (const p of this.sim.players.values()) if (p.areaId === m.id) this.send(p.id, m.notify);
+    }
+  }
+
+  private emitDelta(c: Connection, d: AreaDelta): void {
+    c.emit("delta", d);
+    this.lastSent.set(c, this.scheduler.now());
+  }
+
+  /**
+   * The Broadcaster: one delta per occupied Area, sequenced per connection. A quiet Area
+   * still gets an empty delta every `heartbeatMs`, so a Client that missed one sees the gap.
+   */
+  broadcast(): void {
+    const now = this.scheduler.now();
+    const byArea = new Map<string, string[]>();
+    for (const p of this.sim.players.values()) {
+      if (!this.conns.has(p.id)) continue;
+      const list = byArea.get(p.areaId) ?? [];
+      list.push(p.id);
+      byArea.set(p.areaId, list);
+    }
+    for (const [areaId, players] of byArea) {
+      const changes = this.differ.diff(areaId, this.sim);
+      const quiet = isEmpty(changes);
+      for (const pid of players) {
+        const ack = this.sim.players.get(pid)?.lastSeq ?? 0;
+        for (const c of this.connsOf(pid)) {
+          if (quiet && now - (this.lastSent.get(c) ?? 0) < CONFIG.heartbeatMs / 1000) continue;
+          this.emitDelta(c, toDelta(changes, ++c.seq, this.sim.time, ack));
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,214 @@
+import type { Appearance, Entity, FxEvent, Pose } from "./entities.ts";
+import type { AreaKind, AreaRef, ClassName } from "./types.ts";
+
+/**
+ * The real-time protocol between a Client and the Server (or the offline demo, which
+ * speaks the same messages in-process). Every Client → Server payload is validated with
+ * the schemas in `schemas.ts`.
+ */
+
+export interface Counts {
+  ghosts: number;
+  gremlins: number;
+  liches: number;
+  spikes: number;
+}
+
+export interface SelfInfo {
+  id: string;
+  name: string;
+  cls: ClassName;
+  appearance: Appearance;
+  guild: string;
+  guildName: string;
+  hp: number;
+  maxHp: number;
+  xp: number;
+  claimed: string[];
+  isGuest: boolean;
+  /** Position fence: bumped whenever the host moves the Player itself (see `InputMsg.fence`). */
+  fence: number;
+}
+
+/** Sent on every Transition and on request: everything the Client needs to draw the Area. */
+export interface AreaSnapshot {
+  areaId: string;
+  areaKind: AreaKind;
+  areaName: string;
+  channel: string;
+  /** Per-connection sequence number; deltas continue from it. */
+  seq: number;
+  /** Simulation time on the host when the snapshot was made (seconds). */
+  serverTime: number;
+  self: SelfInfo;
+  entities: Entity[];
+  vaultOpen: boolean;
+  /** True when the Player is visiting this Guild's Foyer (held behind the velvet rope). */
+  visitor: boolean;
+  /** Guild-wide enemy counts for the HUD outside Crypts. */
+  counts: Counts;
+}
+
+/** [id, x, y, view (0 front, 1 back), flip (0/1), pose] */
+export type PositionTuple = [string, number, number, 0 | 1, 0 | 1, Pose | string];
+
+export interface AreaDelta {
+  seq: number;
+  serverTime: number;
+  /** The last input sequence number the host applied for this Player. */
+  ackInput: number;
+  upserts: Entity[];
+  removes: string[];
+  positions: PositionTuple[];
+  vaultOpen?: boolean;
+}
+
+export type ToastIcon = "ghost" | "gremlin" | "lich" | "spike" | "xp" | "familiar" | "flag" | "star" | "door" | "waystone" | "chat" | "dice" | "sun" | "moon";
+
+export interface PermissionPrompt {
+  requestId: string;
+  familiarName: string;
+  title: string;
+  kind: string;
+  room: string;
+  /** Milliseconds until the request is denied automatically. */
+  expiresInMs: number;
+}
+
+export interface EncounterPrompt {
+  personId: string;
+  name: string;
+  guild: string;
+  cls: ClassName;
+  appearance: Appearance;
+}
+
+export type Notify =
+  | { kind: "toast"; text: string; icon: ToastIcon }
+  | { kind: "chat"; channel: string; from: string; body: string; tone: "person" | "familiar" | "system" }
+  | { kind: "permission"; request: PermissionPrompt | null }
+  | { kind: "encounter"; encounter: EncounterPrompt | null }
+  | { kind: "self"; hp?: number; xp?: number; claimed?: string[] }
+  | { kind: "counts"; counts: Counts }
+  | { kind: "fx"; fx: Omit<FxEvent, "at"> }
+  | { kind: "demoStep"; step: number }
+  /** Move the Player's predicted position (seat, stand, respawn, teleport). */
+  | { kind: "snap"; x: number; y: number; fence: number }
+  /** Ask the Client to walk somewhere on its own (the demo guide). */
+  | { kind: "walkTo"; x: number; y: number }
+  | { kind: "panel"; panel: "bounty" }
+  | { kind: "channel"; channel: string }
+  | { kind: "error"; code: string; message: string };
+
+export type EmoteKind = "wave" | "cheer" | "dance" | "highfive";
+
+export type ClientAction =
+  | { type: "travel"; to: AreaRef; visitor?: boolean }
+  | { type: "claim"; id: string }
+  | { type: "release"; id: string }
+  | { type: "emote"; kind: EmoteKind }
+  | { type: "highfive"; id: string }
+  | { type: "sit"; zoneId: string }
+  | { type: "stand" }
+  | { type: "chat"; body: string }
+  | { type: "talk"; id: string }
+  | { type: "chest"; id: string }
+  | { type: "summon"; ghostId?: string }
+  | { type: "decision"; requestId: string; allow: boolean }
+  | { type: "vanquish"; itemKey: string }
+  | { type: "encounter:done" }
+  | { type: "settings"; encounters: boolean }
+  | { type: "demo"; step: number }
+  /** Development and offline tools: refused by a production Server. */
+  | { type: "debug:teleport"; x: number; y: number }
+  | { type: "debug:travel"; areaId: string; arrival?: string };
+
+/** The Client reports where its predicted character is; the host validates and moves it. */
+export interface InputMsg {
+  seq: number;
+  x: number;
+  y: number;
+  /**
+   * The latest fence the Client has seen. Reports made before a host teleport carry an older
+   * fence and are ignored, so they can't drag the character back toward where it was.
+   */
+  fence: number;
+}
+
+export interface PoolItem {
+  itemKey: string;
+  title: string;
+  repo: string;
+  size: "S" | "M" | "L";
+  source: "issue" | "ghost";
+  ref: string;
+  labels: string[];
+}
+
+export interface DirectoryGuild {
+  id: string;
+  name: string;
+  color: string;
+  foyer: "open" | "knock" | "hidden";
+  online: number;
+  liches: number;
+  trophies: number;
+  mine: boolean;
+  ally: boolean;
+}
+
+export interface DirectoryPerson {
+  id: string;
+  name: string;
+  cls: ClassName;
+  guild: string;
+  guildName: string;
+  /** "in the Tavern", "in the Frontend Hall", or "away" (hidden or offline). */
+  place: string;
+  appearance: Appearance;
+  isPlayer: boolean;
+}
+
+export interface Directory {
+  guilds: DirectoryGuild[];
+  people: DirectoryPerson[];
+}
+
+export interface Card {
+  id: string;
+  name: string;
+  cls: ClassName;
+  guild: string;
+  guildName: string;
+  guildmaster: boolean;
+  timeZone?: string;
+  status: string;
+  quest: string;
+  trophies: string[];
+  appearance: Appearance;
+  isSelf: boolean;
+  xp?: number;
+}
+
+export type Request = { kind: "board" } | { kind: "dice"; size?: "S" | "M" | "L" } | { kind: "directory"; q?: string } | { kind: "card"; id: string };
+
+export interface ResponseOf {
+  board: PoolItem[];
+  dice: PoolItem | null;
+  directory: Directory;
+  card: Card | null;
+}
+
+/** Socket.io event maps. */
+export interface ServerToClientEvents {
+  "area:enter": (s: AreaSnapshot) => void;
+  delta: (d: AreaDelta) => void;
+  notify: (n: Notify) => void;
+}
+
+export interface ClientToServerEvents {
+  input: (m: InputMsg) => void;
+  act: (a: ClientAction) => void;
+  req: (r: Request, ack: (res: unknown) => void) => void;
+  request_snapshot: () => void;
+}

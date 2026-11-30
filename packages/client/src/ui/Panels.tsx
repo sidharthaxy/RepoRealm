@@ -1,8 +1,6 @@
-import { CLASS_LABEL, formatHour } from "@reporealm/shared";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { SELF_GUILD, SELF_ID } from "../demo/sim.ts";
-import { GUILDS, PEOPLE } from "../demo/realm.ts";
-import { DEMO_STEPS, DemoScript } from "../game/director.ts";
+import { CLASS_LABEL, DEMO_STEPS, formatHour, type Card, type Directory, type PoolItem } from "@reporealm/shared";
+import { useEffect, useRef, useState } from "react";
+import { lookFor } from "../forge/characters.ts";
 import { game } from "../game/Game.ts";
 import { useUi, type ClockMode, type DiceResult } from "../store/ui.ts";
 import type { Entity } from "../world/model.ts";
@@ -54,7 +52,7 @@ export function InspectPanel({ id }: { id: string }) {
   void claimed;
   if (e.kind === "ghost") {
     const [file, ...rest] = e.testId.split(" > ");
-    const mine = e.claimant === SELF_ID;
+    const mine = e.claimant === useUi.getState().selfId;
     return (
       <Modal>
         <Panel title="Ghost · failing test" onClose={close} icon="ghost">
@@ -64,17 +62,17 @@ export function InspectPanel({ id }: { id: string }) {
           <Label>Failure</Label>
           <pre className="mb-3 whitespace-pre-wrap bg-wood-900 px-3 py-2 font-pixel text-[11px] leading-relaxed text-warn">{e.message}</pre>
           <div className="mb-3 text-[13px] text-parch-700">
-            Room <b>{e.room || "/"}</b> · {e.claimant ? (mine ? "claimed by you" : `claimed by ${e.claimant}`) : "unclaimed"}
+            Room <b>{e.room || "/"}</b> · {e.claimant ? (mine ? "claimed by you" : "claimed by a teammate") : "unclaimed"}
           </div>
           <div className="flex flex-wrap gap-2">
             {mine ? (
-              <Btn onClick={() => game.release(e.id)}>Release</Btn>
+              <Btn onClick={() => game.act({ type: "release", id: e.id })}>Release</Btn>
             ) : (
-              <Btn tone="crimson" onClick={() => game.claim(e.id)} disabled={!!e.claimant}>
+              <Btn tone="crimson" onClick={() => game.act({ type: "claim", id: e.id })} disabled={!!e.claimant}>
                 Claim
               </Btn>
             )}
-            <Btn tone="spirit" onClick={() => (game.director.summon(e.id), close())}>
+            <Btn tone="spirit" onClick={() => (game.act({ type: "summon", ghostId: e.id }), close())}>
               Summon Familiar
             </Btn>
             <a className="btn btn-wood inline-flex h-10 items-center text-[15px]" href={gh(e.repo, `blob/main/${e.testFile}`)} target="_blank" rel="noreferrer">
@@ -87,7 +85,7 @@ export function InspectPanel({ id }: { id: string }) {
     );
   }
   if (e.kind === "gremlin") {
-    const mine = e.claimant === SELF_ID;
+    const mine = e.claimant === useUi.getState().selfId;
     return (
       <Modal>
         <Panel title={`Gremlin · issue #${e.number}`} onClose={close} icon="gremlin">
@@ -103,7 +101,7 @@ export function InspectPanel({ id }: { id: string }) {
             {e.repo} · Room <b>{e.room || "/"}</b> · {e.claimant ? (mine ? "claimed by you" : "claimed") : "unclaimed"}
           </div>
           <div className="flex flex-wrap gap-2">
-            {mine ? <Btn onClick={() => game.release(e.id)}>Release</Btn> : <Btn tone="crimson" onClick={() => game.claim(e.id)} disabled={!!e.claimant}>Claim</Btn>}
+            {mine ? <Btn onClick={() => game.act({ type: "release", id: e.id })}>Release</Btn> : <Btn tone="crimson" onClick={() => game.act({ type: "claim", id: e.id })} disabled={!!e.claimant}>Claim</Btn>}
             <a className="btn btn-wood inline-flex h-10 items-center text-[15px]" href={gh(e.repo, `issues/${e.number}`)} target="_blank" rel="noreferrer">
               <span className="ink-text-sm">Open issue ↗</span>
             </a>
@@ -135,7 +133,7 @@ export function InspectPanel({ id }: { id: string }) {
             ))}
           </ul>
           <div className="flex flex-wrap gap-2">
-            <Btn tone="crimson" onClick={() => new DemoScript(game).run(3)}>
+            <Btn tone="crimson" onClick={() => game.act({ type: "demo", step: 3 })}>
               Push a fix (demo)
             </Btn>
             <a className="btn btn-wood inline-flex h-10 items-center text-[15px]" href={gh(e.repo, `pull/${e.pr}`)} target="_blank" rel="noreferrer">
@@ -169,11 +167,7 @@ function CreatureCard({ id }: { id: string }) {
   const e = game.entity(id);
   if (!e || e.kind !== "creature") return null;
   const vanquish = () => {
-    if (game.realm.claimPoolItem(e.itemKey, SELF_ID)) {
-      game.fx("claim", e.x, e.y, "Quest claimed!");
-      useUi.getState().toast(`Quest claimed: ${e.title}`, "flag");
-      game.realm.syncForest(game.areaId.slice(7), game.state.entities);
-    }
+    game.act({ type: "vanquish", itemKey: e.itemKey });
     close();
   };
   return (
@@ -196,48 +190,83 @@ function CreatureCard({ id }: { id: string }) {
 
 /* ---------------- Adventurer Card ---------------- */
 
+/** Ask the host for data when a panel opens; `null` while loading or if refused. */
+function useRequest<T>(load: () => Promise<T | null>, deps: unknown[]): [T | null, boolean, () => void] {
+  const [data, setData] = useState<T | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    let live = true;
+    setLoading(true);
+    load().then((d) => {
+      if (!live) return;
+      setData(d);
+      setLoading(false);
+    });
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [...deps, n]);
+  return [data, loading, () => setN((x) => x + 1)];
+}
+
 export function CardPanel({ personId }: { personId: string }) {
-  const self = personId === SELF_ID;
-  const p = PEOPLE.find((x) => x.id === personId);
+  const selfId = useUi((s) => s.selfId);
   const xp = useUi((s) => s.xp);
-  const look = self ? game.realm.heroLook : game.realm.looks.get(personId);
-  if (!look || (!self && !p)) return null;
-  const guildId = self ? SELF_GUILD : p!.guild;
-  const guild = GUILDS.find((g) => g.id === guildId)!;
-  const readable = new Set(GUILDS.find((g) => g.id === SELF_GUILD)!.repos);
-  const quest = self ? (useUi.getState().claimed.length ? "On a quest in hollowmere-web" : "Looking for a quest") : readable.has(p!.questRepo) ? p!.quest : "On a quest";
+  const id = personId === "you" ? selfId : personId;
+  const [card, loading] = useRequest<Card>(() => game.request({ kind: "card", id }), [id]);
+  if (loading) {
+    return (
+      <Modal>
+        <Panel title="Adventurer Card" onClose={close} icon="card">
+          <p className="text-[15px]">Reading the card…</p>
+        </Panel>
+      </Modal>
+    );
+  }
+  if (!card) {
+    return (
+      <Modal>
+        <Panel title="Adventurer Card" onClose={close} icon="card">
+          <p className="text-[15px]">This adventurer has wandered off.</p>
+        </Panel>
+      </Modal>
+    );
+  }
+  const self = card.isSelf;
   return (
     <Modal>
       <Panel title={self ? "Your Adventurer Card" : "Adventurer Card"} onClose={close} icon="card">
         <div className="flex gap-4">
           <div className="frame frame-wood shrink-0 p-0" style={{ borderWidth: "calc(5 * var(--px))" }}>
-            <img src={portraitUrl(self ? "hero" : personId, look)} alt="" className="pixel block" style={{ width: "calc(24 * var(--px) * 1.6)", height: "calc(24 * var(--px) * 1.6)" }} />
+            <img src={portraitUrl(card.id, lookFor(card.appearance))} alt="" className="pixel block" style={{ width: "calc(24 * var(--px) * 1.6)", height: "calc(24 * var(--px) * 1.6)" }} />
           </div>
           <div className="min-w-0 flex-1">
-            <div className="text-[22px] font-bold leading-tight">{self ? "Wandering Soul #7" : p!.name}</div>
+            <div className="text-[22px] font-bold leading-tight">{card.name}</div>
             <div className="text-[15px] text-parch-700">
-              {CLASS_LABEL[self ? "ghost-hunter" : p!.cls]} · {guild.name} Guild{!self && p!.guildmaster ? " · Guildmaster" : ""}
+              {CLASS_LABEL[card.cls]} · {card.guildName} Guild{card.guildmaster ? " · Guildmaster" : ""}
             </div>
-            <div className="text-[14px] text-parch-700">Local time {localTime(self ? Intl.DateTimeFormat().resolvedOptions().timeZone : p!.tz)}</div>
-            <div className="mt-1 text-[14px] italic">"{self ? "Here for the Kiroween demo" : p!.status}"</div>
+            <div className="text-[14px] text-parch-700">Local time {localTime(card.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone)}</div>
+            <div className="mt-1 text-[14px] italic">"{card.status}"</div>
           </div>
         </div>
         <div className="mt-3">
           <Label>Current quest</Label>
-          <div className="mt-1 border-2 border-parch-500 bg-parch-50 px-2 py-1.5 text-[14px]">{quest}</div>
+          <div className="mt-1 border-2 border-parch-500 bg-parch-50 px-2 py-1.5 text-[14px]">{card.quest}</div>
         </div>
         <div className="mt-3">
           <Label>Trophies</Label>
-          <div className="mt-1 text-[14px]">{(self ? ["First steps in Hollowmere"] : p!.trophies).join(" · ") || "None yet"}</div>
+          <div className="mt-1 text-[14px]">{card.trophies.join(" · ") || "None yet"}</div>
           {self && <div className="mt-1 text-[13px] text-parch-700">{xp} XP, earned only from finished work.</div>}
         </div>
         {!self && (
           <div className="mt-4 flex flex-wrap gap-2">
             <Btn onClick={() => game.emote("wave")}>Wave</Btn>
-            <Btn tone="crimson" onClick={() => (game.highFive(personId), close())}>
+            <Btn tone="crimson" onClick={() => (game.act({ type: "highfive", id: card.id }), close())}>
               High-five
             </Btn>
-            <Btn onClick={() => (useUi.getState().toast(`Invite sent to ${p!.name}`, "chat"), close())}>Invite to Tavern</Btn>
+            <Btn onClick={() => (useUi.getState().toast(`Invite sent to ${card.name}`, "chat"), close())}>Invite to Tavern</Btn>
           </div>
         )}
       </Panel>
@@ -249,86 +278,66 @@ export function CardPanel({ personId }: { personId: string }) {
 
 export function DirectoryPanel() {
   const [q, setQ] = useState("");
-  const [knocking, setKnocking] = useState<string | null>(null);
-  const query = q.trim().toLowerCase();
-  const guilds = GUILDS.filter((g) => g.foyer !== "hidden");
-  const rows = [
-    ...guilds.map((g) => ({ type: "guild" as const, g })),
-    ...PEOPLE.map((p) => ({ type: "person" as const, p })),
-  ].filter((r) => (r.type === "guild" ? r.g.name : r.p.name).toLowerCase().includes(query) || query === "");
-  const knock = (gid: string) => {
-    setKnocking(gid);
-    window.setTimeout(() => {
-      setKnocking(null);
-      useUi.getState().toast("Sable Okafor answered your knock. Welcome to the Platform Foyer!", "door");
-      game.travel({ kind: "hall", id: gid }, "from:foyer", { visitor: true });
-    }, 2200);
+  const [dir] = useRequest<Directory>(() => game.request({ kind: "directory", q }), [q]);
+  const travel = (to: { kind: "hall" | "tavern"; id: string }, visitor?: boolean) => {
+    close();
+    game.act({ type: "travel", to, visitor });
   };
-  const online = (gid: string) => PEOPLE.filter((p) => p.guild === gid).length + (gid === SELF_GUILD ? 1 : 0);
   return (
     <Modal wide>
       <Panel title="Waystone Directory" onClose={close} icon="waystone">
         <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search Guilds and people…" className="mb-3 w-full border-[3px] border-ink bg-parch-50 px-3 py-2 font-ui text-[16px] text-ink outline-none placeholder:text-parch-500 focus:border-gold-500" aria-label="Search the Waystone Directory" />
         <div className="max-h-[52vh] overflow-auto pr-1 scrollbar-pixel">
-          {rows.map((r) => {
-            if (r.type === "guild") {
-              const g = r.g;
-              const mine = g.id === SELF_GUILD;
-              const ally = !mine && g.repos.some((x) => GUILDS.find((y) => y.id === SELF_GUILD)!.repos.includes(x));
-              const liches = game.realm.lich && g.repos.includes(game.realm.lich.repo) ? 1 : 0;
-              return (
-                <div key={g.id} className="mb-2 flex items-center gap-3 bg-parch-50 px-2 py-2">
-                  <div className="h-10 w-10 shrink-0 border-[3px] border-ink" style={{ background: g.color }} />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[17px] font-semibold">
-                      {g.name} Guild {mine && <span className="text-parch-700">· your Hall</span>}
-                      {ally && <span className="text-ok"> · ally</span>}
-                    </div>
-                    <div className="text-[13px] text-parch-700">
-                      {online(g.id)} online · {liches} {liches === 1 ? "lich" : "liches"} · {g.trophies.length} trophies · {mine ? "full access" : g.foyer === "open" ? "Foyer open" : "knock to enter"}
-                    </div>
-                  </div>
-                  {mine ? (
-                    <Btn tone="crimson" onClick={() => game.travel({ kind: "hall", id: "home" }, "from:waystone")}>
-                      Travel
-                    </Btn>
-                  ) : g.foyer === "open" ? (
-                    <Btn tone="crimson" onClick={() => game.travel({ kind: "hall", id: g.id }, "from:foyer", { visitor: true })}>
-                      Visit Foyer
-                    </Btn>
-                  ) : (
-                    <Btn onClick={() => knock(g.id)} disabled={knocking !== null}>
-                      {knocking === g.id ? "Knocking…" : "Knock"}
-                    </Btn>
-                  )}
+          {!dir && <div className="px-2 py-3 text-[14px]">Consulting the Waystone…</div>}
+          {dir?.guilds.map((g) => (
+            <div key={g.id} className="mb-2 flex items-center gap-3 bg-parch-50 px-2 py-2">
+              <div className="h-10 w-10 shrink-0 border-[3px] border-ink" style={{ background: g.color }} />
+              <div className="min-w-0 flex-1">
+                <div className="text-[17px] font-semibold">
+                  {g.name} Guild {g.mine && <span className="text-parch-700">· your Hall</span>}
+                  {g.ally && <span className="text-ok"> · ally</span>}
                 </div>
-              );
-            }
-            const p = r.p;
-            const g = GUILDS.find((x) => x.id === p.guild)!;
-            const where = game.realm.where.get(p.id) ?? "";
-            const place = where.startsWith("tavern") ? "in the Tavern" : where.startsWith("hall") ? `in the ${GUILDS.find((x) => `hall:${x.id}` === where)?.name ?? ""} Hall` : "away";
-            return (
-              <div key={p.id} className="mb-2 flex items-center gap-3 bg-parch-50 px-2 py-1.5">
-                <img src={portraitUrl(p.id, game.realm.looks.get(p.id)!)} alt="" className="pixel h-10 w-10 border-[3px] border-ink" />
-                <div className="min-w-0 flex-1">
-                  <div className="text-[16px] font-semibold">{p.name}</div>
-                  <div className="text-[13px] text-parch-700">
-                    {CLASS_LABEL[p.cls]} · {g.name} · {place}
-                  </div>
+                <div className="text-[13px] text-parch-700">
+                  {g.online} online · {g.liches} {g.liches === 1 ? "lich" : "liches"} · {g.trophies} trophies · {g.mine ? "full access" : g.foyer === "open" ? "Foyer open" : "knock to enter"}
                 </div>
-                <Btn onClick={() => useUi.getState().set({ panel: { kind: "card", personId: p.id } })}>Card</Btn>
               </div>
-            );
-          })}
-          <div className="mb-1 flex items-center gap-3 bg-parch-50 px-2 py-2">
-            <div className="h-10 w-10 shrink-0 border-[3px] border-ink bg-crimson-500" />
-            <div className="flex-1">
-              <div className="text-[17px] font-semibold">The Haunted Tavern</div>
-              <div className="text-[13px] text-parch-700">Everyone walks in through the one door in their Guild Hall.</div>
+              {g.mine ? (
+                <Btn tone="crimson" onClick={() => travel({ kind: "hall", id: "home" })}>
+                  Travel
+                </Btn>
+              ) : g.foyer === "open" ? (
+                <Btn tone="crimson" onClick={() => travel({ kind: "hall", id: g.id }, true)}>
+                  Visit Foyer
+                </Btn>
+              ) : (
+                <Btn onClick={() => travel({ kind: "hall", id: g.id }, true)}>Knock</Btn>
+              )}
             </div>
-            <Btn onClick={() => (close(), new DemoScript(game).run(5))}>Go to the door</Btn>
-          </div>
+          ))}
+          {dir?.people.map((p) => (
+            <div key={p.id} className="mb-2 flex items-center gap-3 bg-parch-50 px-2 py-1.5">
+              <img src={portraitUrl(p.id, lookFor(p.appearance))} alt="" className="pixel h-10 w-10 border-[3px] border-ink" />
+              <div className="min-w-0 flex-1">
+                <div className="text-[16px] font-semibold">
+                  {p.name} {p.isPlayer && <span className="font-pixel text-[10px] text-ok">· ONLINE PLAYER</span>}
+                </div>
+                <div className="text-[13px] text-parch-700">
+                  {CLASS_LABEL[p.cls]} · {p.guildName} · {p.place}
+                </div>
+              </div>
+              <Btn onClick={() => useUi.getState().set({ panel: { kind: "card", personId: p.id } })}>Card</Btn>
+            </div>
+          ))}
+          {dir && (
+            <div className="mb-1 flex items-center gap-3 bg-parch-50 px-2 py-2">
+              <div className="h-10 w-10 shrink-0 border-[3px] border-ink bg-crimson-500" />
+              <div className="flex-1">
+                <div className="text-[17px] font-semibold">The Haunted Tavern</div>
+                <div className="text-[13px] text-parch-700">Everyone walks in through the one door in their Guild Hall.</div>
+              </div>
+              <Btn onClick={() => (close(), game.act({ type: "demo", step: 5 }))}>Go to the door</Btn>
+            </div>
+          )}
         </div>
         <p className="mt-2 text-[12px] text-parch-700">Hidden Guilds don't appear here. Visiting a Foyer never grants access to a Guild's Crypts.</p>
       </Panel>
@@ -340,20 +349,26 @@ export function DirectoryPanel() {
 
 export function BountyPanel() {
   const dice = useUi((s) => s.dice);
+  const guildName = useUi((s) => s.guildName);
   const [size, setSize] = useState<"any" | "S" | "M" | "L">("any");
   const [rolling, setRolling] = useState(false);
-  const [tick, setTick] = useState(0);
-  const pool = useMemo(() => game.realm.openPool(SELF_GUILD, SELF_GUILD), [tick]);
-  const filtered = pool.filter((p) => size === "any" || p.size === size);
+  const [pool, , reload] = useRequest<PoolItem[]>(() => game.request({ kind: "board" }), []);
+  const items = pool ?? [];
+  const filtered = items.filter((p) => size === "any" || p.size === size);
   const roll = () => {
     if (filtered.length === 0) return;
     setRolling(true);
     useUi.getState().set({ dice: null });
-    window.setTimeout(() => {
-      const pickIt = filtered[Math.floor(Math.random() * filtered.length)]!;
-      const r: DiceResult = { itemKey: pickIt.itemKey, title: pickIt.title, repo: pickIt.repo, size: pickIt.size, source: pickIt.source, ref: pickIt.ref };
-      useUi.getState().set({ dice: r });
+    // The host picks at random; the little wait is just for the dice animation.
+    const picked = game.request({ kind: "dice", size: size === "any" ? undefined : size });
+    window.setTimeout(async () => {
+      const r = await picked;
       setRolling(false);
+      if (!r) {
+        useUi.getState().toast("The dice found nothing to pick. The board is clear!", "dice");
+        return;
+      }
+      useUi.getState().set({ dice: { itemKey: r.itemKey, title: r.title, repo: r.repo, size: r.size, source: r.source, ref: r.ref } });
       const cid = `creature:${r.itemKey}`;
       if (game.entity(cid)) game.state.highlight = cid;
       useUi.getState().toast(`The dice chose: ${r.title}`, "dice");
@@ -361,19 +376,16 @@ export function BountyPanel() {
   };
   const accept = () => {
     if (!dice) return;
-    if (game.realm.claimPoolItem(dice.itemKey, SELF_ID)) {
-      useUi.getState().toast(`Quest claimed: ${dice.title}`, "flag");
-      if (game.areaId.startsWith("forest:")) game.realm.syncForest(game.areaId.slice(7), game.state.entities);
-    }
+    game.act({ type: "vanquish", itemKey: dice.itemKey });
     useUi.getState().set({ dice: null });
-    setTick((t) => t + 1);
+    window.setTimeout(reload, 150);
   };
   return (
     <Modal wide>
       <Panel style="wood" title="Bounty Board" onClose={close} icon="bounty">
-        <div className="mb-3 text-[14px] text-parch-100">Small bugs the Frontend Guild opened up to anyone, plus unclaimed Ghosts. Only from Crypts you can read.</div>
+        <div className="mb-3 text-[14px] text-parch-100">Small bugs the {guildName || "your"} Guild opened up to anyone, plus unclaimed Ghosts. Only from Crypts you can read.</div>
         <div className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {pool.slice(0, 6).map((p, k) => (
+          {items.slice(0, 6).map((p, k) => (
             <div key={p.itemKey} className="frame frame-parchment min-h-[120px] p-0 text-[14px]" style={{ borderWidth: "calc(5 * var(--px))", transform: `rotate(${[-1.5, 1, -0.6, 1.4, -1, 0.6][k % 6]}deg)` }}>
               <div className="font-pixel text-[10px] text-parch-700">
                 {p.size} · {p.source === "ghost" ? "GHOST" : p.labels.filter((l) => !l.startsWith("size:")).join(", ")}
@@ -382,7 +394,8 @@ export function BountyPanel() {
               <div className="mt-1 text-[12px] text-parch-700">{p.repo}</div>
             </div>
           ))}
-          {pool.length === 0 && <div className="col-span-3 text-parch-100">The board is empty. Nice work.</div>}
+          {pool && items.length === 0 && <div className="col-span-3 text-parch-100">The board is empty. Nice work.</div>}
+          {!pool && <div className="col-span-3 text-parch-100">Reading the board…</div>}
         </div>
         <div className="flex flex-wrap items-center gap-3 border-t-[3px] border-wood-900 pt-3">
           <span className="ink-text-sm text-[15px]">Size</span>
@@ -497,6 +510,11 @@ export function EmotePanel() {
 
 /* ---------------- Prompts in the world ---------------- */
 
+function decide(requestId: string, allow: boolean): void {
+  game.act({ type: "decision", requestId, allow });
+  useUi.getState().set({ permission: null });
+}
+
 export function PermissionPrompt() {
   const req = useUi((s) => s.permission);
   const [now, setNow] = useState(performance.now());
@@ -504,7 +522,7 @@ export function PermissionPrompt() {
     if (!req) return;
     const t = window.setInterval(() => {
       setNow(performance.now());
-      if (performance.now() > req.deadline) game.director.decide(false);
+      if (performance.now() > req.deadline) decide(req.requestId, false);
     }, 250);
     return () => window.clearInterval(t);
   }, [req]);
@@ -519,10 +537,10 @@ export function PermissionPrompt() {
           Room {req.room} · answer here or in the terminal · auto-deny in {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}
         </div>
         <div className="flex gap-2">
-          <Btn tone="moss" className="flex-1" onClick={() => game.director.decide(true)} hint="Y">
+          <Btn tone="moss" className="flex-1" onClick={() => decide(req.requestId, true)} hint="Y">
             Allow once
           </Btn>
-          <Btn tone="crimson" className="flex-1" onClick={() => game.director.decide(false)} hint="N">
+          <Btn tone="crimson" className="flex-1" onClick={() => decide(req.requestId, false)} hint="N">
             Deny
           </Btn>
         </div>
@@ -535,12 +553,15 @@ export function EncounterPrompt() {
   const enc = useUi((s) => s.encounter);
   const panel = useUi((s) => s.panel);
   if (!enc || panel) return null;
-  const done = () => useUi.getState().set({ encounter: null });
+  const done = () => {
+    useUi.getState().set({ encounter: null });
+    game.act({ type: "encounter:done" });
+  };
   return (
     <div className="pointer-events-auto absolute bottom-4 left-1/2 w-[min(460px,34vw)] min-w-[340px] -translate-x-1/2">
       <Panel style="parchment">
         <div className="flex items-center gap-3">
-          <img src={portraitUrl(enc.personId, game.realm.looks.get(enc.personId)!)} alt="" className="pixel h-14 w-14 border-[3px] border-ink" />
+          <img src={portraitUrl(enc.personId, lookFor(enc.appearance))} alt="" className="pixel h-14 w-14 border-[3px] border-ink" />
           <div className="flex-1">
             <div className="font-pixel text-[10px] text-parch-700">CHANCE ENCOUNTER</div>
             <div className="text-[17px] font-semibold">
@@ -551,7 +572,7 @@ export function EncounterPrompt() {
         <div className="mt-3 flex flex-wrap gap-2">
           <Btn onClick={() => (game.emote("wave"), done())}>👋 Wave</Btn>
           <Btn onClick={() => (useUi.getState().set({ panel: { kind: "card", personId: enc.personId } }), useUi.getState().toast(`You swapped Adventurer Cards with ${enc.name}`, "star"))}>Swap cards</Btn>
-          <Btn tone="crimson" onClick={() => (game.highFive(enc.personId), done())}>
+          <Btn tone="crimson" onClick={() => (game.act({ type: "highfive", id: enc.personId }), done())}>
             ✋ High-five
           </Btn>
           <Btn onClick={done}>Later</Btn>
@@ -637,7 +658,6 @@ export function DemoGuide() {
   const show = useUi((s) => s.settings.guide);
   const step = useUi((s) => s.demoStep);
   const [min, setMin] = useState(false);
-  const script = useMemo(() => new DemoScript(game), []);
   if (!show) return null;
   return (
     <div className="pointer-events-auto absolute right-4 top-[150px] w-[min(300px,40vw)]">
@@ -653,7 +673,7 @@ export function DemoGuide() {
           <ol className="m-0 list-none p-0">
             {DEMO_STEPS.map((s, k) => (
               <li key={s.title} className="mb-1">
-                <button onClick={() => script.run(k)} className={`flex w-full cursor-pointer items-start gap-2 border-0 px-1.5 py-1 text-left ${k === step ? "bg-crimson-700/70" : "bg-transparent hover:bg-wood-600/60"}`}>
+                <button onClick={() => game.act({ type: "demo", step: k })} className={`flex w-full cursor-pointer items-start gap-2 border-0 px-1.5 py-1 text-left ${k === step ? "bg-crimson-700/70" : "bg-transparent hover:bg-wood-600/60"}`}>
                   <span className={`mt-0.5 font-pixel text-[11px] ${k < step ? "text-ok" : "text-gold-300"}`}>{k < step ? "✓" : k + 1}</span>
                   <span>
                     <span className="ink-text-sm block text-[14px] font-semibold text-glint">{s.title}</span>

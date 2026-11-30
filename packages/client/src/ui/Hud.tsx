@@ -1,5 +1,6 @@
-import { daylightAt, formatHour, PHASE_LABEL } from "@reporealm/shared";
+import { CLASS_LABEL, daylightAt, formatHour, PHASE_LABEL } from "@reporealm/shared";
 import { useEffect, useState } from "react";
+import { lookFor } from "../forge/characters.ts";
 import { game } from "../game/Game.ts";
 import { useUi } from "../store/ui.ts";
 import { portraitUrl } from "./art.ts";
@@ -17,12 +18,16 @@ export function TopLeft() {
   const hp = useUi((s) => s.hp);
   const xp = useUi((s) => s.xp);
   const areaKind = useUi((s) => s.areaKind);
+  const selfId = useUi((s) => s.selfId);
+  const selfName = useUi((s) => s.selfName);
+  const selfAppearance = useUi((s) => s.selfAppearance);
+  const guildName = useUi((s) => s.guildName);
   const { level, pips } = levelOf(xp);
   const hearts = 6;
   const per = 100 / hearts;
   const back = () => {
     if (areaKind === "hall") useUi.getState().set({ screen: "title" });
-    else game.travel({ kind: "hall", id: "home" }, areaKind === "tavern" ? "from:tavern" : areaKind === "forest" ? "from:forest" : "from:waystone");
+    else game.act({ type: "travel", to: { kind: "hall", id: "home" } });
   };
   return (
     <div className="pointer-events-auto absolute left-4 top-4 flex items-start gap-3">
@@ -30,7 +35,7 @@ export function TopLeft() {
         <Icon name="back" size={36} />
       </button>
       <div className="frame frame-wood p-0" style={{ borderWidth: "calc(5 * var(--px))" }}>
-        <img src={portraitUrl("hero", game.realm.heroLook)} alt="Your Adventurer" className="pixel block" style={{ width: "calc(24 * var(--px) * 1.2)", height: "calc(24 * var(--px) * 1.2)" }} />
+        <img src={portraitUrl(selfId || "hero", lookFor(selfAppearance))} alt="Your Adventurer" className="pixel block" style={{ width: "calc(24 * var(--px) * 1.2)", height: "calc(24 * var(--px) * 1.2)" }} />
       </div>
       <div className="flex flex-col gap-1 pt-1">
         <div className="flex gap-[3px]" role="meter" aria-label="Health" aria-valuenow={hp} aria-valuemin={0} aria-valuemax={100}>
@@ -47,7 +52,7 @@ export function TopLeft() {
           <span className="ink-text-sm ml-2 font-pixel text-[12px] text-mana">LV {level}</span>
         </div>
         <div className="ink-text-sm text-[14px] font-semibold text-glint">
-          Wandering Soul #7 <span className="text-parch-300">· Ghost Hunter · Frontend</span>
+          {selfName || "Adventurer"} <span className="text-parch-300">· {CLASS_LABEL[selfAppearance.cls]}{guildName ? ` · ${guildName}` : ""}</span>
         </div>
         <div className="sr-only">HP {hp} of 100</div>
       </div>
@@ -128,10 +133,18 @@ export function AreaBanner() {
 export function RoomLabel() {
   const name = useUi((s) => s.areaName);
   const room = useUi((s) => s.roomName);
+  const c = useUi((s) => s.connection);
+  // Shown when the world is local-only or the link to the Server dropped.
+  const notice = c === "offline" ? "OFFLINE DEMO · ONLY YOU ARE HERE" : c === "reconnecting" ? "RECONNECTING TO THE REALM…" : null;
   return (
     <div className="pointer-events-none absolute left-1/2 top-4 -translate-x-1/2 text-center">
       <div className="ink-text text-[18px] font-bold text-parch-100">{name}</div>
       {room && <div className="ink-text-sm font-pixel text-[12px] text-ghost">ROOM {room}</div>}
+      {notice && (
+        <div role="status" className={`ink-text-sm mt-1 font-pixel text-[11px] ${c === "offline" ? "text-parch-300" : "animate-pulse text-warn"}`}>
+          {notice}
+        </div>
+      )}
     </div>
   );
 }
@@ -172,7 +185,7 @@ const ACTIONS: { key: string; icon: Parameters<typeof Icon>[0]["name"]; label: s
   { key: "T", icon: "waystone", label: "Waystone", run: () => useUi.getState().set({ panel: { kind: "directory" } }) },
   { key: "B", icon: "bounty", label: "Bounty", run: () => useUi.getState().set({ panel: { kind: "bounty" } }) },
   { key: "Q", icon: "emote", label: "Emote", run: () => useUi.getState().set({ panel: { kind: "emotes" } }) },
-  { key: "F", icon: "familiar", label: "Familiar", run: () => game.director.summon(), tone: "spirit" },
+  { key: "F", icon: "familiar", label: "Familiar", run: () => game.act({ type: "summon" }), tone: "spirit" },
   { key: "C", icon: "card", label: "Card", run: () => useUi.getState().set({ panel: { kind: "card", personId: "you" } }) },
   { key: "Esc", icon: "gear", label: "Settings", run: () => useUi.getState().set({ panel: { kind: "settings" } }) },
 ];

@@ -14,7 +14,7 @@ This document describes the target system. The **client prototype is built** (se
 | Sprite Forge: pixel buffer, isometric box and cylinder rasterizer, materials, decals, props, characters, monsters, effects, UI kit | `packages/client/src/forge` |
 | Diorama_Renderer: scene and lightmap passes, flames, fog, particles, flyers, labels, occluder fade | `packages/client/src/world` |
 | React HUD and panels, settings, Demo guide | `packages/client/src/ui` |
-| Demo_Realm simulated in the browser (`DemoRealm`, `Director`, `DemoScript`) | `packages/client/src/demo`, `src/game` |
+| Demo_Realm simulation (`RealmSim`, `FamiliarBrain`, demo script), shared by the Server and the offline demo | `packages/shared/src/sim`, `packages/shared/src/demo` |
 
 Everything the prototype simulates locally is shaped so it can move to the Server without changing the renderer: the renderer draws a `WorldState` and never mutates it.
 
@@ -43,7 +43,7 @@ graph TD
     UI["React HUD and panels"]
     Store["Zustand UI store"]
     Game["Game controller<br/>(input, prediction, interactions)"]
-    Src["WorldSource<br/>(ServerSource | LocalDemoSource)"]
+    Src["WorldSource<br/>(ServerSource | LocalSource)"]
     Forge["Sprite Forge"]
     R["Diorama_Renderer"]
   end
@@ -171,23 +171,25 @@ Placed deterministically by the layout generators: jack-o'-lanterns (variants 3,
 
 - `Game` owns the `WorldState` that the renderer draws: the Area layout, entities, time, hour, effects, Room_Health, Vault state.
 - It reads keyboard input (screen-relative WASD → world direction), predicts the Player with the shared mover, follows click-to-walk paths, detects zone entry (doors, portals, exits), computes the E-key interaction (`interact.ts`: nearest entity, window, then zone), runs game-time timers (`after`), and pushes HUD state to the Zustand store every 250 ms.
-- `Director` mirrors the Familiar_Bridge: each step corresponds to an ACP update (plan, read, edit, execute) and only summaries reach chat. It never changes enemies; on approval it submits a passing Test_Run through the same path the CLI uses.
-- `DemoScript` plays the judges' demo moments on the game clock.
+- The Player's position is predicted locally with the shared mover and reported to the host; other entities are smoothed toward the host's positions with an exponential lerp. If the host disagrees by more than `snapDistance` (1.2 tiles) the Client snaps.
+- The demo Familiar (`FamiliarBrain`) and the demo script live in `shared/src/sim` and run on the host. The Familiar mirrors the Familiar_Bridge: each step corresponds to an ACP update (plan, read, edit, execute) and only summaries reach chat. It never changes enemies; on approval it submits a passing Test_Run through the same path the CLI uses.
 
-### WorldSource (to build)
+### WorldSource (`client/src/net`)
 
 ```ts
 interface WorldSource {
-  enter(areaId: string, arrival: string): void;
-  sendInput(seq: number, ix: number, iy: number): void;
-  act(action: ClientAction): void;           // claim, emote, sit, chat, summon, decision, dice …
-  onSnapshot(cb: (s: AreaSnapshot) => void): void;
-  onDelta(cb: (d: AreaDelta) => void): void;
-  onNotify(cb: (n: Notify) => void): void;
+  readonly mode: "online" | "offline";
+  start(h: { enter(s: AreaSnapshot, layout: AreaLayout): void; delta(d: AreaDelta): void; notify(n: Notify): void; status(s: SourceStatus): void }): Promise<void>;
+  input(m: InputMsg): void;                 // { seq, x, y, fence }
+  act(a: ClientAction): void;               // travel, claim, emote, sit, chat, summon, decision, demo …
+  request<K>(r: Request): Promise<ResponseOf[K] | null>;   // board, dice, directory, card
+  resync(): void;                           // ask for a fresh snapshot after a gap
+  step?(dt: number): void;                  // offline only: advance the local simulation
+  stop(): void;
 }
 ```
 
-`LocalDemoSource` wraps today's `DemoRealm` and `Director`. `ServerSource` speaks the socket protocol below. The Client tries `ServerSource` and falls back to `LocalDemoSource` with an "Offline demo" notice if the Server can't be reached within 4 seconds.
+`LocalSource` runs the same `RealmSim` the Server runs, in the browser, for one Player, and produces the same snapshots, deltas, and notifications. `ServerSource` speaks the socket protocol below; layouts come from `GET /api/areas/:id/layout` with the guest token. The Client tries `ServerSource` and falls back to `LocalSource` with an "Offline demo" notice if the Server can't be reached within 4 seconds (or with `?offline=1`). Both sources are loaded on demand, so neither weighs down the title screen. When the guest pass expires the Client returns to the title screen.
 
 ### UI (`client/src/ui`)
 
@@ -265,8 +267,10 @@ Visitors are confined to the Foyer by solid rope tiles that are free for members
 
 - One Node process. A `RealmRuntime` per active Realm owns its **Event_Queue** (a promise chain handling one event at a time) and its `AreaRuntime`s, created on demand and unloaded after 10 idle minutes.
 - **Handling an event:** validate (Zod) → check access → load state → run the reducer → persist in one Prisma transaction → push `WorldCommand`s to the affected Areas' inboxes. Nothing reaches clients before it is persisted.
-- **Game_Loop (60 Hz, per Area):** drain the inbox, apply each occupant's latest input with the shared mover, advance Familiar waypoints, detect zone entry and Spike_Trap contact, mark changes dirty. It imports no I/O.
-- **Broadcaster (20 Hz):** per-socket delta with `seq` and `ackInput`; positions as `[id, x, y, facing, pose]`.
+- **Game_Loop (60 Hz):** drain the inbox and advance the shared `RealmSim` in fixed steps (at most 0.25 s per pass): validate each reported position (clamped to `speed × elapsed × 1.25 + moveSlack`, then moved with the shared mover), advance Familiar waypoints, detect zone entry and Spike_Trap contact. It imports no I/O (a test checks this).
+- **Position fence:** whenever the host moves a Player itself (teleport, seat, respawn, Transition) it bumps the Player's `fence` and sends `snap { x, y, fence }`; reports carrying an older fence are ignored, so in-flight input can't drag a character back.
+- **Broadcaster (20 Hz):** `AreaDiffer` compares each occupied Area with what was last sent and emits one per-connection delta with `seq` and `ackInput`; changed entities are upserted in full, moving ones go as `[id, x, y, view, flip, pose]`. Before a snapshot is sent, pending changes for that Area are flushed to its other occupants so snapshot and baseline agree.
+- **Reconnect:** a Player whose last connection drops stays in the world for `graceMs` (30 s); reconnecting inside it resumes in place. A Client that sees a gap in `seq` sends `request_snapshot`.
 - **Batch_Writer (500 ms):** persists presence (last Area only) and Familiar state.
 - **Transitions:** `transfer(player, toArea, arrival)` moves a Player between AreaRuntimes in the same RealmRuntime and sends `area:enter` with a fresh snapshot.
 
@@ -279,29 +283,19 @@ Visitors are confined to the Foyer by solid rope tiles that are free for members
 
 ### Socket protocol (`shared/src/protocol.ts`)
 
+Every payload is parsed with the Zod schemas in `shared/src/schemas.ts`; invalid input changes nothing and gets an `error` notify. Each connection has token buckets for `input`, `act`, and `req`.
+
 | Direction | Event | Payload |
 |---|---|---|
-| C→S | `input` | `{ seq, ix, iy }` |
+| C→S | `input` | `{ seq, x, y, fence }`: the predicted position, at most every 50 ms while moving |
+| C→S | `act` | a `ClientAction`: `travel`, `claim` / `release`, `emote`, `highfive`, `sit` / `stand`, `chat`, `talk`, `chest`, `summon`, `decision`, `vanquish`, `encounter:done`, `settings`, `demo` (Guests only); `debug:*` only outside production |
+| C→S | `req` (with ack) | `board`, `dice`, `directory`, `card`; read-only, answered directly |
 | C→S | `request_snapshot` | `{}` |
-| C→S | `travel` | `{ to: AreaRef, arrival? }` |
-| C→S | `knock` / `knock:answer` | `{ guildId }` / `{ knockId, accept }` |
-| C→S | `chat:send` | `{ channel, body }` |
-| C→S | `claim` / `release` | `{ kind, id }` |
-| C→S | `encounter:act` | `{ otherId, action: "wave" \| "card" \| "highfive" \| "later" }` |
-| C→S | `table:sit` / `table:stand` / `table:topic` | `{ tableId }` / `{}` / `{ topic }` |
-| C→S | `invite:send` / `invite:answer`, `flare:fire` / `flare:go` | as named |
-| C→S | `emote` | `{ kind: "wave" \| "cheer" \| "dance" \| "highfive" }` |
-| C→S | `status:set` | `{ line?, sealed?, hideLocation?, encounters? }` |
-| C→S | `dice:roll` / `dice:accept` | `{ size? }` / `{ itemKey }` |
-| C→S | `hunt:start` / `hunt:end` | `{ minutes }` / `{}` (Guildmaster) |
-| C→S | `familiar:summon` / `familiar:decision` | `{ targetId }` / `{ requestId, optionId }` |
-| C→S | `voice:signal` | WebRTC signalling |
-| S→C | `area:enter` | `{ areaId, layoutVersion, seq, selfId, entities[], vaultOpen }` |
-| S→C | `delta` | `{ seq, ackInput, upserts[], removes[], positions[] }` |
-| S→C | `fx` | `{ kind: "banish" \| "hit" \| "vault" \| "teleport" \| "highfive" \| "claim" \| "fizzle", x, y, text? }` |
-| S→C | `notify` | `{ kind: "xp" \| "trophy" \| "invite" \| "knock" \| "flare" \| "hunt", … }` |
-| S→C | `familiar:permission` | `{ requestId, title, kind, room, options[], deadline }` |
-| S→C | `chat:history` / `chat:message` / `roster` / `card` / `error` | as named |
+| S→C | `area:enter` | `{ areaId, areaKind, areaName, channel, seq, serverTime, self, entities[], vaultOpen, visitor, counts }` |
+| S→C | `delta` | `{ seq, serverTime, ackInput, upserts[], removes[], positions[], vaultOpen? }` |
+| S→C | `notify` | `toast`, `chat`, `permission`, `encounter`, `self`, `counts`, `fx`, `demoStep`, `snap`, `walkTo`, `panel`, `channel`, `error` |
+
+Later layers add `knock`, invites, Signal_Flares, Blood Moon Hunts, and `voice:signal` as new `act` and `notify` kinds, and the `/familiar` namespace for the Familiar_Bridge (Layer 4).
 
 Layouts are fetched by REST (`GET /api/areas/:id/layout`, ETag = layout version) and cached; snapshots carry entities only.
 
@@ -350,10 +344,10 @@ stdio server on `@modelcontextprotocol/sdk` with `get_dungeon_state`, `dispatch_
 
 ### Demo_Realm and Demo_Director
 
-- Built at boot from bundles in `server/demo/` (the same file trees as the prototype's `demo/realm.ts`): Guilds Frontend, Backend, Platform, and hidden Security; repositories `hollowmere-web`, `hollowmere-api`, `hollowmere-infra`; nine people; Residents.
-- `POST /auth/guest` → `{ role: "guest", realmId: "demo", guildId: <rotation>, name: "Wandering Soul #n", exp: 2 h }`.
-- The Demo_Director emits synthetic events **through the real paths** every 10 seconds while Guests are present: Test_Runs that raise and banish Ghosts, PR runs that move the Merge_Lich 6 → 4 → 2 → 0 and re-summon it, Familiar actions with Permission_Requests any Guest can answer, Tavern chatter and emotes. It keeps minimums and resets every 30 minutes.
-- The Demo guide's steps call a guest-only endpoint that enqueues the same synthetic events on demand, for the presenting Guest only.
+- Built at boot from `shared/src/demo/data.ts` by `RealmSim` (`shared/src/sim/realm.ts`), the same simulation the offline demo runs: Guilds Frontend, Backend, Platform, and hidden Security; repositories `hollowmere-web`, `hollowmere-api`, `hollowmere-infra`; nine people; Residents.
+- `POST /auth/guest` → `{ role: "guest", realmId: "demo", guildId: "frontend", name: "Wandering Soul #n", exp: 2 h }`, signed HS256 with `JWT_SECRET`. Every Guest joins Frontend so the Demo guide works the same for each of them.
+- The Demo_Director (`RealmSim.ambient`) emits synthetic events **through the real paths** every 40 seconds while Guests are present: Test_Runs that raise and banish Ghosts (keeping at least two in `hollowmere-web`) and re-summoning the Merge_Lich after it falls; Tavern chatter runs every 7–11 seconds. Familiar actions with Permission_Requests come from each Guest's own Kiro (the F key or Demo guide step 5). Enemy state resets every 30 minutes.
+- The Demo guide's steps are a guest-only `act { type: "demo", step }` that enqueues the same synthetic events through the real paths. They change shared world state, so every Guest in the Realm sees the Ghost rise, the Lich fall, and so on.
 
 ---
 
@@ -498,6 +492,7 @@ Environment: `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET`, `CLIENT_ORIGIN`, `GITHU
 |---|---|---|
 | `maxDepth` / `staleDays` | 3 / 90 | 4 |
 | `tickHz` / `broadcastHz` / `batchFlushMs` | 60 / 20 / 500 | 5, 27 |
+| `heartbeatMs` / `snapDistance` / `moveSlack` | 1000 / 1.2 tiles / 0.35 tiles | 5 |
 | `graceMs` / `claimTimeoutMs` | 30 s / 30 min | 5.6, 10.1 |
 | `speed` / `accelMs` / `radius` | 4.2 tiles/s / 80 ms / 0.3 tiles | 5.2 |
 | `chatHistory` / `chatMaxLen` | 50 / 500 | 11 |

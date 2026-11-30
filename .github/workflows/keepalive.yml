@@ -1,0 +1,21 @@
+name: Keep the demo server awake
+
+# Render's free plan sleeps after 15 idle minutes; a sleeping server makes visitors fall back
+# to the offline demo. Set the repository variable SERVER_URL (Settings → Secrets and
+# variables → Actions → Variables) to the Render URL to enable this ping.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    if: ${{ vars.SERVER_URL != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: curl --fail --silent --show-error --max-time 90 --retry 2 "$SERVER_URL/healthz"
+        env:
+          SERVER_URL: ${{ vars.SERVER_URL }}

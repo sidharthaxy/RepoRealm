@@ -370,7 +370,7 @@ Out of scope for this build, by product principle 5 ("link, don't rebuild") or f
 
 1. WHEN a user chooses "Enter as Guest", THE Server SHALL issue a guest token valid for 2 hours that grants access only to the Demo_Realm.
 2. THE Demo_Realm "Hollowmere Inc." SHALL have the Guilds Frontend, Backend, Platform (Foyers open, open, knock) and a hidden Security Guild, the repositories `hollowmere-web`, `hollowmere-api`, and `hollowmere-infra`, a Tavern, and Haunted Forests, and SHALL NOT connect to any real repository.
-3. THE Server SHALL place each Guest in a demo Guild in rotation, and Guests SHALL be able to see and meet each other.
+3. THE Server SHALL place every Guest in the Frontend Guild (so the Demo guide works the same for each of them), and Guests SHALL be able to see and meet each other.
 4. WHILE a Guest is connected, THE Demo_Director SHALL produce activity through the real event paths: Test_Runs that raise and banish Ghosts, a Merge_Lich losing and regaining HP, Familiar actions with Permission_Requests that Guests can answer, and Residents and people in the Tavern.
 5. THE Client SHALL offer a Demo guide that plays each demo moment in order: a Ghost rises, it is banished, a pull request summons the Merge_Lich, fixes open the Vault, a Familiar asks permission, the Tavern, and Roll_the_Dice.
 6. THE Demo_Director SHALL keep at least one Ghost, Gremlin, Spike_Trap, Merge_Lich, and Creature present, and SHALL reset enemy state every 30 minutes.

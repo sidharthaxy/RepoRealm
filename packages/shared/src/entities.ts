@@ -1,0 +1,161 @@
+import type { ClassName, Facing } from "./types.ts";
+
+/**
+ * World entities, shared by the Server (authority), the offline demo, and the Client
+ * (mirror). Times (`until`, `at`) are in simulation seconds of the host that made them;
+ * the Client converts them with the clock offset it learns from each message.
+ */
+
+export type Pose = "idle" | "walk" | "sit" | "cast" | "cheer" | "wave";
+export type HairStyle = "spiky" | "long" | "bob" | "bun" | "pony" | "bald" | "curly" | "swept";
+export type BubbleKind = "dots" | "alert" | "question" | "heart" | "note" | "scroll" | "sword";
+export type FamiliarPose = "idle" | "ask" | "study" | "cast" | "attack";
+export type CreatureSize = "S" | "M" | "L";
+export type View = "front" | "back";
+
+/** How a character looks. The Client turns this into pixels with the Sprite Forge. */
+export interface Appearance {
+  /** Named looks for special characters; otherwise built from the Class and seed. */
+  preset?: "hero" | "barkeep" | "hazel" | "morwen";
+  cls: ClassName;
+  /** Seed for hair and skin when not given explicitly. */
+  seed: string;
+  hair?: string;
+  hairStyle?: HairStyle;
+  skin?: number;
+}
+
+export interface Bubble {
+  kind: BubbleKind;
+  until: number;
+}
+
+interface Base {
+  id: string;
+  x: number;
+  y: number;
+}
+
+export interface CharacterEntity extends Base {
+  kind: "player" | "npc";
+  name: string;
+  cls: ClassName;
+  appearance: Appearance;
+  guild: string;
+  view: View;
+  flip: boolean;
+  pose: Pose;
+  bubble?: Bubble;
+  /** Seated at a Table: the seat's facing. */
+  seat?: { zone: string; facing: Facing };
+  /** Pose a stationary resident holds when idle (a witch casting over her cauldron). */
+  idlePose?: Pose;
+  // Simulation-only fields (stripped from the wire):
+  vx: number;
+  vy: number;
+  path?: { x: number; y: number }[];
+  poseUntil?: number;
+  home?: { x: number; y: number; r: number };
+  nextWander?: number;
+}
+
+export interface GhostEntity extends Base {
+  kind: "ghost";
+  repo: string;
+  testId: string;
+  testFile: string;
+  message: string;
+  room: string;
+  claimant?: string;
+}
+
+export interface GremlinEntity extends Base {
+  kind: "gremlin";
+  repo: string;
+  number: number;
+  title: string;
+  labels: string[];
+  room: string;
+  claimant?: string;
+  flip: boolean;
+}
+
+export interface LichEntity extends Base {
+  kind: "lich";
+  repo: string;
+  pr: number;
+  title: string;
+  hp: number;
+  maxHp: number;
+  failing: string[];
+}
+
+export interface SpikeEntity extends Base {
+  kind: "spike";
+  repo: string;
+  file: string;
+  errors: number;
+  room: string;
+}
+
+export type FamiliarAction = "follow" | "walk" | "study" | "plan" | "ask" | "cast" | "attack" | "success" | "fizzle";
+
+export interface FamiliarEntity extends Base {
+  kind: "familiar";
+  owner: string;
+  name: string;
+  action: FamiliarAction;
+  pose: FamiliarPose;
+  title?: string;
+  room?: string;
+  bubble?: Bubble;
+  flip: boolean;
+  path?: { x: number; y: number }[];
+}
+
+export interface CreatureEntity extends Base {
+  kind: "creature";
+  size: CreatureSize;
+  itemKey: string;
+  title: string;
+  repo: string;
+  source: "issue" | "ghost";
+  ref: string;
+  flip: boolean;
+  home: { x: number; y: number };
+  claimant?: string;
+}
+
+export interface ChestEntity extends Base {
+  kind: "chest";
+  opened: boolean;
+}
+
+export type Entity = CharacterEntity | GhostEntity | GremlinEntity | LichEntity | SpikeEntity | FamiliarEntity | CreatureEntity | ChestEntity;
+
+export type FxKind = "banish" | "hit" | "teleport" | "sparkle" | "vault" | "highfive" | "fizzle" | "claim";
+
+export interface FxEvent {
+  kind: FxKind;
+  x: number;
+  y: number;
+  text?: string;
+  at: number;
+}
+
+/** Fields that exist only inside the simulation and never go over the wire. */
+export const SIM_ONLY_KEYS = ["vx", "vy", "path", "poseUntil", "home", "nextWander"] as const;
+
+/** The wire form of an entity: the same object without simulation-only fields. */
+export function toWire(e: Entity): Entity {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(e)) {
+    if ((SIM_ONLY_KEYS as readonly string[]).includes(k) || v === undefined) continue;
+    out[k] = v;
+  }
+  if (out.kind === "player" || out.kind === "npc") {
+    out.vx = 0;
+    out.vy = 0;
+  }
+  return out as unknown as Entity;
+}

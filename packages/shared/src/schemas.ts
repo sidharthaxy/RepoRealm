@@ -1,0 +1,85 @@
+import { z } from "zod";
+import { CONFIG } from "./config.ts";
+import type { ClientAction, InputMsg, Request } from "./protocol.ts";
+
+/**
+ * Validation for everything that crosses a trust boundary. Invalid input changes nothing:
+ * callers parse with `safeParse` and reply with `invalid_payload`.
+ */
+
+const id = z.string().min(1).max(300);
+const coord = z.number().finite().min(-1000).max(1000);
+
+export const AreaRefSchema = z.object({
+  kind: z.enum(["hall", "crypt", "tavern", "forest"]),
+  id: id,
+});
+
+export const InputSchema = z.object({
+  seq: z.number().int().nonnegative(),
+  x: coord,
+  y: coord,
+  fence: z.number().int().nonnegative(),
+}) satisfies z.ZodType<InputMsg>;
+
+export const ClientActionSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("travel"), to: AreaRefSchema, visitor: z.boolean().optional() }),
+  z.object({ type: z.literal("claim"), id }),
+  z.object({ type: z.literal("release"), id }),
+  z.object({ type: z.literal("emote"), kind: z.enum(["wave", "cheer", "dance", "highfive"]) }),
+  z.object({ type: z.literal("highfive"), id }),
+  z.object({ type: z.literal("sit"), zoneId: id }),
+  z.object({ type: z.literal("stand") }),
+  z.object({ type: z.literal("chat"), body: z.string().trim().min(1).max(CONFIG.chatMaxLen) }),
+  z.object({ type: z.literal("talk"), id }),
+  z.object({ type: z.literal("chest"), id }),
+  z.object({ type: z.literal("summon"), ghostId: id.optional() }),
+  z.object({ type: z.literal("decision"), requestId: id, allow: z.boolean() }),
+  z.object({ type: z.literal("vanquish"), itemKey: id }),
+  z.object({ type: z.literal("encounter:done") }),
+  z.object({ type: z.literal("settings"), encounters: z.boolean() }),
+  z.object({ type: z.literal("demo"), step: z.number().int().min(0).max(6) }),
+  z.object({ type: z.literal("debug:teleport"), x: coord, y: coord }),
+  z.object({ type: z.literal("debug:travel"), areaId: id, arrival: id.optional() }),
+]) satisfies z.ZodType<ClientAction>;
+
+export const RequestSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("board") }),
+  z.object({ kind: z.literal("dice"), size: z.enum(["S", "M", "L"]).optional() }),
+  z.object({ kind: z.literal("directory"), q: z.string().max(100).optional() }),
+  z.object({ kind: z.literal("card"), id }),
+]) satisfies z.ZodType<Request>;
+
+/* ---------------- Ingestion (CLI → Server) ---------------- */
+
+export const TestResultSchema = z.object({
+  testId: z.string().min(1).max(1000),
+  testFile: z.string().min(1).max(500),
+  status: z.enum(["pass", "fail", "skip"]),
+  failureMessage: z.string().max(4000).optional(),
+});
+
+export const TestRunSchema = z.object({
+  repo: z.string().min(1).max(200),
+  runId: z.string().min(1).max(100),
+  commitSha: z.string().regex(/^[0-9a-f]{7,40}$/),
+  prNumber: z.number().int().positive().optional(),
+  prHeadSha: z.string().regex(/^[0-9a-f]{7,40}$/).optional(),
+  runAt: z.number().int().nonnegative(),
+  testFiles: z.array(z.string().min(1).max(500)).max(5000),
+  results: z.array(TestResultSchema).max(50_000),
+});
+export type TestRunInput = z.infer<typeof TestRunSchema>;
+
+export const LintRunSchema = z.object({
+  repo: z.string().min(1).max(200),
+  commitSha: z.string().regex(/^[0-9a-f]{7,40}$/),
+  runAt: z.number().int().nonnegative(),
+  files: z.array(z.object({ path: z.string().min(1).max(500), errorCount: z.number().int().nonnegative() })).max(10_000),
+});
+export type LintRunInput = z.infer<typeof LintRunSchema>;
+
+/** Format zod issues for an `invalid_payload` error without echoing the input back. */
+export function issuesOf(err: z.ZodError): string[] {
+  return err.issues.slice(0, 5).map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`);
+}

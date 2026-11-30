@@ -1,0 +1,34 @@
+# Render Blueprint for the RepoRealm game server (one instance, WebSockets).
+# Create it from the Render Dashboard: New → Blueprint → this repository.
+services:
+  - type: web
+    runtime: node
+    name: reporealm-server
+    plan: free
+    numInstances: 1
+    region: oregon
+    branch: main
+    buildCommand: corepack enable && pnpm install --frozen-lockfile --filter @reporealm/server...
+    startCommand: pnpm --filter @reporealm/server start
+    healthCheckPath: /healthz
+    buildFilter:
+      paths:
+        - packages/server/**
+        - packages/shared/**
+        - pnpm-lock.yaml
+        - render.yaml
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: COREPACK_ENABLE_DOWNLOAD_PROMPT
+        value: "0"
+      - key: LOG_LEVEL
+        value: info
+      # Signs guest tokens. Render generates a random 256-bit value once.
+      - key: JWT_SECRET
+        generateValue: true
+      # The Vercel URL of the client, e.g. https://reporealm.vercel.app (comma-separate several).
+      - key: CLIENT_ORIGIN
+        sync: false

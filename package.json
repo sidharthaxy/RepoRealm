@@ -8,11 +8,15 @@
   },
   "scripts": {
     "dev": "pnpm --filter @reporealm/client dev",
+    "dev:server": "pnpm --filter @reporealm/server dev",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
+    "test": "vitest run",
+    "e2e": "pnpm --filter @reporealm/client e2e",
     "preview": "pnpm --filter @reporealm/client preview"
   },
   "devDependencies": {
-    "typescript": "7.0.2"
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
   }
 }

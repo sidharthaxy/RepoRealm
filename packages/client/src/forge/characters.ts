@@ -1,4 +1,4 @@
-import type { ClassName } from "@reporealm/shared";
+import type { Appearance, ClassName, HairStyle, Pose, View } from "@reporealm/shared";
 import { hashString } from "@reporealm/shared";
 import { ramp, type C, type Ramp } from "./color.ts";
 import { P } from "./palette.ts";
@@ -10,11 +10,10 @@ export const CHAR_H = 38;
 export const CHAR_AX = 12;
 export const CHAR_AY = 37;
 
-export type Pose = "idle" | "walk" | "sit" | "cast" | "cheer" | "wave";
-export type View = "front" | "back";
+export type { Pose, View };
 export const POSE_FRAMES: Record<Pose, number> = { idle: 2, walk: 4, sit: 1, cast: 2, cheer: 2, wave: 2 };
 
-export type HairStyle = "spiky" | "long" | "bob" | "bun" | "pony" | "bald" | "curly" | "swept";
+export type { HairStyle };
 export type Outfit = "tunic" | "robe" | "apron" | "vest";
 export type Hat = "none" | "wizard" | "hood" | "feather" | "goggles" | "circlet" | "witch" | "bandana";
 export type Item = "none" | "sword" | "staff" | "lute" | "wrench" | "wand" | "soulflame" | "mug" | "broom";
@@ -154,7 +153,7 @@ export const LOOKS = {
       item: forest ? "broom" : "soulflame",
     };
   },
-  withHair(look: Look, hair: keyof typeof HAIRS, style: HairStyle, skin = 0): Look {
+  withHair(look: Look, hair: string, style: HairStyle, skin = 0): Look {
     return { ...look, hair: HAIRS[hair]!, hairStyle: style, skin: SKINS[skin]! };
   },
 };
@@ -818,4 +817,39 @@ export function drawCharacter(look: Look, view: View, pose: Pose, frame: number)
 export function drawPortrait(look: Look): PixelBuffer {
   const full = drawCharacter(look, "front", "idle", 0);
   return full.crop(1, OY - 2, 24, 24);
+}
+
+const lookCache = new Map<string, Look>();
+
+/** Turn the Server's description of a character into a Sprite Forge look (cached). */
+export function lookFor(a: Appearance): Look {
+  const key = `${a.preset ?? ""}|${a.cls}|${a.seed}|${a.hair ?? ""}|${a.hairStyle ?? ""}|${a.skin ?? ""}`;
+  const hit = lookCache.get(key);
+  if (hit) return hit;
+  let look: Look;
+  switch (a.preset) {
+    case "hero":
+      look = LOOKS.hero();
+      break;
+    case "barkeep":
+      look = LOOKS.barkeep();
+      break;
+    case "hazel":
+      look = LOOKS.witch("hazel");
+      break;
+    case "morwen":
+      look = LOOKS.witch("morwen");
+      break;
+    default: {
+      const base = classLook(a.cls, a.seed);
+      look = {
+        ...base,
+        hair: (a.hair && HAIRS[a.hair]) || base.hair,
+        hairStyle: a.hairStyle ?? base.hairStyle,
+        skin: a.skin !== undefined ? (SKINS[a.skin] ?? base.skin) : base.skin,
+      };
+    }
+  }
+  lookCache.set(key, look);
+  return look;
 }

@@ -1,5 +1,5 @@
 import type { AreaLayout, DayPhase, Prop } from "@reporealm/shared";
-import { daylightAt, hashString, JACK_VARIANTS, lightIsBurning } from "@reporealm/shared";
+import { daylightAt, hashString, JACK_VARIANTS, lightIsBurning, skyAlphas } from "@reporealm/shared";
 import type { SkyKind } from "../forge/decals.ts";
 import { Application, Container, Graphics, Rectangle, RenderTexture, Sprite, Texture } from "pixi.js";
 import { bakeBackdrop, BAKED_PROPS, wallBlock } from "../forge/ground.ts";
@@ -9,7 +9,7 @@ import { P } from "../forge/palette.ts";
 import { hex } from "../forge/color.ts";
 import { ambientFor, AMBIENT, blendColor, FLAME_KINDS, forestVoid, hasDaylight, layoutLights, WINDOW_LIGHT, type LightDef } from "./lights.ts";
 import type { Entity, FxEvent, WorldState } from "./model.ts";
-import { POSE_FRAMES } from "../forge/characters.ts";
+import { lookFor, POSE_FRAMES } from "../forge/characters.ts";
 import type { FamiliarPose } from "../forge/monsters.ts";
 
 const NATIVE_W = 480;
@@ -459,7 +459,7 @@ export class IsoRenderer {
           const frames = POSE_FRAMES[e.pose];
           const fps = e.pose === "walk" ? 8 : e.pose === "idle" ? 1.6 : e.pose === "sit" ? 1.2 : 6;
           const frame = Math.floor(t * fps + v.seed) % frames;
-          this.setBody(v, this.forge.character(e.id, e.look, e.view, e.pose, frame, e.flip));
+          this.setBody(v, this.forge.character(e.id, lookFor(e.appearance), e.view, e.pose, frame, e.flip));
           label = this.showNames && e.kind === "npc" && (near(e, 2.8) || state.highlight === e.id) ? e.name : undefined;
           labelColor = P.glint;
           v.shadow.visible = e.pose !== "sit";
@@ -1045,23 +1045,3 @@ export class IsoRenderer {
   }
 }
 
-/**
- * Opacity of the dawn, day and dusk glass overlays over the baked night glass. At most two
- * keyframes are active at once; the earlier one in draw order (dawn, day, dusk) is opaque
- * and the later one fades in by its weight, which reproduces the blend exactly.
- */
-function skyAlphas(w: Record<DayPhase, number>): Record<"dawn" | "day" | "dusk", number> {
-  const out = { dawn: 0, day: 0, dusk: 0 };
-  const order = ["dawn", "day", "dusk"] as const;
-  const active = order.filter((k) => w[k] > 0.001);
-  if (active.length === 0) return out;
-  if (active.length === 1) {
-    const only = active[0]!;
-    // Blending with night (the baked base) or fully this keyframe.
-    out[only] = w.night > 0.001 ? w[only] : 1;
-    return out;
-  }
-  out[active[0]!] = 1;
-  out[active[1]!] = w[active[1]!];
-  return out;
-}

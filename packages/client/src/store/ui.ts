@@ -1,4 +1,4 @@
-import type { AreaKind, ClassName } from "@reporealm/shared";
+import type { Appearance, AreaKind, ClassName } from "@reporealm/shared";
 import { create } from "zustand";
 
 export type Panel =
@@ -39,6 +39,7 @@ export interface Encounter {
   name: string;
   guild: string;
   cls: ClassName;
+  appearance: Appearance;
 }
 
 export type ClockMode = "local" | "cycle" | "fixed";
@@ -89,6 +90,12 @@ interface UiState {
   demoStep: number;
   /** Time of day shown on the HUD clock. */
   hour: number;
+  selfId: string;
+  selfName: string;
+  selfAppearance: Appearance;
+  guildName: string;
+  /** Where the world comes from: the Server, or the offline demo. */
+  connection: "connecting" | "online" | "reconnecting" | "offline" | "expired";
   set: (p: Partial<UiState>) => void;
   toast: (text: string, icon: Toast["icon"]) => void;
   say: (m: Omit<ChatMessage, "id">) => void;
@@ -120,6 +127,11 @@ export const useUi = create<UiState>((set) => ({
   chatFocus: false,
   settings: { reducedEffects: false, encounters: true, shareLocation: true, names: true, guide: true, clock: "local", fixedHour: 21 },
   hour: 21,
+  selfId: "",
+  selfName: "",
+  selfAppearance: { preset: "hero", cls: "ghost-hunter", seed: "hero" },
+  guildName: "",
+  connection: "connecting",
   dice: null,
   claimed: [],
   demoStep: 0,

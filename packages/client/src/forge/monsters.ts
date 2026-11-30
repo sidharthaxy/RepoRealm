@@ -137,7 +137,8 @@ function kiroGhost(frame: number, pose: FamiliarPose): PixelBuffer {
   return b;
 }
 
-export type FamiliarPose = "idle" | "ask" | "study" | "cast" | "attack";
+export type { FamiliarPose } from "@reporealm/shared";
+import type { FamiliarPose } from "@reporealm/shared";
 
 export function familiar(frame: number, pose: FamiliarPose): MonsterArt {
   const b = kiroGhost(frame, pose);
@@ -421,7 +422,8 @@ export function bat(frame: number): MonsterArt {
   return { buf: b, ax: 6, ay: 3 };
 }
 
-export type CreatureSize = "S" | "M" | "L";
+export type { CreatureSize } from "@reporealm/shared";
+import type { CreatureSize } from "@reporealm/shared";
 
 export function creature(size: CreatureSize, frame: number): MonsterArt {
   if (size === "S") {
