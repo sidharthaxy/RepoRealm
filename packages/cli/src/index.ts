@@ -62,7 +62,7 @@ program
   .option("--pr <n>", "headless: the pull request whose Merge Lich to fight", Number)
   .option("--test <testId>", "headless: the Ghost to fix")
   .option("--issue <n>", "headless: the Gremlin (issue) to fix", Number)
-  .option("--allow <regex>", "headless: allow Permission_Requests whose title matches (repeatable)", (v: string, prev: string[] = []) => [...prev, v])
+  .option("--allow <regex>", "headless: allow shell commands that match the whole regex, with no ; && | ` $( > < (repeatable)", (v: string, prev: string[] = []) => [...prev, v])
   .option("--timeout-min <m>", "headless: stop the agent after this many minutes (default 20)", Number)
   .action(async (o: { agent?: string; headless?: boolean; target?: string; pr?: number; test?: string; issue?: number; allow?: string[]; timeoutMin?: number }) => {
     const { headless: isHeadless, target, pr, test: testId, issue, allow, timeoutMin, agent } = o;

@@ -3,7 +3,8 @@ name: Headless Familiar
 # Send a Kiro Familiar at a pull request's Merge Lich (Requirement 35). It runs one agent
 # turn on the PR head, then `rr` reruns the Lich's failing tests and reports them as a
 # Test_Run. RepoRealm never commits, pushes, or comments: the agent's change is uploaded
-# as a `familiar.patch` artifact for a person to review and apply.
+# as a `familiar.patch` artifact for a person to review and apply. Pull requests from forks
+# are refused.
 #
 # Repository secrets:
 #   RR_SERVER_URL  the RepoRealm server, e.g. https://reporealm.onrender.com
@@ -20,8 +21,13 @@ on:
         required: true
         type: number
 
+# Trust boundary: the RepoRealm CLI comes from the default branch (`rr/`); the pull request's
+# code (`pr/`) is only the agent's working directory. No step runs PR code before the agent
+# step, and only the agent step gets RR_TOKEN and KIRO_API_KEY.
 permissions:
   contents: read
+  # `gh pr view` below, to refuse pull requests from forks.
+  pull-requests: read
 
 concurrency:
   group: familiar-${{ inputs.pr }}
@@ -32,18 +38,55 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      # A fork's code must never run next to this repository's secrets. Also pins the head
+      # commit, so a push after this check can't swap in other code.
+      - name: Refuse pull requests from forks
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+        run: |
+          read -r cross sha < <(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json isCrossRepository,headRefOid --jq '"\(.isCrossRepository) \(.headRefOid)"')
+          if [ "$cross" != "false" ]; then
+            echo "::error::PR #$PR comes from a fork; the headless Familiar only runs on branches of this repository."
+            exit 1
+          fi
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Couldn't read the head commit of PR #$PR."; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      # The RepoRealm CLI (and the bridge that holds RR_TOKEN) from the default branch only.
       - uses: actions/checkout@v7
         with:
-          ref: refs/pull/${{ inputs.pr }}/head
+          ref: ${{ github.event.repository.default_branch }}
+          path: rr
           # No token left in .git/config: nothing in this job can push.
           persist-credentials: false
-      # pnpm version comes from "packageManager" in package.json.
+      # The pull request head: the agent's working directory.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.pr.outputs.sha }}
+          path: pr
+          persist-credentials: false
+      # pnpm version comes from "packageManager" in the default branch's package.json.
       - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: rr/package.json
+      # No dependency cache: this job installs PR-controlled packages, and a cache saved here
+      # would be restored by trusted workflows.
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - name: Install the RepoRealm CLI (default branch)
+        working-directory: rr
+        run: pnpm install --frozen-lockfile --filter "@reporealm/cli..."
+      # The agent runs the PR's tests, so they need the PR's dependencies. Trade-off: lifecycle
+      # scripts and .pnpmfile.cjs are PR-controlled code, so they're skipped here (no secrets in
+      # this step, and nothing from the PR runs before the agent step). Packages that need a
+      # postinstall build (e.g. generated clients) are missing until the agent or the tests
+      # build them; the agent step itself necessarily runs PR code (its tests) with the secrets.
+      - name: Install the pull request's dependencies (no scripts)
+        working-directory: pr
+        run: pnpm install --frozen-lockfile --ignore-scripts --ignore-pnpmfile
 
       # Install script and KIRO_API_KEY auth from https://kiro.dev/docs/cli/headless/
       # (the docs' GitHub Actions example). On Linux it installs to ~/.local/bin.
@@ -53,25 +96,32 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: kiro-cli --version
 
+      # The only step with secrets, and the only one that runs PR code (through the agent's
+      # allowed test commands). `--allow` must match the WHOLE command (`^(?:…)$`), and commands
+      # with ; && || | ` $( > < or newlines are never auto-allowed; anything else waits for a
+      # Player in the world and is denied after 2 minutes.
       - name: Run the headless Familiar
+        working-directory: pr
         env:
           RR_SERVER_URL: ${{ secrets.RR_SERVER_URL }}
           RR_TOKEN: ${{ secrets.RR_TOKEN }}
           # The docs describe KIRO_API_KEY for `kiro-cli chat --no-interactive`; `kiro-cli acp`
           # is expected to read it the same way. If it doesn't, the run exits 2 ("couldn't start").
           KIRO_API_KEY: ${{ secrets.KIRO_API_KEY }}
+          PR: ${{ inputs.pr }}
         run: >-
-          node packages/cli/bin/rr.mjs familiar --headless --target lich --pr ${{ inputs.pr }}
-          --allow '^(pnpm|npx) (rr )?(test|vitest)'
-          --allow '^git (status|diff|log)'
+          node "$GITHUB_WORKSPACE/rr/packages/cli/bin/rr.mjs" familiar --headless --target lich --pr "$PR"
+          --allow 'pnpm (rr )?(test|vitest)( [^ ]+)*'
+          --allow 'git (status|diff|log)( --(stat|name-only|cached|staged|oneline))*'
 
       # Keep the change even when the tests still fail: that is when a person wants to see it.
       - name: Save the agent's change as a patch
         if: always()
-        run: git diff > familiar.patch
+        working-directory: pr
+        run: git diff > "$RUNNER_TEMP/familiar.patch"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: familiar-pr-${{ inputs.pr }}
-          path: familiar.patch
+          path: ${{ runner.temp }}/familiar.patch
           retention-days: 14

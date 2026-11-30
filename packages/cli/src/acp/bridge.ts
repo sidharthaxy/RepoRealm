@@ -6,7 +6,8 @@ import * as acp from "@agentclientprotocol/sdk";
 import type { BridgeAction, BridgeToServerEvents, ServerToBridgeEvents, SummonTarget } from "@reporealm/shared";
 import { io, type Socket } from "socket.io-client";
 import { toRepoPath } from "../git.ts";
-import { AcpMapper, clip, inferKind, scrub, type AcpUpdate } from "./mapping.ts";
+import { redactSecrets } from "../redact.ts";
+import { AcpMapper, clip, commandOf, inferKind, scrub, type AcpUpdate } from "./mapping.ts";
 import { promptFor } from "./prompts.ts";
 
 /**
@@ -34,8 +35,12 @@ export interface BridgeOptions {
   permissionTimeoutMs?: number;
   /** How the agent should run `rr` in this repository; default: this CLI's own launcher. */
   rrCommand?: string;
-  /** Headless allowlist: a Permission_Request whose title passes is allowed without asking. */
-  autoAllow?: (title: string) => boolean;
+  /**
+   * Headless allowlist: gets the actual shell command of a Permission_Request (`rawInput.command`,
+   * never the agent-chosen title); true allows it without asking. A request without a command
+   * is never auto-allowed.
+   */
+  autoAllow?: (command: string) => boolean;
   /** Take summons from the world (default true; a headless run has its own target). */
   acceptSummons?: boolean;
 }
@@ -52,6 +57,8 @@ export class FamiliarBridge {
   private busy = false;
   private pending = new Map<string, { resolve: (allow: boolean) => void; timer: ReturnType<typeof setTimeout> }>();
   private requestSeq = 0;
+  /** Shell commands of this turn's tool calls, by toolCallId, for permission requests that leave `rawInput` out. */
+  private commands = new Map<string, string>();
   private sentAt: number[] = [];
   private closed = false;
   private done!: () => void;
@@ -175,7 +182,10 @@ export class FamiliarBridge {
         for (;;) {
           const m = await session.nextUpdate();
           if (m.kind === "stop") return String(m.response.stopReason);
-          const a = mapper.map(m.notification.update as unknown as AcpUpdate, Date.now());
+          const u = m.notification.update as unknown as AcpUpdate;
+          const command = commandOf(u.rawInput);
+          if (u.toolCallId && command) this.commands.set(u.toolCallId, command);
+          const a = mapper.map(u, Date.now());
           if (a) this.send(a);
         }
       });
@@ -183,6 +193,7 @@ export class FamiliarBridge {
       this.log(`The agent stopped: ${(err as Error).message}`);
       this.send({ kind: "fizzle", title: "The agent stopped", status: "failed" });
     } finally {
+      this.commands.clear();
       this.setBusy(false);
     }
     return { stopReason };
@@ -199,7 +210,8 @@ export class FamiliarBridge {
     const ending = a.kind === "success" || a.kind === "fizzle";
     if (!ending && this.sentAt.length >= MAX_ACTIONS_PER_S) return;
     this.sentAt.push(now);
-    this.socket?.emit("familiar:action", { ...a, title: clip(a.title) });
+    // The mapper already redacted the whole text before clipping; this is a last check on the wire.
+    this.socket?.emit("familiar:action", { ...a, title: clip(redactSecrets(a.title)) });
   }
 
   /** The agent asks to run a tool: ask in the world and in the terminal; deny after 2 minutes. */
@@ -207,7 +219,10 @@ export class FamiliarBridge {
     const requestId = `p${++this.requestSeq}`;
     const tc = p.toolCall as unknown as AcpUpdate;
     const path = tc.locations?.map((l) => toRepoPath(this.o.cwd, l.path, this.o.cwd)).find(Boolean) ?? undefined;
-    const title = scrub(tc.title ?? "", this.o.cwd) || "Run a tool";
+    const command = commandOf(tc.rawInput) ?? (tc.toolCallId ? this.commands.get(tc.toolCallId) : undefined);
+    // The approver sees the real command (secrets redacted, first line; "…" marks what's cut), not the agent's own title.
+    const shown = command ? scrub(command, this.o.cwd) : "";
+    const title = (shown && command!.trim().includes("\n") ? clip(`${shown} …`) : shown) || scrub(tc.title ?? "", this.o.cwd) || "Run a tool";
     const inferred = inferKind(tc);
     const kind = tc.kind && tc.kind !== "other" ? tc.kind : inferred === "cast" ? "execute" : inferred === "attack" ? "edit" : inferred === "study" ? "read" : "other";
     const choose = (allow: boolean): acp.RequestPermissionResponse => {
@@ -216,7 +231,7 @@ export class FamiliarBridge {
       if (!pick) return { outcome: { outcome: "cancelled" } };
       return { outcome: { outcome: "selected", optionId: pick.optionId } };
     };
-    if (this.o.autoAllow?.(title)) {
+    if (command !== undefined && this.o.autoAllow?.(command)) {
       this.log(`Allowed by --allow: ${title}`);
       return choose(true);
     }

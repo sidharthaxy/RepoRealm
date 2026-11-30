@@ -73,8 +73,16 @@ export async function fetchMe(): Promise<Me | null> {
   return null;
 }
 
+/** What the server says about the terminal that asked for a code (fields may be missing on older servers). */
+export interface DeviceInfo {
+  /** e.g. "rr on <hostname>". */
+  label?: string;
+  /** When `rr login` asked for the code (ISO string or epoch ms). */
+  createdAt?: string | number;
+}
+
 export async function deviceLookup(userCode: string) {
-  return api<{ label: string }>("POST", "/api/device/lookup", { userCode });
+  return api<DeviceInfo>("POST", "/api/device/lookup", { userCode });
 }
 
 export async function deviceApprove(userCode: string, realmId: string) {

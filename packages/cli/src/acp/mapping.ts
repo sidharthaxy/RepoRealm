@@ -1,6 +1,7 @@
 import { realpathSync } from "node:fs";
 import type { BridgeAction } from "@reporealm/shared";
 import { toRepoPath } from "../git.ts";
+import { redactSecrets } from "../redact.ts";
 
 /**
  * ACP session updates → Familiar actions (Requirement 15.3, the design's mapping table).
@@ -19,7 +20,7 @@ export interface AcpUpdate {
   status?: string | null;
   locations?: { path: string }[] | null;
   entries?: { content: string; status?: string }[];
-  /** Read only to tell a shell command from other tools when `kind` is missing; never sent. */
+  /** Read to tell a shell command from other tools and to build its summary title (`commandTitle`); never sent. */
   rawInput?: unknown;
 }
 
@@ -31,6 +32,8 @@ interface ToolState {
 
 export const TITLE_MAX = 80;
 export const SPEAK_EVERY_MS = 2000;
+/** How much of the agent's recent text is kept (and redacted as a whole) to speak its tail. */
+const SPEECH_KEEP = 2000;
 
 export function clip(s: string, n = TITLE_MAX): string {
   const one = s.replace(/\s+/g, " ").trim();
@@ -82,17 +85,56 @@ export function inferKind(u: Pick<AcpUpdate, "kind" | "title" | "rawInput">): Br
 }
 
 /**
- * Text that may go to the Server as a title: one line, no absolute paths (the repository root
- * becomes relative, anything else "…"), no leading `cd <dir> &&`, clipped to 80 characters.
+ * Text that may go to the Server as a title: no secrets (redacted on the whole text first, so
+ * clipping can't leave half of one), one line, no absolute paths (the repository root becomes
+ * relative, anything else "…"), no leading `cd <dir> &&`, clipped to 80 characters.
  */
 export function scrub(text: string, root: string, n = TITLE_MAX): string {
-  let s = (text.split("\n")[0] ?? "").trim();
+  return clip(unroot(redactSecrets(text).split("\n")[0] ?? "", root), n);
+}
+
+function unroot(line: string, root: string): string {
+  let s = line.trim();
   const roots = [root, realRoot(root)].filter((r, i, a) => r && a.indexOf(r) === i).sort((a, b) => b.length - a.length);
   for (const r of roots) s = s.split(`${r}/`).join("").split(r).join(".");
   s = s.replace(/^cd\s+\S+\s*(&&|;)\s*/, "");
   // Only absolute paths: a path that starts a token (not the middle of `src/lib/brew.ts`).
   s = s.replace(/(^|[\s'"`=(,])(?:file:\/\/)?(?:\/[^\s/:'"`()]+){2,}\/?/g, "$1…");
-  return clip(s, n);
+  return s;
+}
+
+/** The shell command of a tool call (`rawInput.command`), if it has one. Read locally; never sent as is. */
+export function commandOf(rawInput: unknown): string | undefined {
+  const c = rawInput && typeof rawInput === "object" ? (rawInput as Record<string, unknown>).command : undefined;
+  return typeof c === "string" && c.trim() ? c : undefined;
+}
+
+/** A plain word that names a subcommand (`test`, `rr`, `vitest`, `status`), not a value. */
+const WORD = /^[A-Za-z][A-Za-z0-9:_-]{0,23}$/;
+/** A repository-relative file name: no flags, no `..`, no URLs, no absolute paths. */
+const REPO_FILE = /^(?!.*\.\.)[\w@+][\w@.+-]*(?:\/[\w@.+-]+)*$/;
+
+/**
+ * The title of a shell command (a `cast`): the program, up to two subcommand words, and the
+ * repository-relative file names it mentions, e.g. `pnpm rr test --changed src/lib/brew.test.ts`
+ * → "pnpm rr test src/lib/brew.test.ts". Every other argument (flags, values, URLs, anything
+ * after `;`, `&&` or `|`) is dropped, since that is where secrets and command output end up.
+ */
+export function commandTitle(command: string, root: string): string {
+  const line = unroot(redactSecrets(command).split("\n")[0] ?? "", root);
+  const first = line.split(/&&|\|\||[;|&<>`]|\$\(/)[0] ?? "";
+  const tokens = first
+    .split(/\s+/)
+    .map((t) => t.replace(/^['"]|['"]$/g, ""))
+    .filter(Boolean);
+  // Leading VAR=value assignments are environment, not the program.
+  while (tokens[0] && /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[0])) tokens.shift();
+  const program = tokens.shift()?.split("/").pop();
+  if (!program || !WORD.test(program.replace(/\.(m?js|ts|sh|py)$/, ""))) return "";
+  const words: string[] = [];
+  while (words.length < 2 && tokens[0] && WORD.test(tokens[0])) words.push(tokens.shift()!);
+  const files = tokens.filter((t) => REPO_FILE.test(t) && (t.includes("/") || /\.[A-Za-z0-9]{1,10}$/.test(t)));
+  return clip([program, ...words, ...files].join(" "));
 }
 
 function realRoot(root: string): string {
@@ -138,10 +180,11 @@ export class AcpMapper {
         return null;
       case "agent_message_chunk": {
         if (u.content?.type !== "text" || !u.content.text) return null;
-        this.speech = (this.speech + u.content.text).slice(-400);
+        // Keep far more than the 80 characters shown, so a secret is redacted whole before the tail is cut.
+        this.speech = (this.speech + u.content.text).slice(-SPEECH_KEEP);
         if (now - this.lastSpokeAt < SPEAK_EVERY_MS) return null;
         this.lastSpokeAt = now;
-        return { kind: "speak", title: tail(scrub(this.speech.replace(/\s+/g, " "), this.root, 400)), status: "in_progress" };
+        return { kind: "speak", title: tail(scrub(this.speech.replace(/\s+/g, " "), this.root, SPEECH_KEEP)), status: "in_progress" };
       }
       case "tool_call":
       case "tool_call_update": {
@@ -149,7 +192,10 @@ export class AcpMapper {
         const prev = this.tools.get(id);
         const kind = u.kind || u.title || u.rawInput ? inferKind(u) : (prev?.kind ?? "channel");
         const path = this.path(u.locations) ?? prev?.path;
-        const title = u.title ? safeTitle(u.title, kind, path, this.root) : (prev?.title ?? safeTitle(null, kind, path, this.root));
+        // A shell command is summarised (program, subcommand, file names); other tools keep their scrubbed title.
+        const command = commandOf(u.rawInput) ?? (kind === "cast" && u.title ? u.title : undefined);
+        const fresh = kind === "cast" && command ? commandTitle(command, this.root) || safeTitle(null, kind, path, this.root) : u.title ? safeTitle(u.title, kind, path, this.root) : null;
+        const title = fresh ?? prev?.title ?? safeTitle(null, kind, path, this.root);
         this.tools.set(id, { kind, path, title });
         const status = u.status ?? (u.sessionUpdate === "tool_call" ? "pending" : null);
         if (status === "completed" || status === "failed") {

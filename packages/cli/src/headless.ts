@@ -5,13 +5,13 @@ import { FamiliarBridge, RR_COMMAND, describeTarget, type BridgeOptions } from "
 import { promptFor } from "./acp/prompts.ts";
 import { EXIT, test, type Io, type TestOptions } from "./commands.ts";
 import { resolveAuth } from "./config.ts";
-import { repoName, repoRoot } from "./git.ts";
+import { repoName, repoRoot, toRepoPath } from "./git.ts";
 import { request } from "./http.ts";
 
 /**
  * `rr familiar --headless` (Requirement 35): one target, one agent turn, no terminal. The
- * Familiar appears in the world as usual; Permission_Requests matching an `--allow` pattern
- * are allowed, the rest wait for a Player in the world and are denied at the timeout. After
+ * Familiar appears in the world as usual; Permission_Requests whose whole shell
+ * command matches an `--allow` pattern are allowed, the rest wait for a Player in the world and are denied at the timeout. After
  * the turn the CLI runs the target's tests itself and reports them as a Test_Run.
  * Exit: 0 turn ended and tests pass, 1 tests still fail (or the turn didn't end normally),
  * 2 couldn't start.
@@ -60,10 +60,32 @@ export function selectTarget(s: DungeonState, c: TargetChoice): { target: Summon
   return { target: { kind: "gremlin", repo: s.repo, number: i.number, title: i.title, labels: i.labels, room: room(i.room), ...(i.url ? { url: i.url } : {}) }, files: [] };
 }
 
+/** Shell syntax that chains, pipes, substitutes, or redirects: a command with any of it is never auto-allowed. */
+const SHELL_META = /[;&|`<>\n\r]|\$\(/;
+
+/**
+ * The `--allow` check. Each pattern must match the WHOLE shell command the agent will run
+ * (`rawInput.command`, never its title): it is compiled as `^(?:pattern)$`. Commands with
+ * shell metacharacters are refused before matching, so `pnpm test; curl …` can't ride on an
+ * allowed prefix. One leading `cd <dir> &&` is accepted when `<dir>` is inside the repository.
+ * Throws on an invalid pattern.
+ */
+export function allowMatcher(patterns: string[], root: string): (command: string) => boolean {
+  const res = patterns.map((p) => new RegExp(`^(?:${p})$`));
+  return (command) => {
+    let c = command.trim();
+    const cd = /^cd\s+((?!-)[\w@.+/-]+)\s*&&\s*/.exec(c);
+    // A file under <dir> is inside the repository exactly when <dir> is the root or inside it.
+    if (cd && toRepoPath(root, join(cd[1]!, "x"), root) !== null) c = c.slice(cd[0].length);
+    if (!c || SHELL_META.test(c)) return false;
+    return res.some((r) => r.test(c));
+  };
+}
+
 export interface HeadlessOptions extends TargetChoice {
   server?: string;
   agent?: string;
-  /** Regular expressions; a Permission_Request whose title matches any is allowed. */
+  /** Regular expressions; a Permission_Request whose whole shell command matches any is allowed (see `allowMatcher`). */
   allow?: string[];
   /** Stop the agent after this many minutes (default 20). */
   timeoutMin?: number;
@@ -75,7 +97,7 @@ export interface HeadlessOptions extends TargetChoice {
   bridgeOptions?: Partial<BridgeOptions>;
 }
 
-/** `pnpm rr` when this repository has an `rr` script (so `--allow '^pnpm rr test'` matches), else this CLI's launcher. */
+/** `pnpm rr` when this repository has an `rr` script (so `--allow 'pnpm rr test( .*)?'` matches), else this CLI's launcher. */
 async function rrCommandFor(root: string): Promise<string> {
   try {
     const pkg = JSON.parse(await readFile(join(root, "package.json"), "utf8")) as { scripts?: Record<string, string> };
@@ -87,9 +109,9 @@ async function rrCommandFor(root: string): Promise<string> {
 }
 
 export async function headless(io: Io, opts: HeadlessOptions): Promise<number> {
-  let allow: RegExp[];
   try {
-    allow = (opts.allow ?? []).map((p) => new RegExp(p));
+    // Only to report a bad pattern before anything starts; the real matcher needs the repository root.
+    allowMatcher(opts.allow ?? [], io.cwd);
   } catch (err) {
     io.err(`rr: bad --allow pattern: ${(err as Error).message}`);
     return EXIT.usage;
@@ -140,7 +162,7 @@ export async function headless(io: Io, opts: HeadlessOptions): Promise<number> {
     stdin: null,
     rrCommand: rr,
     acceptSummons: false,
-    autoAllow: (title) => allow.some((r) => r.test(title)),
+    autoAllow: allowMatcher(opts.allow ?? [], root),
     ...(opts.permissionTimeoutMs !== undefined ? { permissionTimeoutMs: opts.permissionTimeoutMs } : {}),
     ...opts.bridgeOptions,
   });

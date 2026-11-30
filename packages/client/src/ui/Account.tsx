@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { deviceApprove, deviceDeny, deviceLookup, fetchMe, LOGIN_ERRORS, redeemLogin, sessionToken, signInUrl, signOut, type Me } from "../net/account.ts";
+import { deviceApprove, deviceDeny, deviceLookup, fetchMe, LOGIN_ERRORS, redeemLogin, sessionToken, signInUrl, signOut, type DeviceInfo, type Me } from "../net/account.ts";
 import { useUi } from "../store/ui.ts";
 import { Btn, Panel } from "./Pixel.tsx";
 
@@ -104,6 +104,13 @@ export function AccountPanel() {
   );
 }
 
+/** A lookup's `createdAt` as local date and time, or null when missing or unreadable. */
+function requestedAt(at: string | number | undefined): string | null {
+  if (typeof at !== "string" && typeof at !== "number") return null;
+  const d = new Date(at);
+  return Number.isNaN(d.getTime()) ? null : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
 /** `/device`: approve the code `rr login` printed, choosing which Realm the token is for. */
 export function DeviceScreen() {
   const me = useUi((s) => s.me);
@@ -111,9 +118,23 @@ export function DeviceScreen() {
   const [code, setCode] = useState(() => new URLSearchParams(location.search).get("code") ?? "");
   const [realmId, setRealmId] = useState("");
   const [state, setState] = useState<{ kind: "idle" | "busy" | "done" | "error"; text?: string }>({ kind: "idle" });
+  const [device, setDevice] = useState<DeviceInfo | null>(null);
+  const complete = code.replace(/[^a-z]/gi, "").length === 8;
   useEffect(() => {
     if (me && !realmId && me.realms[0]) setRealmId(me.realms[0].id);
   }, [me, realmId]);
+  // Show which terminal asked for this code before anyone approves it.
+  useEffect(() => {
+    setDevice(null);
+    if (!me || !complete) return;
+    let live = true;
+    void deviceLookup(code).then((r) => {
+      if (live && r.ok) setDevice(r.data);
+    });
+    return () => {
+      live = false;
+    };
+  }, [me, code, complete]);
   const leave = () => {
     history.replaceState(null, "", "/");
     useUi.getState().set({ screen: "title" });
@@ -164,9 +185,20 @@ export function DeviceScreen() {
                 ))}
               </select>
             </label>
+            {device && (
+              <div className="border-[3px] border-ink bg-parch-50 px-2 py-1 text-[14px]">
+                {typeof device.label === "string" && device.label && (
+                  <div>
+                    Requested by <b>{device.label}</b>
+                  </div>
+                )}
+                {requestedAt(device.createdAt) && <div className="text-parch-700">at {requestedAt(device.createdAt)}</div>}
+                <div className="mt-1 font-semibold text-crimson-700">Only approve this if you just ran rr login on that machine.</div>
+              </div>
+            )}
             {state.kind === "error" && <p className="text-crimson-700">{state.text}</p>}
             <div className="flex gap-2">
-              <Btn tone="moss" className="flex-1" disabled={state.kind === "busy" || code.replace(/[^a-z]/gi, "").length !== 8 || !realmId} onClick={() => void approve()}>
+              <Btn tone="moss" className="flex-1" disabled={state.kind === "busy" || !complete || !realmId} onClick={() => void approve()}>
                 Approve
               </Btn>
               <Btn tone="crimson" className="flex-1" disabled={state.kind === "busy" || !code} onClick={() => void deny()}>

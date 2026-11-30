@@ -319,6 +319,14 @@ Conventions:
   - Sprite Forge snapshot hashes (7.6) and unit tests for encounter pairs, card redaction, and the high-five window (24.3)
   - _Requirements: 22.1, 12.2–12.8_
 
+- [ ] 53. Google Calendar [P1]
+  - [ ] 53.1 Connect and disconnect in Settings (Google Identity Services token client, read-only scope, token in memory); event fetch and normalisation; the Almanac panel with a Hall wall calendar, HUD button, and key; the demo calendar
+    - _Requirements: 36.1–36.3, 36.7_
+  - [ ] 53.2 Reminder toasts 5 minutes before events; opt-in Sealed_Chamber during Focus time
+    - _Requirements: 36.4, 36.6_
+  - [ ] 53.3 Opt-in busy sharing: `settings { busy }`, busy marker on the character, "In a meeting until …" on the Adventurer_Card, never persisted
+    - _Requirements: 36.5_
+
 - [ ] 51. Steering refresh: `tech.md` describes the PixiJS client, audio, xterm, and the diff panel as built [P2]
 
 - [ ] 52. Layer 5 integration test and checkpoint (local) [P0]
@@ -351,6 +359,10 @@ Everything here needs your accounts or live third-party APIs. Nothing earlier de
 - [ ] 41. TURN for voice (you) [P1]
   - A managed TURN account; its credentials in `packages/server/.env`; `GET /api/voice/ice` returns them; voice checked between two networks (for example a phone on mobile data)
   - _Requirements: 25.2_
+
+- [ ] 54. Google Calendar with a real Google account (you + Kiro) [P1]
+  - A Google Cloud OAuth client (Web) with the Calendar API enabled, the consent screen in Testing with you as a test user, and authorised JavaScript origins for localhost and the Vercel URL; `VITE_GOOGLE_CLIENT_ID` in `packages/client/.env.local` and on Vercel; connect, see the Almanac, get a reminder, share busy status with a second browser
+  - _Requirements: 36.1–36.6_
 
 - [ ] 34. Deploy once, then the final integration pass (you + Kiro) [P0]
   - [ ] 34.1 Accounts and keys (you): Neon database (`DATABASE_URL`, `DIRECT_URL`); Render Blueprint from `render.yaml`; Vercel project with root `packages/client`; production GitHub App with its webhook pointed at the Render URL; TURN credentials if voice ships
@@ -402,10 +414,10 @@ Everything here needs your accounts or live third-party APIs. Nothing earlier de
     { "id": 19, "tasks": ["45.1", "45.2", "45.3"] },
     { "id": 20, "tasks": ["46.1", "46.2", "46.3"] },
     { "id": 21, "tasks": ["47.1", "47.2"] },
-    { "id": 22, "tasks": ["48.1", "48.2", "48.3"] },
+    { "id": 22, "tasks": ["48.1", "48.2", "48.3", "53.1", "53.2", "53.3"] },
     { "id": 23, "tasks": ["32.1", "32.2", "33.3", "33.4"] },
     { "id": 24, "tasks": ["52", "35", "37"] },
-    { "id": 25, "tasks": ["13.1", "13.2", "41"] },
+    { "id": 25, "tasks": ["13.1", "13.2", "41", "54"] },
     { "id": 26, "tasks": ["39", "40"] },
     { "id": 27, "tasks": ["34"] },
     { "id": 28, "tasks": ["42", "36", "43"] },

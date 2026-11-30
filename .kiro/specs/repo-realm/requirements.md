@@ -12,7 +12,7 @@ This specification covers the Kiroween 2026 build (category Frankenstein; deadli
 
 ### Scope
 
-In scope: everything in Requirements 1–35. Requirements 28–35 (music and sound, the Guild leaderboard, Loot_Buffs, War_Rooms, Terminal_Streams, Diff_Views, History_Replay, and headless Familiars in CI) were cut from an earlier draft and are back in scope.
+In scope: everything in Requirements 1–36. Requirements 28–35 (music and sound, the Guild leaderboard, Loot_Buffs, War_Rooms, Terminal_Streams, Diff_Views, History_Replay, and headless Familiars in CI) were cut from an earlier draft and are back in scope.
 
 The Diff_View and the leaderboard are built to fit the product principles: the Diff_View is read-only and always links to the pull request on GitHub, where review happens; the leaderboard counts only XP from finished work and shows only Players who opt in. Proximity voice (Requirement 25) is wanted but may be cut if time runs short.
 
@@ -520,3 +520,17 @@ The Diff_View and the leaderboard are built to fit the product principles: the D
 3. THE Headless_Familiar SHALL appear in the world as the Familiar of the Player whose personal Repo_Token it uses, in that repository's Crypt, with the same summaries-only rule (Requirement 26.6).
 4. THE CLI SHALL exit 0 when the turn ends normally and the target's tests pass in a Test_Run it submitted, 1 when they still fail, and 2 when it could not start.
 5. RepoRealm SHALL NOT commit, push, or comment on GitHub; the example workflow SHALL keep the agent's changes as a build artifact (a patch) for a person to review.
+
+### Requirement 36: Google Calendar
+
+**User Story:** As a developer, I want my calendar in the world, so I know when my next meeting is without leaving it, and teammates can tell when I'm busy if I let them.
+
+#### Acceptance Criteria
+
+1. A GitHub Player SHALL be able to connect their Google Calendar from Settings with read-only access to their primary calendar, and disconnect it, which revokes the access.
+2. THE Client SHALL read events directly from Google in the browser, SHALL keep the access token in memory only, and SHALL NOT send event titles, descriptions, attendees, or locations to the Server.
+3. THE Almanac panel SHALL show today's events and the next 7 days in the Player's time zone with a line for the current time, each linking to the event in Google Calendar and to its video meeting when it has one; it SHALL NOT create or change events.
+4. THE Client SHALL show a toast 5 minutes before an accepted event starts, with its join link when it has one.
+5. WHERE the Player opts in to sharing, THE Client SHALL tell the Server only that the Player is busy and until when; other Players SHALL see "In a meeting until <time>" (in their own time zone) on the Player's Adventurer_Card and a busy marker on their character, and the Server SHALL NOT store it.
+6. WHERE the Player opts in, THE Client SHALL enter a Sealed_Chamber while a Focus time event runs and leave it when the event ends, unless the Player sealed themselves.
+7. Guests and the offline demo SHALL see a demo calendar for Hollowmere Inc.; WHEN no Google client ID is configured, Settings SHALL say that calendar connection is unavailable.

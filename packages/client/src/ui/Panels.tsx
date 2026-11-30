@@ -13,7 +13,15 @@ export const close = () => {
   game.state.highlight = undefined;
 };
 
-const gh = (repo: string, path: string) => `https://github.com/hollowmere-inc/${repo}/${path}`;
+/**
+ * A GitHub link the client can build correctly. Entities carry only the repository's short
+ * name (no owner, no default branch), so a link is built only for the Demo_Realm's pretend
+ * organization; a real Realm uses the issue or PR `url` the server sent, or shows no link.
+ */
+function gh(repo: string, path: string, url?: string): string | undefined {
+  if (url) return url.startsWith("https://") ? url : undefined;
+  return useUi.getState().realmId === "demo" ? `https://github.com/hollowmere-inc/${repo}/${path}` : undefined;
+}
 
 function localTime(tz: string): string {
   try {
@@ -76,9 +84,11 @@ export function InspectPanel({ id }: { id: string }) {
             <Btn tone="spirit" onClick={() => (game.act({ type: "summon", ghostId: e.id }), close())}>
               Summon Familiar
             </Btn>
-            <a className="btn btn-wood inline-flex h-10 items-center text-[15px]" href={gh(e.repo, `blob/main/${e.testFile}`)} target="_blank" rel="noreferrer">
-              <span className="ink-text-sm">GitHub ↗</span>
-            </a>
+            {gh(e.repo, `blob/main/${e.testFile}`) && (
+              <a className="btn btn-wood inline-flex h-10 items-center text-[15px]" href={gh(e.repo, `blob/main/${e.testFile}`)} target="_blank" rel="noreferrer">
+                <span className="ink-text-sm">GitHub ↗</span>
+              </a>
+            )}
           </div>
           <p className="mt-3 text-[12px] text-parch-700">Only a real passing test run banishes a Ghost. Familiars and MCP calls can't.</p>
         </Panel>
@@ -104,9 +114,11 @@ export function InspectPanel({ id }: { id: string }) {
           <div className="flex flex-wrap gap-2">
             {mine ? <Btn onClick={() => game.act({ type: "release", id: e.id })}>Release</Btn> : <Btn tone="crimson" onClick={() => game.act({ type: "claim", id: e.id })} disabled={!!e.claimant}>Claim</Btn>}
             <SummonButton id={e.id} close={close} />
-            <a className="btn btn-wood inline-flex h-10 items-center text-[15px]" href={e.url ?? gh(e.repo, `issues/${e.number}`)} target="_blank" rel="noreferrer">
-              <span className="ink-text-sm">Open issue ↗</span>
-            </a>
+            {gh(e.repo, `issues/${e.number}`, e.url) && (
+              <a className="btn btn-wood inline-flex h-10 items-center text-[15px]" href={gh(e.repo, `issues/${e.number}`, e.url)} target="_blank" rel="noreferrer">
+                <span className="ink-text-sm">Open issue ↗</span>
+              </a>
+            )}
           </div>
           <p className="mt-3 text-[12px] text-parch-700">The Gremlin leaves when the issue is closed on GitHub. RepoRealm never writes to GitHub.</p>
         </Panel>
@@ -141,9 +153,11 @@ export function InspectPanel({ id }: { id: string }) {
               </Btn>
             )}
             <SummonButton id={e.id} close={close} />
-            <a className="btn btn-wood inline-flex h-10 items-center text-[15px]" href={e.url ?? gh(e.repo, `pull/${e.pr}`)} target="_blank" rel="noreferrer">
-              <span className="ink-text-sm">Open PR ↗</span>
-            </a>
+            {gh(e.repo, `pull/${e.pr}`, e.url) && (
+              <a className="btn btn-wood inline-flex h-10 items-center text-[15px]" href={gh(e.repo, `pull/${e.pr}`, e.url)} target="_blank" rel="noreferrer">
+                <span className="ink-text-sm">Open PR ↗</span>
+              </a>
+            )}
           </div>
           <p className="mt-3 text-[12px] text-parch-700">The Lich seals the main-branch Vault. Its HP is the PR's failing test count; each test that starts passing deals 1 damage.</p>
         </Panel>
