@@ -1,23 +1,48 @@
 import {
+  activeLiches,
+  applyCheckSuite,
   applyFileDeleted,
+  applyIssueEvent,
   applyLintRun,
+  applyPrEvent,
+  applyPrRun,
   applyTestRun,
+  awardFor,
   claimGhost,
+  claimIssue,
   CONFIG,
   EMPTY_GHOSTS,
+  EMPTY_GREMLINS,
+  EMPTY_LEDGER,
+  EMPTY_LICHES,
   EMPTY_SPIKES,
   expireClaims,
+  expireIssueClaims,
+  openIssues,
+  recordAwards,
   releaseGhost,
+  releaseIssue,
+  totals,
   touchClaims,
+  type FinishedWork,
   type GhostChanges,
   type GhostState,
+  type GremlinChanges,
+  type GremlinState,
   type HostEvent,
+  type IssueEvent,
+  type IssueRec,
+  type Ledger,
+  type LichChanges,
+  type LichState,
+  type PrRec,
   type SpikeState,
+  type XpAward,
 } from "@reporealm/shared";
 import type { LintRunInput, TestRunInput } from "@reporealm/shared/schemas";
 import type { Logger } from "pino";
 import type { Db } from "../db.ts";
-import type { GitHubApi } from "../github/api.ts";
+import type { GhIssue, GhPull, GitHubApi } from "../github/api.ts";
 import { refreshTree, syncRealm } from "../github/sync.ts";
 import { EventQueue } from "../runtime/EventQueue.ts";
 import { RealmRuntime, realScheduler, type Scheduler } from "../runtime/RealmRuntime.ts";
@@ -37,6 +62,8 @@ interface RepoRow {
   id: number;
   name: string;
   fullName: string;
+  defaultBranch: string;
+  private: boolean;
 }
 
 export interface HostDeps {
@@ -48,11 +75,21 @@ export interface HostDeps {
   now?: () => number;
 }
 
+export interface GuildSettings {
+  foyer?: "open" | "knock" | "hidden";
+  openLabels?: string[];
+  slackUrl?: string | null;
+  color?: string;
+}
+
+type Tx = Parameters<Parameters<Db["$transaction"]>[0]>[0];
+
 /**
  * A synced GitHub Realm on the Server: its simulation (RealmRuntime) and its serial
- * Event_Queue. Every state-changing event (Test_Run, Lint_Run, Claim, sync, push) is
- * handled one at a time: run the pure reducer, persist the result in one transaction, then
- * push a WorldCommand to the simulation (architecture rules 3 and 4).
+ * Event_Queue. Every state-changing event (Test_Run, Lint_Run, issue, pull request, check
+ * suite, Claim, chat, chest, sync, push) is handled one at a time: run the pure reducer,
+ * persist the result (and any XP_Ledger rows) in one transaction, then push a WorldCommand
+ * to the simulation (architecture rules 3 and 4).
  */
 export class RealmHost {
   readonly queue = new EventQueue();
@@ -60,6 +97,9 @@ export class RealmHost {
   private repos = new Map<string, RepoRow>();
   private ghosts = new Map<number, GhostState>();
   private spikes = new Map<number, SpikeState>();
+  private gremlins = new Map<number, GremlinState>();
+  private lichState = new Map<number, LichState>();
+  private ledger: Ledger = EMPTY_LEDGER;
   private stops: (() => void)[] = [];
   private now: () => number;
 
@@ -76,9 +116,11 @@ export class RealmHost {
     const host = new RealmHost(realmId, deps);
     const scheduler = deps.scheduler ?? realScheduler;
     host.runtime = new RealmRuntime(scheduler, { world, allowDebug: deps.allowDebug, onHostEvent: (e) => host.onHostEvent(e) });
-    await host.loadEnemies();
+    await host.loadState();
     host.runtime.start();
     host.stops.push(scheduler.every(60_000, () => void host.expire().catch((err) => deps.log.error({ err, realm: realmId }, "claim expiry failed"))));
+    // Open issues and pull requests come from GitHub; webhooks keep them current after this.
+    void host.queue.run(() => host.importOpenWork()).catch((err) => deps.log.warn({ err, realm: realmId }, "importing issues and pull requests failed"));
     return host;
   }
 
@@ -91,27 +133,51 @@ export class RealmHost {
     return this.runtime.sim.world.name;
   }
 
-  /** Read repositories, Ghosts, and lint state from the database into the simulation. */
-  private async loadEnemies(): Promise<void> {
+  /* ================= Loading ================= */
+
+  private async loadState(): Promise<void> {
     const { db } = this.deps;
-    const rows = await db.repo.findMany({ where: { realmId: this.realmId }, include: { ghosts: true, testFiles: true, lintFiles: true } });
+    const rows = await db.repo.findMany({ where: { realmId: this.realmId }, include: { ghosts: true, testFiles: true, lintFiles: true, issues: true, pulls: true } });
     this.repos.clear();
     for (const r of rows) {
-      this.repos.set(r.name, { id: r.id, name: r.name, fullName: r.fullName });
+      this.repos.set(r.name, { id: r.id, name: r.name, fullName: r.fullName, defaultBranch: r.defaultBranch, private: r.private });
       const g: GhostState = {
         files: Object.fromEntries(r.testFiles.map((f) => [f.testFile, { runAt: Number(f.lastRunAt), runId: f.lastRunId }])),
-        ghosts: Object.fromEntries(
-          r.ghosts.map((x) => [x.testId, { testId: x.testId, testFile: x.testFile, message: x.message, ...(x.claimantId ? { claimantId: x.claimantId, claimedAt: x.claimedAt?.getTime() ?? 0 } : {}) }]),
-        ),
+        ghosts: Object.fromEntries(r.ghosts.map((x) => [x.testId, { testId: x.testId, testFile: x.testFile, message: x.message, ...(x.claimantId ? { claimantId: x.claimantId, claimedAt: x.claimedAt?.getTime() ?? 0 } : {}) }])),
       };
       const s: SpikeState = { files: Object.fromEntries(r.lintFiles.map((f) => [f.filePath, { filePath: f.filePath, errorCount: f.errorCount, runAt: Number(f.lastRunAt), runId: f.lastRunId }])) };
+      const i: GremlinState = { issues: Object.fromEntries(r.issues.map((x) => [x.number, issueRow(x)])) };
+      const l: LichState = { prs: Object.fromEntries(r.pulls.map((x) => [x.number, prRow(x)])) };
       this.ghosts.set(r.id, g);
       this.spikes.set(r.id, s);
+      this.gremlins.set(r.id, i);
+      this.lichState.set(r.id, l);
       this.runtime.command((sim) => {
         sim.setRepoGhosts(r.name, Object.values(g.ghosts));
         sim.setRepoSpikes(r.name, Object.values(s.files));
+        sim.setRepoIssues(r.name, openIssues(i));
+        sim.setRepoLiches(r.name, activeLiches(l));
       });
     }
+    const xp = await db.xpEvent.findMany({ where: { realmId: this.realmId } });
+    this.ledger = { awards: Object.fromEntries(xp.map((x) => [x.eventKey, { eventKey: x.eventKey, playerId: x.playerId, amount: x.amount, reason: x.reason }])) };
+    const notices = await db.noticePost.findMany({ where: { realmId: this.realmId }, orderBy: { createdAt: "desc" }, take: CONFIG.noticeLimit });
+    const guildNames = new Map(this.runtime.sim.world.guilds.map((g) => [g.id, g.name]));
+    const chat = await db.chatMessage.findMany({ where: { realmId: this.realmId }, orderBy: { createdAt: "desc" }, take: 3000 });
+    const byChannel = new Map<string, typeof chat>();
+    for (const m of chat) {
+      const list = byChannel.get(m.channel) ?? [];
+      if (list.length < CONFIG.chatHistory) list.push(m);
+      byChannel.set(m.channel, list);
+    }
+    this.runtime.command((sim) => {
+      for (const n of [...notices].reverse()) sim.pushNotice({ id: n.id, guildName: guildNames.get(n.guildSlug) ?? n.guildSlug, text: n.text }, n.guildSlug);
+      for (const [channel, list] of byChannel) sim.loadChat(channel, [...list].reverse().map((m) => ({ from: m.senderName, body: m.body, tone: "person" as const })));
+    });
+  }
+
+  xpOf(playerId: string): number {
+    return totals(this.ledger).get(playerId) ?? 0;
   }
 
   repoFor(nameOrFullName: string): RepoRow | undefined {
@@ -119,6 +185,10 @@ export class RealmHost {
     if (direct) return direct;
     const lower = nameOrFullName.toLowerCase();
     return [...this.repos.values()].find((r) => r.fullName.toLowerCase() === lower || r.name.toLowerCase() === lower);
+  }
+
+  private repoById(id: number): RepoRow | undefined {
+    return [...this.repos.values()].find((r) => r.id === id);
   }
 
   access(playerId: string, opts: { fresh?: boolean } = {}): Promise<PlayerAccess | null> {
@@ -133,87 +203,334 @@ export class RealmHost {
     return repo;
   }
 
+  /* ================= XP_Ledger (Requirement 10) ================= */
+
+  /** New awards for finished work: ledger rows to write in the event's transaction, then XP shown. */
+  private stage(work: FinishedWork[]): { awards: XpAward[]; ops: (tx: Tx) => Promise<unknown>; show: (sim: RealmRuntime["sim"]) => void } {
+    const { ledger, added } = recordAwards(this.ledger, work.map(awardFor));
+    const realmId = this.realmId;
+    return {
+      awards: added,
+      ops: (tx) => (added.length ? tx.xpEvent.createMany({ data: added.map((a) => ({ realmId, eventKey: a.eventKey, playerId: a.playerId, amount: a.amount, reason: a.reason })), skipDuplicates: true }) : Promise.resolve()),
+      show: (sim) => {
+        this.ledger = ledger;
+        const t = totals(ledger);
+        for (const pid of new Set(added.map((a) => a.playerId)))
+          sim.setXp(
+            pid,
+            t.get(pid) ?? 0,
+            added.filter((a) => a.playerId === pid),
+          );
+      },
+    };
+  }
+
   /* ================= Ghosts ================= */
 
-  private async persistGhosts(repoId: number, before: GhostState, after: GhostState): Promise<void> {
-    const { db } = this.deps;
-    const ops = [];
+  private async writeGhosts(tx: Tx, repoId: number, before: GhostState, after: GhostState): Promise<void> {
     for (const [file, run] of Object.entries(after.files)) {
       const prev = before.files[file];
       if (prev && prev.runAt === run.runAt && prev.runId === run.runId) continue;
-      ops.push(
-        db.testFileState.upsert({
-          where: { repoId_testFile: { repoId, testFile: file } },
-          create: { repoId, testFile: file, lastRunAt: BigInt(run.runAt), lastRunId: run.runId },
-          update: { lastRunAt: BigInt(run.runAt), lastRunId: run.runId },
-        }),
-      );
+      await tx.testFileState.upsert({
+        where: { repoId_testFile: { repoId, testFile: file } },
+        create: { repoId, testFile: file, lastRunAt: BigInt(run.runAt), lastRunId: run.runId },
+        update: { lastRunAt: BigInt(run.runAt), lastRunId: run.runId },
+      });
     }
     const goneFiles = Object.keys(before.files).filter((f) => !(f in after.files));
-    if (goneFiles.length) ops.push(db.testFileState.deleteMany({ where: { repoId, testFile: { in: goneFiles } } }));
+    if (goneFiles.length) await tx.testFileState.deleteMany({ where: { repoId, testFile: { in: goneFiles } } });
     const gone = Object.keys(before.ghosts).filter((id) => !(id in after.ghosts));
-    if (gone.length) ops.push(db.ghost.deleteMany({ where: { repoId, testId: { in: gone } } }));
+    if (gone.length) await tx.ghost.deleteMany({ where: { repoId, testId: { in: gone } } });
     for (const g of Object.values(after.ghosts)) {
       if (JSON.stringify(before.ghosts[g.testId]) === JSON.stringify(g)) continue;
       const data = { testFile: g.testFile, message: g.message, claimantId: g.claimantId ?? null, claimedAt: g.claimedAt !== undefined ? new Date(g.claimedAt) : null };
-      ops.push(db.ghost.upsert({ where: { repoId_testId: { repoId, testId: g.testId } }, create: { repoId, testId: g.testId, ...data }, update: data }));
+      await tx.ghost.upsert({ where: { repoId_testId: { repoId, testId: g.testId } }, create: { repoId, testId: g.testId, ...data }, update: data });
     }
-    if (ops.length) await db.$transaction(ops);
   }
 
-  private async commitGhosts(repo: RepoRow, next: GhostState, changes?: Pick<GhostChanges, "risen" | "banished">, after?: (sim: RealmRuntime["sim"]) => void): Promise<void> {
+  private async commitGhosts(repo: RepoRow, next: GhostState, changes?: Pick<GhostChanges, "risen" | "banished">, opts: { work?: FinishedWork[]; after?: (sim: RealmRuntime["sim"]) => void } = {}): Promise<void> {
     const before = this.ghosts.get(repo.id) ?? EMPTY_GHOSTS;
-    if (next !== before) await this.persistGhosts(repo.id, before, next);
+    const xp = this.stage(opts.work ?? []);
+    if (next !== before || xp.awards.length)
+      await this.deps.db.$transaction(async (tx) => {
+        if (next !== before) await this.writeGhosts(tx, repo.id, before, next);
+        await xp.ops(tx);
+      });
     this.ghosts.set(repo.id, next);
     this.runtime.command((sim) => {
       sim.setRepoGhosts(repo.name, Object.values(next.ghosts), changes);
-      after?.(sim);
+      xp.show(sim);
+      opts.after?.(sim);
     });
   }
 
-  /** `POST /api/test-runs`: apply a Test_Run (Requirement 6). */
+  /**
+   * `POST /api/test-runs`. A run on a pull request feeds its Merge_Lich; any other run sets the
+   * Ghosts of the files it covers (Requirements 6 and 8).
+   */
   submitTestRun(playerId: string, run: TestRunInput): Promise<{ skippedFiles: string[] }> {
     return this.queue.run(async () => {
       const repo = await this.requireReader(playerId, run.repo);
+      if (run.prNumber) {
+        const failing = run.results.filter((r) => r.status === "fail").map((r) => r.testId);
+        await this.lichEvent(repo, (s) => applyPrRun(s, { prNumber: run.prNumber!, runId: run.runId, runAt: run.runAt, failing, by: playerId }));
+        return { skippedFiles: [] };
+      }
       const before = this.ghosts.get(repo.id) ?? EMPTY_GHOSTS;
       const res = applyTestRun(before, { runId: run.runId, runAt: run.runAt, testFiles: run.testFiles, results: run.results });
       const next = touchClaims(res.state, playerId, res.changes.appliedFiles, this.now());
-      await this.commitGhosts(repo, next, res.changes);
+      // A claimed Ghost banished is finished work for its claimant (Requirement 10.2).
+      const work: FinishedWork[] = res.changes.banished.filter((g) => g.claimantId).map((g) => ({ kind: "ghost", repo: repo.name, testId: g.testId, runId: run.runId, claimantId: g.claimantId! }));
+      await this.commitGhosts(repo, next, res.changes, { work });
       return { skippedFiles: res.changes.skippedFiles };
     });
   }
 
-  /** Claims from the world go through the queue too (they change enemy state). */
+  /* ================= Gremlins (Requirement 7) ================= */
+
+  private async writeIssues(tx: Tx, repoId: number, before: GremlinState, after: GremlinState): Promise<void> {
+    for (const r of Object.values(after.issues)) {
+      if (JSON.stringify(before.issues[r.number]) === JSON.stringify(r)) continue;
+      const data = {
+        title: r.title,
+        state: r.state,
+        labels: r.labels,
+        roomHint: r.roomHint,
+        url: r.url,
+        updatedAt: BigInt(r.updatedAt),
+        version: r.version,
+        closedBy: r.closedBy ?? null,
+        closedAt: r.closedAt !== undefined ? BigInt(r.closedAt) : null,
+        claimantId: r.claimantId ?? null,
+        claimedAt: r.claimedAt !== undefined ? new Date(r.claimedAt) : null,
+      };
+      await tx.issue.upsert({ where: { repoId_number: { repoId, number: r.number } }, create: { repoId, number: r.number, ...data }, update: data });
+    }
+  }
+
+  private async commitIssues(repo: RepoRow, next: GremlinState, changes?: GremlinChanges, opts: { work?: FinishedWork[]; closers?: Map<number, string>; after?: (sim: RealmRuntime["sim"]) => void } = {}): Promise<void> {
+    const before = this.gremlins.get(repo.id) ?? EMPTY_GREMLINS;
+    const xp = this.stage(opts.work ?? []);
+    if (next !== before || xp.awards.length)
+      await this.deps.db.$transaction(async (tx) => {
+        if (next !== before) await this.writeIssues(tx, repo.id, before, next);
+        await xp.ops(tx);
+      });
+    this.gremlins.set(repo.id, next);
+    this.runtime.command((sim) => {
+      sim.setRepoIssues(repo.name, openIssues(next), changes, opts.closers);
+      xp.show(sim);
+      opts.after?.(sim);
+    });
+  }
+
+  private async playerByLogin(login: string | undefined): Promise<string | undefined> {
+    if (!login) return undefined;
+    const p = await this.deps.db.player.findFirst({ where: { login: { equals: login, mode: "insensitive" } }, select: { id: true } });
+    return p?.id;
+  }
+
+  private async applyIssue(repo: RepoRow, gi: GhIssue): Promise<void> {
+    const before = this.gremlins.get(repo.id) ?? EMPTY_GREMLINS;
+    const ev: IssueEvent = { number: gi.number, title: gi.title, state: gi.state, labels: gi.labels, body: gi.body, url: gi.url, updatedAt: gi.updatedAt, ...(gi.closedBy ? { closedBy: gi.closedBy } : {}), ...(gi.closedAt !== undefined ? { closedAt: gi.closedAt } : {}) };
+    const res = applyIssueEvent(before, ev);
+    if (res.state === before) return;
+    const work: FinishedWork[] = [];
+    const closers = new Map<number, string>();
+    for (const c of res.changes.closed) {
+      // XP goes to the Player who closed it (Requirement 10.2).
+      const pid = await this.playerByLogin(res.state.issues[c.number]?.closedBy);
+      if (!pid) continue;
+      closers.set(c.number, pid);
+      work.push({ kind: "gremlin", repo: repo.name, number: c.number, closedAt: res.state.issues[c.number]?.closedAt ?? gi.updatedAt, playerId: pid });
+    }
+    await this.commitIssues(repo, res.state, res.changes, { work, closers });
+  }
+
+  /** An `issues` webhook. */
+  issueEvent(repoId: number, gi: GhIssue): Promise<void> {
+    return this.queue.run(async () => {
+      const repo = this.repoById(repoId);
+      if (repo) await this.applyIssue(repo, gi);
+    });
+  }
+
+  /* ================= Merge_Liches (Requirement 8) ================= */
+
+  private async writePulls(tx: Tx, repoId: number, before: LichState, after: LichState): Promise<void> {
+    for (const p of Object.values(after.prs)) {
+      if (JSON.stringify(before.prs[p.number]) === JSON.stringify(p)) continue;
+      const data = {
+        title: p.title,
+        state: p.state,
+        toDefault: p.toDefault,
+        headSha: p.headSha,
+        url: p.url,
+        updatedAt: BigInt(p.updatedAt),
+        version: p.version,
+        lastRunAt: p.lastRun ? BigInt(p.lastRun.runAt) : null,
+        lastRunId: p.lastRun?.runId ?? null,
+        failing: p.failing ?? undefined,
+        fallbackChecks: p.fallbackChecks ?? null,
+        hp: p.hp,
+        maxHp: p.maxHp,
+        status: p.status,
+      };
+      await tx.pullRequest.upsert({ where: { repoId_number: { repoId, number: p.number } }, create: { repoId, number: p.number, ...data }, update: data });
+    }
+  }
+
+  private async lichEvent(repo: RepoRow, apply: (s: LichState) => { state: LichState; changes: LichChanges }): Promise<void> {
+    const before = this.lichState.get(repo.id) ?? EMPTY_LICHES;
+    const res = apply(before);
+    if (res.state === before) return;
+    const work: FinishedWork[] = res.changes.damaged.filter((d) => d.by).map((d) => ({ kind: "lich", repo: repo.name, pr: d.pr, runId: d.runId, playerId: d.by!, amount: d.amount }));
+    const xp = this.stage(work);
+    const guilds = this.runtime.sim.world.guilds.filter((g) => g.repos.includes(repo.name));
+    const trophies = res.changes.defeated.flatMap((pr) => guilds.map((g) => ({ guildSlug: g.id, title: `Lich Slayer · ${repo.name} #${pr.number}` })));
+    await this.deps.db.$transaction(async (tx) => {
+      await this.writePulls(tx, repo.id, before, res.state);
+      await xp.ops(tx);
+      if (trophies.length) await tx.trophy.createMany({ data: trophies.map((t) => ({ realmId: this.realmId, ...t })) });
+    });
+    this.lichState.set(repo.id, res.state);
+    this.runtime.command((sim) => {
+      sim.setRepoLiches(repo.name, activeLiches(res.state), res.changes);
+      xp.show(sim);
+      for (const t of trophies) sim.addTrophy(t.guildSlug, t.title);
+    });
+  }
+
+  private prEventOf(repo: RepoRow, p: GhPull) {
+    return { number: p.number, title: p.title, state: p.state, toDefault: p.baseRef === repo.defaultBranch, headSha: p.headSha, url: p.url, updatedAt: p.updatedAt };
+  }
+
+  /** A `pull_request` webhook. */
+  pullEvent(repoId: number, p: GhPull): Promise<void> {
+    return this.queue.run(async () => {
+      const repo = this.repoById(repoId);
+      if (repo) await this.lichEvent(repo, (s) => applyPrEvent(s, this.prEventOf(repo, p)));
+    });
+  }
+
+  /** A completed `check_suite`: failed check runs stand in for Test_Runs (Requirement 8.6). */
+  checkSuiteEvent(repoId: number, suiteId: number, prNumbers: number[]): Promise<void> {
+    return this.queue.run(async () => {
+      const repo = this.repoById(repoId);
+      if (!repo || prNumbers.length === 0) return;
+      const realm = await this.deps.db.realm.findUnique({ where: { id: this.realmId } });
+      if (!realm?.installationId) return;
+      const failed = await this.deps.gh.failedChecks(realm.installationId, repo, suiteId);
+      await this.lichEvent(repo, (s) => applyCheckSuite(s, { prNumbers, failed }));
+    });
+  }
+
+  /** Bring open issues and pull requests in from GitHub (on load and after a sync). */
+  private async importOpenWork(): Promise<void> {
+    const realm = await this.deps.db.realm.findUnique({ where: { id: this.realmId } });
+    if (!realm?.installationId) return;
+    const crypts = new Set(this.runtime.sim.world.guilds.flatMap((g) => g.repos));
+    for (const repo of this.repos.values()) {
+      if (!crypts.has(repo.name)) continue;
+      const issues = await this.deps.gh.openIssues(realm.installationId, repo);
+      for (const gi of issues) await this.applyIssue(repo, gi);
+      // Open here but not on GitHub any more: closed while we weren't listening.
+      const openNow = new Set(issues.map((i) => i.number));
+      for (const r of openIssues(this.gremlins.get(repo.id) ?? EMPTY_GREMLINS))
+        if (!openNow.has(r.number)) await this.applyIssue(repo, { number: r.number, title: r.title, state: "closed", labels: r.labels, body: "", url: r.url, updatedAt: r.updatedAt + 1 });
+      const pulls = await this.deps.gh.openPulls(realm.installationId, repo);
+      for (const p of pulls) await this.lichEvent(repo, (s) => applyPrEvent(s, this.prEventOf(repo, p)));
+      const openPrs = new Set(pulls.map((p) => p.number));
+      for (const pr of Object.values((this.lichState.get(repo.id) ?? EMPTY_LICHES).prs))
+        if (pr.state === "open" && !openPrs.has(pr.number)) await this.lichEvent(repo, (s) => applyPrEvent(s, { number: pr.number, title: pr.title, state: "closed", toDefault: pr.toDefault, headSha: pr.headSha, url: pr.url, updatedAt: pr.updatedAt + 1 }));
+    }
+  }
+
+  /* ================= Events from the world ================= */
+
   private onHostEvent(e: HostEvent): void {
-    void this.queue
-      .run(async () => {
+    void this.queue.run(() => this.handleHostEvent(e)).catch((err) => this.deps.log.error({ err, realm: this.realmId, event: e.kind }, "world event failed"));
+  }
+
+  private async handleHostEvent(e: HostEvent): Promise<void> {
+    const { db } = this.deps;
+    switch (e.kind) {
+      case "claim":
+      case "release": {
         const repo = this.repoFor(e.repo);
         if (!repo) return;
         const before = this.ghosts.get(repo.id) ?? EMPTY_GHOSTS;
         const entityId = `ghost:${repo.name}:${e.testId}`;
         if (e.kind === "claim") {
           const r = claimGhost(before, e.testId, e.playerId, this.now());
-          if (!r.ok) {
-            this.runtime.command((sim) => sim.claimFeedback(e.playerId, entityId, false));
-            return;
-          }
-          await this.commitGhosts(repo, r.state, undefined, (sim) => sim.claimFeedback(e.playerId, entityId, true));
+          if (!r.ok) return this.runtime.command((sim) => sim.claimFeedback(e.playerId, entityId, false));
+          await this.commitGhosts(repo, r.state, undefined, { after: (sim) => sim.claimFeedback(e.playerId, entityId, true) });
         } else {
           const r = releaseGhost(before, e.testId, e.playerId);
           if (r.released) await this.commitGhosts(repo, r.state);
         }
-      })
-      .catch((err) => this.deps.log.error({ err, realm: this.realmId }, "claim failed"));
+        return;
+      }
+      case "claim-issue":
+      case "release-issue": {
+        const repo = this.repoFor(e.repo);
+        if (!repo) return;
+        const before = this.gremlins.get(repo.id) ?? EMPTY_GREMLINS;
+        const entityId = `gremlin:${repo.name}#${e.number}`;
+        if (e.kind === "claim-issue") {
+          const r = claimIssue(before, e.number, e.playerId, this.now());
+          if (!r.ok) return this.runtime.command((sim) => sim.claimFeedback(e.playerId, entityId, false));
+          await this.commitIssues(repo, r.state, undefined, { after: (sim) => sim.claimFeedback(e.playerId, entityId, true) });
+        } else {
+          const next = releaseIssue(before, e.number, e.playerId);
+          if (next !== before) await this.commitIssues(repo, next);
+        }
+        return;
+      }
+      case "chest": {
+        const xp = this.stage([{ kind: "chest", repo: e.repo, playerId: e.playerId }]);
+        if (xp.awards.length) await db.$transaction(async (tx) => void (await xp.ops(tx)));
+        this.runtime.command((sim) => {
+          xp.show(sim);
+          if (!xp.awards.length) sim.notify(e.playerId, { kind: "toast", text: "You've already looted this Crypt's chest.", icon: "xp" });
+        });
+        return;
+      }
+      case "chat": {
+        const player = await db.player.findUnique({ where: { id: e.playerId }, select: { name: true, login: true } });
+        const from = player?.name || player?.login || "Someone";
+        await db.chatMessage.create({ data: { realmId: this.realmId, channel: e.channel, senderName: from, senderId: e.playerId, body: e.body } });
+        this.runtime.command((sim) => sim.postChat(e.areaId, e.channel, { from, body: e.body, tone: "person" }, e.playerId));
+        return;
+      }
+      case "notice": {
+        const row = await db.noticePost.create({ data: { realmId: this.realmId, guildSlug: e.guildId, text: e.text.slice(0, 300) } });
+        const guildName = this.runtime.sim.guildOf(e.guildId)?.name ?? e.guildId;
+        this.runtime.command((sim) => sim.pushNotice({ id: row.id, guildName, text: row.text }, e.guildId));
+        return;
+      }
+      case "trophy": {
+        await db.trophy.create({ data: { realmId: this.realmId, guildSlug: e.guildId, title: e.title.slice(0, 120) } });
+        this.runtime.command((sim) => sim.addTrophy(e.guildId, e.title));
+        return;
+      }
+    }
   }
 
   /** Claims expire after 30 minutes without activity (Requirement 10.1). */
   expire(): Promise<void> {
     return this.queue.run(async () => {
       for (const repo of this.repos.values()) {
-        const before = this.ghosts.get(repo.id);
-        if (!before) continue;
-        const r = expireClaims(before, this.now(), CONFIG.claimTimeoutMs);
-        if (r.expired.length) await this.commitGhosts(repo, r.state);
+        const g = this.ghosts.get(repo.id);
+        if (g) {
+          const r = expireClaims(g, this.now(), CONFIG.claimTimeoutMs);
+          if (r.expired.length) await this.commitGhosts(repo, r.state);
+        }
+        const i = this.gremlins.get(repo.id);
+        if (i) {
+          const next = expireIssueClaims(i, this.now(), CONFIG.claimTimeoutMs);
+          if (next !== i) await this.commitIssues(repo, next);
+        }
       }
     });
   }
@@ -247,6 +564,27 @@ export class RealmHost {
     });
   }
 
+  /* ================= Guild settings (Requirement 13.4) ================= */
+
+  updateGuildSettings(playerId: string, slug: string, s: GuildSettings): Promise<void> {
+    return this.queue.run(async () => {
+      const { db } = this.deps;
+      const guild = await db.guild.findUnique({ where: { realmId_slug: { realmId: this.realmId, slug } }, include: { members: { where: { playerId } } } });
+      if (!guild) throw new HttpError(404, "not_found", "No such Guild.");
+      if (guild.members[0]?.role !== "maintainer") throw new HttpError(403, "not_guildmaster", "Only a Guildmaster (a maintainer of the GitHub team) can change these settings.");
+      await db.guild.update({
+        where: { id: guild.id },
+        data: {
+          ...(s.foyer ? { foyer: s.foyer } : {}),
+          ...(s.openLabels ? { openLabels: s.openLabels } : {}),
+          ...(s.slackUrl !== undefined ? { slackUrl: s.slackUrl } : {}),
+          ...(s.color ? { color: s.color } : {}),
+        },
+      });
+      await this.reloadWorld();
+    });
+  }
+
   /* ================= GitHub changes ================= */
 
   /** Re-sync teams, members, and repositories, then rebuild the world and re-check access (Requirement 2.8). */
@@ -257,6 +595,7 @@ export class RealmHost {
       await syncRealm(this.deps.db, this.deps.gh, realm.installationId);
       await this.reloadWorld();
       await this.refreshAccess();
+      await this.importOpenWork();
     });
   }
 
@@ -268,7 +607,7 @@ export class RealmHost {
       if (!row || row.realmId !== this.realmId || ref !== `refs/heads/${row.defaultBranch}` || !row.realm.installationId) return;
       const changed = await refreshTree(db, gh, row.realm.installationId, repoId);
       if (!changed) return;
-      const repo = { id: row.id, name: row.name, fullName: row.fullName };
+      const repo = this.repoById(repoId) ?? { id: row.id, name: row.name, fullName: row.fullName, defaultBranch: row.defaultBranch, private: row.private };
       let state = this.ghosts.get(repo.id) ?? EMPTY_GHOSTS;
       const banished: GhostChanges["banished"] = [];
       for (const file of changed.removed) {
@@ -286,7 +625,7 @@ export class RealmHost {
     const world = await buildWorld(this.deps.db, this.realmId);
     if (!world) return;
     const rows = await this.deps.db.repo.findMany({ where: { realmId: this.realmId } });
-    this.repos = new Map(rows.map((r) => [r.name, { id: r.id, name: r.name, fullName: r.fullName }]));
+    this.repos = new Map(rows.map((r) => [r.name, { id: r.id, name: r.name, fullName: r.fullName, defaultBranch: r.defaultBranch, private: r.private }]));
     this.runtime.command((sim) => sim.setWorld(world));
   }
 
@@ -298,7 +637,42 @@ export class RealmHost {
         this.runtime.kick(playerId, "You are no longer a member of this organization on GitHub.");
         continue;
       }
-      this.runtime.command((sim) => sim.setAccess(playerId, { guilds: a.guilds, readable: a.readable, guild: a.guilds[0] ?? "" }));
+      this.runtime.command((sim) => sim.setAccess(playerId, { guilds: a.guilds, readable: a.readable, guild: a.guilds[0] ?? "", guildmasterOf: a.guildmasterOf }));
     }
   }
+}
+
+function issueRow(x: { number: number; title: string; state: string; labels: string[]; roomHint: string; url: string; updatedAt: bigint; version: string; closedBy: string | null; closedAt: bigint | null; claimantId: string | null; claimedAt: Date | null }): IssueRec {
+  return {
+    number: x.number,
+    title: x.title,
+    state: x.state === "closed" ? "closed" : "open",
+    labels: x.labels,
+    roomHint: x.roomHint,
+    url: x.url,
+    updatedAt: Number(x.updatedAt),
+    version: x.version,
+    ...(x.closedBy ? { closedBy: x.closedBy } : {}),
+    ...(x.closedAt !== null ? { closedAt: Number(x.closedAt) } : {}),
+    ...(x.claimantId ? { claimantId: x.claimantId, claimedAt: x.claimedAt?.getTime() ?? 0 } : {}),
+  };
+}
+
+function prRow(x: { number: number; title: string; state: string; toDefault: boolean; headSha: string; url: string; updatedAt: bigint; version: string; lastRunAt: bigint | null; lastRunId: string | null; failing: unknown; fallbackChecks: number | null; hp: number; maxHp: number; status: string }): PrRec {
+  return {
+    number: x.number,
+    title: x.title,
+    state: x.state === "merged" ? "merged" : x.state === "closed" ? "closed" : "open",
+    toDefault: x.toDefault,
+    headSha: x.headSha,
+    url: x.url,
+    updatedAt: Number(x.updatedAt),
+    version: x.version,
+    ...(x.lastRunAt !== null && x.lastRunId ? { lastRun: { runAt: Number(x.lastRunAt), runId: x.lastRunId } } : {}),
+    failing: Array.isArray(x.failing) ? (x.failing as string[]) : null,
+    ...(x.fallbackChecks !== null ? { fallbackChecks: x.fallbackChecks } : {}),
+    hp: x.hp,
+    maxHp: x.maxHp,
+    status: (["none", "active", "defeated", "dismissed"].includes(x.status) ? x.status : "none") as PrRec["status"],
+  };
 }

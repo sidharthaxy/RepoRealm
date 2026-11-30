@@ -1,5 +1,5 @@
 import { DEMO_NOW, hashString, REPOS } from "@reporealm/shared";
-import type { GhAccount, GhPermission, GhRepo, GhTeam, GhTreeFile, GhUser, GitHubApi } from "./api.ts";
+import type { GhAccount, GhIssue, GhPermission, GhPull, GhRepo, GhTeam, GhTreeFile, GhUser, GitHubApi } from "./api.ts";
 
 /**
  * A pretend GitHub organization, "crypt-keepers", for tests and for running the server
@@ -12,7 +12,7 @@ export interface FixtureOrg {
   account: GhAccount;
   users: GhUser[];
   teams: (GhTeam & { members: { login: string; role: "member" | "maintainer" }[]; repos: string[] })[];
-  repos: (GhRepo & { files: GhTreeFile[] })[];
+  repos: (GhRepo & { files: GhTreeFile[]; issues: GhIssue[]; pulls: GhPull[]; checks: Record<number, number> })[];
   /** Explicit permissions; team members otherwise read their teams' repositories. */
   permissions: Record<string, Record<string, GhPermission>>;
 }
@@ -21,7 +21,9 @@ const user = (id: number, login: string, name: string): GhUser => ({ id, login, 
 const files = (demo: string) => (REPOS[demo] ?? []).map((f) => ({ path: f.path, bytes: f.bytes, lastModified: f.lastModified }));
 
 export function fixtureOrg(): FixtureOrg {
-  const repo = (id: number, name: string, demo: string) => ({ id, name, fullName: `crypt-keepers/${name}`, defaultBranch: "main", private: true, files: files(demo) });
+  const at = Date.UTC(2026, 10, 20);
+  const issue = (repo: string, number: number, title: string, labels: string[], body = ""): GhIssue => ({ number, title, state: "open", labels, body, url: `https://github.com/crypt-keepers/${repo}/issues/${number}`, updatedAt: at + number });
+  const repo = (id: number, name: string, demo: string, issues: GhIssue[] = []) => ({ id, name, fullName: `crypt-keepers/${name}`, defaultBranch: "main", private: true, files: files(demo), issues, pulls: [] as GhPull[], checks: {} as Record<number, number> });
   return {
     installationId: 4242,
     account: { id: 9001, login: "crypt-keepers", type: "Organization", name: "Crypt Keepers" },
@@ -31,7 +33,15 @@ export function fixtureOrg(): FixtureOrg {
       { id: 502, slug: "api", name: "API", privacy: "closed", members: [{ login: "wren", role: "maintainer" }, { login: "tobias", role: "member" }], repos: ["grimoire-api", "shared-runes"] },
       { id: 503, slug: "night-watch", name: "Night Watch", privacy: "secret", members: [{ login: "oskar", role: "maintainer" }], repos: ["warden"] },
     ],
-    repos: [repo(7001, "spellbook-web", "hollowmere-web"), repo(7002, "grimoire-api", "hollowmere-api"), repo(7003, "shared-runes", "hollowmere-infra"), repo(7004, "warden", "hollowmere-infra")],
+    repos: [
+      repo(7001, "spellbook-web", "hollowmere-web", [
+        issue("spellbook-web", 12, "Lantern flickers in Safari", ["bug", "area:src/components"]),
+        issue("spellbook-web", 15, "Cauldron button has no focus ring", ["good first issue", "size:S"], "The button in src/components/Cauldron.tsx loses its outline."),
+      ]),
+      repo(7002, "grimoire-api", "hollowmere-api", [issue("grimoire-api", 4, "Rate limit returns 500", ["help wanted", "size:M"])]),
+      repo(7003, "shared-runes", "hollowmere-infra"),
+      repo(7004, "warden", "hollowmere-infra"),
+    ],
     permissions: {},
   };
 }
@@ -112,12 +122,12 @@ export class FixtureGitHub implements GitHubApi {
   async teamRepos(installationId: number, _org: string, slug: string): Promise<GhRepo[]> {
     this.check(installationId);
     const t = this.org.teams.find((x) => x.slug === slug);
-    return this.org.repos.filter((r) => t?.repos.includes(r.name)).map(({ files: _f, ...r }) => r);
+    return this.org.repos.filter((r) => t?.repos.includes(r.name)).map((r) => ({ id: r.id, name: r.name, fullName: r.fullName, defaultBranch: r.defaultBranch, private: r.private }));
   }
 
   async installationRepos(installationId: number): Promise<GhRepo[]> {
     this.check(installationId);
-    return this.org.repos.map(({ files: _f, ...r }) => r);
+    return this.org.repos.map((r) => ({ id: r.id, name: r.name, fullName: r.fullName, defaultBranch: r.defaultBranch, private: r.private }));
   }
 
   async permission(installationId: number, repo: GhRepo, login: string): Promise<GhPermission> {
@@ -134,6 +144,25 @@ export class FixtureGitHub implements GitHubApi {
     if (!r) throw new Error("Not Found");
     const sha = (hashString(JSON.stringify(r.files)) >>> 0).toString(16).padStart(8, "0").repeat(5);
     return { sha, files: r.files.map((f) => ({ ...f })) };
+  }
+
+  private repoOf(installationId: number, repo: GhRepo) {
+    this.check(installationId);
+    const r = this.org.repos.find((x) => x.id === repo.id);
+    if (!r) throw new Error("Not Found");
+    return r;
+  }
+
+  async openIssues(installationId: number, repo: GhRepo): Promise<GhIssue[]> {
+    return this.repoOf(installationId, repo).issues.filter((i) => i.state === "open").map((i) => ({ ...i, labels: [...i.labels] }));
+  }
+
+  async openPulls(installationId: number, repo: GhRepo): Promise<GhPull[]> {
+    return this.repoOf(installationId, repo).pulls.filter((p) => p.state === "open").map((p) => ({ ...p }));
+  }
+
+  async failedChecks(installationId: number, repo: GhRepo, suiteId: number): Promise<number> {
+    return this.repoOf(installationId, repo).checks[suiteId] ?? 0;
   }
 }
 

@@ -170,51 +170,51 @@ Conventions:
 
 ### Layer 3 — Gremlins, the Merge Lich, XP, and the social world (2 Dec)
 
-- [ ] 20. Gremlins [P0]
-  - [ ] 20.1 Gremlin reducer and manager (`issues` webhooks, Room placement, `closed_by`)
+- [x] 20. Gremlins [P0]
+  - [x] 20.1 Gremlin reducer and manager (`issues` webhooks, Room placement, `closed_by`)
     - _Requirements: 7.1–7.3_
-  - [ ] 20.2 Write the property test for Gremlins
+  - [x] 20.2 Write the property test for Gremlins
     - **Property 4: Gremlins follow the latest known issue state**
     - **Validates: Requirements 7.1, 7.3**
 
-- [ ] 21. Merge_Lich and the Vault [P0]
-  - [ ] 21.1 Lich reducer (`applyPrRun`, `applyPrWebhook`, `applyCheckSuite`) and manager; Vault seal and open; trophies
+- [x] 21. Merge_Lich and the Vault [P0]
+  - [x] 21.1 Lich reducer (`applyPrRun`, `applyPrWebhook`, `applyCheckSuite`) and manager; Vault seal and open; trophies
     - _Requirements: 8.1–8.6_
-  - [ ] 21.2 Write the property test for Merge_Lich HP
+  - [x] 21.2 Write the property test for Merge_Lich HP
     - **Property 2: Merge_Lich HP is exact and never negative**
     - **Validates: Requirements 8.1, 8.2, 8.3, 8.5**
 
-- [ ] 22. Progress [P0]
-  - [ ] 22.1 XP_Ledger with event keys and insert-if-absent; damage attribution (agent commit claim → commit author); loot chests
+- [x] 22. Progress [P0]
+  - [x] 22.1 XP_Ledger with event keys and insert-if-absent; damage attribution (agent commit claim → commit author); loot chests (for now damage goes to whoever submitted the run; agent commit claims arrive with the MCP server in Layer 4)
     - _Requirements: 10.2–10.5_
-  - [ ] 22.2 Write the property test for XP
+  - [x] 22.2 Write the property test for XP
     - **Property 5: XP is awarded at most once, and only for finished work**
     - **Validates: Requirements 10.2, 10.3, 10.4**
-  - [ ] 22.3 Write the property test for idempotency
+  - [x] 22.3 Write the property test for idempotency
     - **Property 3: Reducers are idempotent**
     - **Validates: Requirements 6.6, 7.3, 9.1, 26.1**
 
-- [ ] 23. Chat [P0]
+- [x] 23. Chat [P0]
   - Channels per Room, Hall, Tavern, and Table; history; limits; Slack link
   - _Requirements: 11.1–11.3_
 
-- [ ] 24. Tavern and discovery [P0]
-  - [ ] 24.1 Encounters with cooldown and entry delay; Adventurer_Card with redaction; Tables with topic signs; emotes and joint high-five; invites; Signal_Flares; Sealed_Chamber; notice board
+- [x] 24. Tavern and discovery [P0]
+  - [x] 24.1 Encounters with cooldown and entry delay; Adventurer_Card with redaction; Tables with topic signs; emotes and joint high-five; invites; Signal_Flares; Sealed_Chamber; notice board
     - _Requirements: 12.2–12.8_
-  - [ ] 24.2 Waystone_Directory with access filtering; Foyers with the velvet rope; knock flow; Guildmaster settings
+  - [x] 24.2 Waystone_Directory with access filtering; Foyers with the velvet rope; knock flow; Guildmaster settings
     - _Requirements: 13.1–13.4_
-  - [ ]* 24.3 Unit tests: encounter pairs, redaction, high-five window
+  - [ ]* 24.3 Unit tests: encounter pairs, redaction, high-five window (encounters and the joint high-five are covered by the Layer 3 integration test; redaction is not yet)
 
-- [ ] 25. Haunted Forest [P0]
-  - [ ] 25.1 `openPool` and `forestCreatures`; Forest manager; Vanquish; Roll_the_Dice on the Server
+- [x] 25. Haunted Forest [P0]
+  - [x] 25.1 `openPool` and `forestCreatures`; Forest manager; Vanquish; Roll_the_Dice on the Server
     - _Requirements: 14.1–14.4_
-  - [ ] 25.2 Write the property test for the Open_Pool
+  - [x] 25.2 Write the property test for the Open_Pool
     - **Property 10: The Forest offers only open, unclaimed, readable work**
     - **Validates: Requirements 14.1**
-  - [ ] 25.3 Blood_Moon_Hunt: start and end, every item visible, leaderboard, results to the notice board and trophy wall; a blood-moon tint in the client [P1]
+  - [x] 25.3 Blood_Moon_Hunt: start and end, every item visible, leaderboard, results to the notice board and trophy wall; a blood-moon tint in the client [P1]
     - _Requirements: 14.5_
 
-- [ ] 26. Layer 3 integration test and checkpoint (local) [P0]
+- [x] 26. Layer 3 integration test and checkpoint (local) [P0]
   - Issue webhook → Gremlin; PR runs → Lich damage and defeat → XP and trophy; lint → spikes; two Players from different Guilds meet in the Tavern, swap cards, high-five; knock at a `knock` Foyer; Roll the Dice
 
 ---

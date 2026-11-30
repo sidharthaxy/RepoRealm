@@ -1,6 +1,6 @@
-// RepoRealm data model. Layer 2 tables: people, Realms and Guilds from GitHub, repositories,
-// Repo_Tokens, Ghosts, lint state, and webhook deliveries. Later layers add Issues, Pull
-// Requests, the XP_Ledger, trophies, and chat in their own migrations.
+// RepoRealm data model. Layer 2: people, Realms and Guilds from GitHub, repositories,
+// Repo_Tokens, Ghosts, lint state, webhook deliveries. Layer 3: issues (Gremlins), pull
+// requests (Merge Liches), the XP_Ledger, trophies, chat, and the notice board.
 //
 // Never stored: positions, location history, time online, activity counts (Requirement 26.5).
 
@@ -41,10 +41,14 @@ model Realm {
   syncedAt        DateTime?
   createdAt       DateTime  @default(now())
 
-  members OrgMember[]
-  guilds  Guild[]
-  repos   Repo[]
-  tokens  RepoToken[]
+  members  OrgMember[]
+  guilds   Guild[]
+  repos    Repo[]
+  tokens   RepoToken[]
+  xp       XpEvent[]
+  trophies Trophy[]
+  chat     ChatMessage[]
+  notices  NoticePost[]
 }
 
 model OrgMember {
@@ -107,6 +111,8 @@ model Repo {
   testFiles TestFileState[]
   ghosts    Ghost[]
   lintFiles LintFile[]
+  issues    Issue[]
+  pulls     PullRequest[]
 
   @@unique([realmId, name])
 }
@@ -185,4 +191,99 @@ model LintFile {
 model ProcessedDelivery {
   deliveryId String   @id
   receivedAt DateTime @default(now())
+}
+
+/// The latest known state of an issue (Gremlin while open). Ordered by GitHub's updated_at.
+model Issue {
+  repoId     Int
+  number     Int
+  title      String
+  state      String // "open" | "closed"
+  labels     String[]
+  roomHint   String
+  url        String
+  updatedAt  BigInt
+  version    String
+  closedBy   String?
+  closedAt   BigInt?
+  claimantId String?
+  claimedAt  DateTime?
+  repo       Repo      @relation(fields: [repoId], references: [id], onDelete: Cascade)
+
+  @@id([repoId, number])
+}
+
+/// A pull request and its Merge Lich (HP from the latest Test_Run for it).
+model PullRequest {
+  repoId         Int
+  number         Int
+  title          String
+  state          String // "open" | "closed" | "merged"
+  toDefault      Boolean
+  headSha        String
+  url            String
+  updatedAt      BigInt
+  version        String
+  lastRunAt      BigInt?
+  lastRunId      String?
+  failing        Json?
+  fallbackChecks Int?
+  hp             Int
+  maxHp          Int
+  status         String // "none" | "active" | "defeated" | "dismissed"
+  repo           Repo    @relation(fields: [repoId], references: [id], onDelete: Cascade)
+
+  @@id([repoId, number])
+}
+
+/// The XP_Ledger: one row per finished piece of work, unique by event key (Requirement 10.3).
+model XpEvent {
+  id        String   @id @default(cuid())
+  realmId   String
+  eventKey  String
+  playerId  String
+  amount    Int
+  reason    String
+  createdAt DateTime @default(now())
+  realm     Realm    @relation(fields: [realmId], references: [id], onDelete: Cascade)
+
+  @@unique([realmId, eventKey])
+  @@index([realmId, playerId])
+}
+
+model Trophy {
+  id        String   @id @default(cuid())
+  realmId   String
+  guildSlug String
+  title     String
+  createdAt DateTime @default(now())
+  realm     Realm    @relation(fields: [realmId], references: [id], onDelete: Cascade)
+
+  @@index([realmId, guildSlug])
+}
+
+/// Chat by channel; only the last 50 per channel are ever read back (Requirement 11.1).
+model ChatMessage {
+  id         String   @id @default(cuid())
+  realmId    String
+  channel    String
+  senderName String
+  senderId   String?
+  body       String
+  createdAt  DateTime @default(now())
+  realm      Realm    @relation(fields: [realmId], references: [id], onDelete: Cascade)
+
+  @@index([realmId, channel, createdAt])
+}
+
+/// Recent wins for the Tavern notice board.
+model NoticePost {
+  id        String   @id @default(cuid())
+  realmId   String
+  guildSlug String
+  text      String
+  createdAt DateTime @default(now())
+  realm     Realm    @relation(fields: [realmId], references: [id], onDelete: Cascade)
+
+  @@index([realmId, createdAt])
 }

@@ -37,7 +37,22 @@ export const ClientActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("decision"), requestId: id, allow: z.boolean() }),
   z.object({ type: z.literal("vanquish"), itemKey: id }),
   z.object({ type: z.literal("encounter:done") }),
-  z.object({ type: z.literal("settings"), encounters: z.boolean() }),
+  z.object({
+    type: z.literal("settings"),
+    encounters: z.boolean().optional(),
+    sealed: z.boolean().optional(),
+    hideLocation: z.boolean().optional(),
+    status: z.string().trim().max(80).optional(),
+    timeZone: z.string().max(60).regex(/^[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+){0,2}$/).optional(),
+  }),
+  z.object({ type: z.literal("topic"), zoneId: id, topic: z.string().trim().min(1).max(40) }),
+  z.object({ type: z.literal("invite"), id }),
+  z.object({ type: z.literal("invite:answer"), inviteId: id, accept: z.boolean() }),
+  z.object({ type: z.literal("flare") }),
+  z.object({ type: z.literal("flare:go"), flareId: id }),
+  z.object({ type: z.literal("knock:answer"), knockId: id, accept: z.boolean() }),
+  z.object({ type: z.literal("hunt:start"), minutes: z.number().int().min(5).max(240) }),
+  z.object({ type: z.literal("hunt:end") }),
   z.object({ type: z.literal("demo"), step: z.number().int().min(0).max(6) }),
   z.object({ type: z.literal("debug:teleport"), x: coord, y: coord }),
   z.object({ type: z.literal("debug:travel"), areaId: id, arrival: id.optional() }),
@@ -48,6 +63,7 @@ export const RequestSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("dice"), size: z.enum(["S", "M", "L"]).optional() }),
   z.object({ kind: z.literal("directory"), q: z.string().max(100).optional() }),
   z.object({ kind: z.literal("card"), id }),
+  z.object({ kind: z.literal("notices") }),
 ]) satisfies z.ZodType<Request>;
 
 /* ---------------- Ingestion (CLI → Server) ---------------- */

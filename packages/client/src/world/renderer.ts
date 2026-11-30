@@ -128,6 +128,13 @@ export class IsoRenderer {
   private camInit = false;
   reducedEffects = false;
   showNames = true;
+  /** A Blood_Moon_Hunt is on in this Forest: everything turns red. */
+  bloodMoon = false;
+
+  /** Rebuild the Area on the next frame (a topic sign changed). */
+  invalidate(): void {
+    this.layoutId = "";
+  }
 
   async init(host: HTMLElement): Promise<void> {
     this.host = host;
@@ -914,7 +921,7 @@ export class IsoRenderer {
     this.updateFlyers(state, dl.weights);
     this.ambient.width = this.viewW + 2;
     this.ambient.height = this.viewH + 2;
-    this.ambient.tint = ambientFor(layout.theme, this.daylit, dl.weights);
+    this.ambient.tint = this.bloodMoon && layout.theme === "forest" ? 0x9a2a3a : ambientFor(layout.theme, this.daylit, dl.weights);
     const clearColor = layout.theme === "forest" ? forestVoid(dl.weights) : ([0.043, 0.039, 0.063, 1] as [number, number, number, number]);
     this.app.renderer.render({ container: this.world, target: this.sceneRT, clear: true, clearColor });
     this.app.renderer.render({ container: this.lightLayer, target: this.lightRT, clear: true, clearColor: [0, 0, 0, 1] });

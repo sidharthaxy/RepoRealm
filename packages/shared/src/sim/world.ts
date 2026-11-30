@@ -21,6 +21,8 @@ export interface WorldGuild {
   motto: string;
   trophies: string[];
   slack: string;
+  /** Labels that put an issue in the Haunted Forest (default `good first issue`, `help wanted`). */
+  openLabels?: string[];
 }
 
 export interface WorldRepo {

@@ -50,6 +50,8 @@ export interface CharacterEntity extends Base {
   seat?: { zone: string; facing: Facing };
   /** Pose a stationary resident holds when idle (a witch casting over her cauldron). */
   idlePose?: Pose;
+  /** In a Sealed_Chamber: focus mode, no social prompts (Requirement 12.7). */
+  sealed?: boolean;
   // Simulation-only fields (stripped from the wire):
   vx: number;
   vy: number;
@@ -78,6 +80,8 @@ export interface GremlinEntity extends Base {
   room: string;
   claimant?: string;
   flip: boolean;
+  /** The issue on GitHub. */
+  url?: string;
 }
 
 export interface LichEntity extends Base {
@@ -88,6 +92,8 @@ export interface LichEntity extends Base {
   hp: number;
   maxHp: number;
   failing: string[];
+  /** The pull request on GitHub. */
+  url?: string;
 }
 
 export interface SpikeEntity extends Base {

@@ -88,6 +88,15 @@ export function describePrompt(game: Game, me: CharacterEntity): Interaction | n
         },
       };
     }
+  // The trophy wall in a Guild Hall (Requirement 10.5).
+  for (const wall of s.layout.backWalls)
+    for (const d of wall.decor) {
+      if (d.kind !== "trophies") continue;
+      const mid = d.at + d.width / 2;
+      const [wx, wy] = wall.side === "j0" ? [mid, 0.6] : [0.6, mid];
+      if (Math.hypot(me.x - wx, me.y - wy) > 2) continue;
+      return { label: "Look at the trophy wall", run: () => ui().set({ panel: { kind: "trophies" } }) };
+    }
   for (const z of s.layout.zones) {
     const pad = z.kind === "table" ? 0.4 : z.kind === "portal" || z.kind === "door" || z.kind === "exit" ? 0.6 : 0.2;
     if (!inZone(z, me.x, me.y, pad)) continue;
@@ -129,7 +138,7 @@ function runZone(game: Game, z: Zone): void {
       game.act({ type: "sit", zoneId: z.id });
       break;
     case "notice":
-      ui().say({ channel: ui().channel, from: "Notice board", body: "Recent wins: Frontend banished 6 Ghosts this week · Backend defeated the Merge Lich on PR #58 · Platform cleared every spike trap in infra.", tone: "system" });
+      ui().set({ panel: { kind: "notices" } });
       break;
     case "vault":
       if (game.state.vaultOpen) ui().toast("The Vault is open: main is green and ready to merge.", "star");

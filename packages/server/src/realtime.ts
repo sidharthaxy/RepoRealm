@@ -68,7 +68,7 @@ export function attachRealtime(http: HttpServer, deps: { env: Env; tokens: Token
       if (!player) return next(new Error("unauthorized"));
       socket.data.claims = claims;
       socket.data.runtime = host.runtime;
-      socket.data.player = { id: player.id, name: player.name || player.login, guild: access.guilds[0] ?? "", guilds: access.guilds, readable: access.readable, isGuest: false };
+      socket.data.player = { id: player.id, name: player.name || player.login, guild: access.guilds[0] ?? "", guilds: access.guilds, readable: access.readable, guildmasterOf: access.guildmasterOf, xp: host.xpOf(player.id), isGuest: false };
       next();
     } catch (err) {
       log.error({ err }, "socket auth failed");

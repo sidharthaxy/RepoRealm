@@ -37,6 +37,8 @@ export interface PlayerInfo {
   readable?: string[];
   isGuest: boolean;
   cls?: ClassName;
+  guildmasterOf?: string[];
+  xp?: number;
 }
 
 export interface RealmRuntimeOptions {
@@ -142,7 +144,7 @@ export class RealmRuntime {
       this.grace.delete(player.id);
     }
     const cls = player.cls ?? "ghost-hunter";
-    this.sim.join({ id: player.id, name: player.name, guild: player.guild, guilds: player.guilds, readable: player.readable, isGuest: player.isGuest, cls, appearance: { cls, seed: player.id } });
+    this.sim.join({ id: player.id, name: player.name, guild: player.guild, guilds: player.guilds, readable: player.readable, isGuest: player.isGuest, cls, appearance: { cls, seed: player.id }, guildmasterOf: player.guildmasterOf, xp: player.xp });
     let set = this.conns.get(player.id);
     if (!set) {
       set = new Set();

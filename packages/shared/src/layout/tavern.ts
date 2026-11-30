@@ -145,7 +145,7 @@ export function generateTavernLayout(realmId: string): AreaLayout {
     );
     b.prop({ kind: "candle", i: t.i + 1, j: t.j });
     b.prop({ kind: "food", i: t.i, j: t.j, variant: 4 + (k % 3) });
-    b.prop({ kind: "sign", i: t.sign[0], j: t.sign[1], label: topic });
+    b.prop({ kind: "sign", i: t.sign[0], j: t.sign[1], label: topic, zone: t.id });
   });
 
   // Corners and the Waystone.

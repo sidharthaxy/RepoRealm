@@ -190,6 +190,7 @@ export class Game {
       visitor: s.visitor,
     };
     this.serverCounts = s.counts;
+    for (const [zoneId, topic] of Object.entries(s.topics ?? {})) this.applyTopic(zoneId, topic);
     this.ready = true;
     this.syncDisplay(0);
     this.interaction = null;
@@ -211,6 +212,13 @@ export class Game {
       selfName: s.self.name,
       selfAppearance: s.self.appearance,
       guildName: s.self.guildName,
+      guildmasterOf: s.self.guildmasterOf ?? [],
+      guildSettings: s.self.guildSettings ?? null,
+      sealed: !!s.self.sealed,
+      slack: s.slack ?? "",
+      trophies: s.trophies ?? [],
+      realmId: s.realmId ?? "demo",
+      hunt: s.hunt ? { ...s.hunt, endsAtLocal: s.hunt.endsAt + this.offset } : null,
       fading: false,
     });
     if (firstArea) this.fx({ kind: "teleport", x: this.me.x, y: this.me.y });
@@ -247,6 +255,14 @@ export class Game {
     for (const k of this.history.keys()) if (k < d.ackInput - 120) this.history.delete(k);
   }
 
+  /** A Table's topic sign (from the host): the zone and its sign prop. */
+  private applyTopic(zoneId: string, topic: string): void {
+    const L = this.state.layout;
+    const z = L.zones.find((x) => x.id === zoneId);
+    if (z) z.topic = topic;
+    for (const p of L.props) if (p.kind === "sign" && p.zone === zoneId) p.label = topic;
+  }
+
   private snapTo(x: number, y: number, fence: number): void {
     this.fence = fence;
     this.me.x = x;
@@ -274,7 +290,7 @@ export class Game {
         s.set({ encounter: n.encounter ? { personId: n.encounter.personId, name: n.encounter.name, guild: n.encounter.guild, cls: n.encounter.cls, appearance: n.encounter.appearance } : null });
         break;
       case "self":
-        s.set({ ...(n.hp !== undefined ? { hp: n.hp } : {}), ...(n.xp !== undefined ? { xp: n.xp } : {}), ...(n.claimed ? { claimed: n.claimed } : {}) });
+        s.set({ ...(n.hp !== undefined ? { hp: n.hp } : {}), ...(n.xp !== undefined ? { xp: n.xp } : {}), ...(n.claimed ? { claimed: n.claimed } : {}), ...(n.sealed !== undefined ? { sealed: n.sealed } : {}) });
         break;
       case "counts":
         this.serverCounts = n.counts;
@@ -297,6 +313,31 @@ export class Game {
         break;
       case "channel":
         s.set({ channel: n.channel });
+        break;
+      case "history": {
+        // Joining a channel shows its last messages; system notes stay.
+        const keep = s.chat.filter((c) => c.channel === "system").slice(-4);
+        s.set({ chat: [] });
+        for (const c of keep) s.say({ channel: c.channel, from: c.from, body: c.body, tone: c.tone });
+        for (const l of n.lines) s.say({ channel: n.channel, from: l.from, body: l.body, tone: l.tone });
+        break;
+      }
+      case "invite":
+        s.set({ invite: n.invite });
+        break;
+      case "flare":
+        s.set({ flare: n.flare });
+        break;
+      case "knock":
+        s.set({ knock: n.knock });
+        break;
+      case "hunt":
+        s.set({ hunt: n.hunt ? { ...n.hunt, endsAtLocal: n.hunt.endsAt + this.offset } : null });
+        break;
+      case "topic":
+        this.applyTopic(n.zoneId, n.topic);
+        this.renderer?.invalidate();
+        s.set({ topicTick: s.topicTick + 1 });
         break;
       case "error":
         if (n.code === "invalid_payload") console.warn("[server]", n.message);

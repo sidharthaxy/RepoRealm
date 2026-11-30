@@ -12,6 +12,7 @@ import type { GitHubApi } from "../github/api.ts";
 import { webhookRoutes } from "../github/webhooks.ts";
 import type { Realms } from "../realms/Realms.ts";
 import { authRoutes } from "./auth.ts";
+import { guildRoutes } from "./guilds.ts";
 import { ingestRoutes } from "./ingest.ts";
 import { bearer, sendError } from "./util.ts";
 
@@ -39,7 +40,7 @@ export function createApp(deps: AppDeps) {
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
   app.use(helmet());
-  app.use(cors({ origin: env.origins, methods: ["GET", "POST", "DELETE"], maxAge: 600 }));
+  app.use(cors({ origin: env.origins, methods: ["GET", "POST", "PATCH", "DELETE"], maxAge: 600 }));
 
   // Webhooks verify the raw body, so they come before the JSON parser.
   if (db) app.use(webhookRoutes({ db, realms, secret: env.webhookSecret, log }));
@@ -59,6 +60,7 @@ export function createApp(deps: AppDeps) {
   });
 
   if (db && gh) app.use(authRoutes({ env, tokens, db, gh, realms, device: deps.device, loginCodes: deps.loginCodes, log }));
+  if (db && gh) app.use(guildRoutes({ tokens, realms, log }));
   else {
     app.get("/auth/github/login", (_req, res) => {
       res.redirect(302, `${env.clientUrl}/?login_error=not_configured`);

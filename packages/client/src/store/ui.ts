@@ -1,5 +1,6 @@
 import type { Entry } from "../net/connect.ts";
 import type { Me } from "../net/account.ts";
+import type { Hunt, Invite, Knock } from "@reporealm/shared";
 import type { Appearance, AreaKind, ClassName } from "@reporealm/shared";
 import { create } from "zustand";
 
@@ -10,6 +11,9 @@ export type Panel =
   | { kind: "bounty" }
   | { kind: "settings" }
   | { kind: "emotes" }
+  | { kind: "notices" }
+  | { kind: "trophies" }
+  | { kind: "topic"; zoneId: string }
   | null;
 
 export interface Toast {
@@ -103,6 +107,23 @@ interface UiState {
   selfName: string;
   selfAppearance: Appearance;
   guildName: string;
+  /** Social prompts from the host. */
+  invite: Invite | null;
+  flare: Invite | null;
+  knock: Knock | null;
+  /** A Blood_Moon_Hunt in this Area's Guild; `endsAt` in game seconds. */
+  hunt: (Hunt & { endsAtLocal: number }) | null;
+  /** The Hall's Slack link, if its Guild set one. */
+  slack: string;
+  guildmasterOf: string[];
+  guildSettings: { foyer: "open" | "knock" | "hidden"; openLabels: string[]; slack: string } | null;
+  /** Bumped when a Table topic changes, so seated UI re-renders. */
+  topicTick: number;
+  sealed: boolean;
+  /** The current Hall's trophy wall. */
+  trophies: string[];
+  /** Which Realm the world is (`demo` or `gh-…`). */
+  realmId: string;
   /** Where the world comes from: the Server, or the offline demo. */
   connection: "connecting" | "online" | "reconnecting" | "offline" | "expired";
   set: (p: Partial<UiState>) => void;
@@ -117,6 +138,17 @@ let chatId = 1;
 export const useUi = create<UiState>((set) => ({
   screen: "title",
   entry: null,
+  invite: null,
+  flare: null,
+  knock: null,
+  hunt: null,
+  slack: "",
+  guildmasterOf: [],
+  guildSettings: null,
+  topicTick: 0,
+  sealed: false,
+  trophies: [],
+  realmId: "demo",
   me: null,
   meStatus: "unknown",
   notice: null,

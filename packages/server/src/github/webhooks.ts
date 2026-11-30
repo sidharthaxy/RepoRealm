@@ -3,6 +3,7 @@ import express, { type Router } from "express";
 import type { Logger } from "pino";
 import type { Db } from "../db.ts";
 import type { Realms } from "../realms/Realms.ts";
+import { issueFrom, pullFrom } from "./octokit.ts";
 import { realmIdFor } from "./sync.ts";
 
 /** `X-Hub-Signature-256` is `sha256=` + the hex HMAC of the raw body. */
@@ -23,6 +24,10 @@ interface Payload {
   repository?: { id: number; owner?: { id: number } };
   organization?: { id: number };
   ref?: string;
+  sender?: { login: string };
+  issue?: Parameters<typeof issueFrom>[0] & { pull_request?: unknown };
+  pull_request?: Parameters<typeof pullFrom>[0];
+  check_suite?: { id: number; status?: string; pull_requests?: { number: number }[] };
 }
 
 /**
@@ -92,8 +97,21 @@ export function webhookRoutes(deps: { db: Db; realms: Realms; secret: string | n
         const realmId = repo?.realmId ?? (payload.repository.owner ? realmIdFor(payload.repository.owner.id) : "");
         const host = repo ? await realms.host(realmId) : null;
         await host?.push(payload.repository.id, payload.ref);
+      } else if ((event === "issues" || event === "pull_request" || event === "check_suite") && payload.repository) {
+        const repo = await db.repo.findUnique({ where: { id: payload.repository.id } });
+        const host = repo ? await realms.host(repo.realmId) : null;
+        if (!host || !repo) return;
+        if (event === "issues" && payload.issue && !payload.issue.pull_request) {
+          const gi = issueFrom(payload.issue);
+          // The webhook's sender closed it; the REST field closed_by isn't in webhook payloads.
+          if (gi.state === "closed" && !gi.closedBy && payload.sender) gi.closedBy = payload.sender.login;
+          await host.issueEvent(repo.id, gi);
+        } else if (event === "pull_request" && payload.pull_request) {
+          await host.pullEvent(repo.id, pullFrom(payload.pull_request));
+        } else if (event === "check_suite" && payload.check_suite && payload.action === "completed") {
+          await host.checkSuiteEvent(repo.id, payload.check_suite.id, (payload.check_suite.pull_requests ?? []).map((p) => p.number));
+        }
       } else {
-        // issues, pull_request, check_suite: Gremlins and the Merge Lich (next layer).
         log.debug({ event, delivery }, "webhook ignored");
       }
     } catch (err) {

@@ -28,6 +28,46 @@ export interface SelfInfo {
   isGuest: boolean;
   /** Position fence: bumped whenever the host moves the Player itself (see `InputMsg.fence`). */
   fence: number;
+  /** Guilds this Player leads (Guildmaster settings, Blood_Moon_Hunts). */
+  guildmasterOf: string[];
+  /** The primary Guild's current settings, for a Guildmaster to edit. */
+  guildSettings?: { foyer: "open" | "knock" | "hidden"; openLabels: string[]; slack: string };
+  sealed: boolean;
+}
+
+export interface ChatLine {
+  from: string;
+  body: string;
+  tone: "person" | "familiar" | "system";
+}
+
+export interface Invite {
+  id: string;
+  fromId: string;
+  fromName: string;
+  /** Where the inviter is, e.g. "in the Tavern". */
+  place: string;
+}
+
+export interface Knock {
+  id: string;
+  fromId: string;
+  fromName: string;
+  guildName: string;
+}
+
+export interface Hunt {
+  guildId: string;
+  guildName: string;
+  /** Host time (seconds) when it ends. */
+  endsAt: number;
+  leaderboard: { name: string; count: number }[];
+}
+
+export interface Notice {
+  id: string;
+  guildName: string;
+  text: string;
 }
 
 /** Sent on every Transition and on request: everything the Client needs to draw the Area. */
@@ -47,6 +87,15 @@ export interface AreaSnapshot {
   visitor: boolean;
   /** Guild-wide enemy counts for the HUD outside Crypts. */
   counts: Counts;
+  /** Table topics that differ from the layout's signs. */
+  topics: Record<string, string>;
+  /** The Guild's Slack link, shown in its Hall when set. */
+  slack?: string;
+  /** A Blood_Moon_Hunt running for this Area's Guild. */
+  hunt?: Hunt | null;
+  /** The Hall's trophy wall. */
+  trophies?: string[];
+  realmId: string;
 }
 
 /** [id, x, y, view (0 front, 1 back), flip (0/1), pose] */
@@ -88,7 +137,14 @@ export type Notify =
   | { kind: "chat"; channel: string; from: string; body: string; tone: "person" | "familiar" | "system" }
   | { kind: "permission"; request: PermissionPrompt | null }
   | { kind: "encounter"; encounter: EncounterPrompt | null }
-  | { kind: "self"; hp?: number; xp?: number; claimed?: string[] }
+  | { kind: "self"; hp?: number; xp?: number; claimed?: string[]; sealed?: boolean }
+  /** The last messages of a channel, sent when the Player joins it. */
+  | { kind: "history"; channel: string; lines: ChatLine[] }
+  | { kind: "invite"; invite: Invite | null }
+  | { kind: "flare"; flare: Invite | null }
+  | { kind: "knock"; knock: Knock | null }
+  | { kind: "topic"; zoneId: string; topic: string }
+  | { kind: "hunt"; hunt: Hunt | null }
   | { kind: "counts"; counts: Counts }
   | { kind: "fx"; fx: Omit<FxEvent, "at"> }
   | { kind: "demoStep"; step: number }
@@ -117,7 +173,15 @@ export type ClientAction =
   | { type: "decision"; requestId: string; allow: boolean }
   | { type: "vanquish"; itemKey: string }
   | { type: "encounter:done" }
-  | { type: "settings"; encounters: boolean }
+  | { type: "settings"; encounters?: boolean; sealed?: boolean; hideLocation?: boolean; status?: string; timeZone?: string }
+  | { type: "topic"; zoneId: string; topic: string }
+  | { type: "invite"; id: string }
+  | { type: "invite:answer"; inviteId: string; accept: boolean }
+  | { type: "flare" }
+  | { type: "flare:go"; flareId: string }
+  | { type: "knock:answer"; knockId: string; accept: boolean }
+  | { type: "hunt:start"; minutes: number }
+  | { type: "hunt:end" }
   | { type: "demo"; step: number }
   /** Development and offline tools: refused by a production Server. */
   | { type: "debug:teleport"; x: number; y: number }
@@ -190,13 +254,14 @@ export interface Card {
   xp?: number;
 }
 
-export type Request = { kind: "board" } | { kind: "dice"; size?: "S" | "M" | "L" } | { kind: "directory"; q?: string } | { kind: "card"; id: string };
+export type Request = { kind: "board" } | { kind: "dice"; size?: "S" | "M" | "L" } | { kind: "directory"; q?: string } | { kind: "card"; id: string } | { kind: "notices" };
 
 export interface ResponseOf {
   board: PoolItem[];
   dice: PoolItem | null;
   directory: Directory;
   card: Card | null;
+  notices: Notice[];
 }
 
 /** Socket.io event maps. */

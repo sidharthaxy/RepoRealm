@@ -132,6 +132,8 @@ export interface Prop {
   connect?: number;
   label?: string;
   color?: string;
+  /** The Table zone a topic sign belongs to. */
+  zone?: string;
   /** Crypt Room id this prop belongs to (torches use it for Room health). */
   room?: string;
 }

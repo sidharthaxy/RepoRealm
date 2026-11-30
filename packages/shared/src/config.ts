@@ -20,6 +20,14 @@ export const CONFIG = {
 
   chatHistory: 50,
   chatMaxLen: 500,
+  /** At most this many messages per Player in `chatWindowMs`. */
+  chatBurst: 5,
+  chatWindowMs: 10_000,
+  inviteTtlMs: 2 * 60_000,
+  flareTtlMs: 5 * 60_000,
+  /** Two Players high-fiving each other within this window (and 1.5 tiles) get a joint high-five. */
+  jointHighFiveMs: 3_000,
+  noticeLimit: 30,
 
   playerMaxHp: 100,
   spikeDamage: 5,
@@ -31,9 +39,9 @@ export const CONFIG = {
   XP_CHEST: 5,
   startingXp: 465,
 
-  encounterRange: 2.1,
-  encounterClearRange: 3.4,
-  encounterCooldownMs: 90_000,
+  encounterRange: 3,
+  encounterClearRange: 4.2,
+  encounterCooldownMs: 10 * 60_000,
   encounterEntryDelayMs: 3_600,
 
   knockTimeoutMs: 120_000,

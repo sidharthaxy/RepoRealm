@@ -5,6 +5,7 @@ import { loadPixelFont } from "../forge/text.ts";
 import { useUi } from "../store/ui.ts";
 import { IsoRenderer } from "../world/renderer.ts";
 import { ActionBar, AreaBanner, Counters, Prompt, RoomLabel, Toasts, TopLeft } from "./Hud.tsx";
+import { HallLinks, HuntBanner, NoticesPanel, SeatBar, SocialPrompts, TopicPanel, TrophiesPanel } from "./Social.tsx";
 import { BountyPanel, CardPanel, ChatPanel, DemoGuide, DirectoryPanel, EmotePanel, EncounterPrompt, InspectPanel, PermissionPrompt, SettingsPanel } from "./Panels.tsx";
 
 let renderer: IsoRenderer | null = null;
@@ -49,6 +50,11 @@ export function WorldView() {
       cancelled = true;
     };
   }, []);
+
+  // Presence settings the Server enforces (Requirements 12.2, 13.1).
+  useEffect(() => {
+    if (ready) game.act({ type: "settings", encounters: settings.encounters, hideLocation: !settings.shareLocation, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+  }, [settings.encounters, settings.shareLocation, ready]);
 
   useEffect(() => {
     if (!renderer) return;
@@ -155,6 +161,10 @@ export function WorldView() {
           <Prompt />
           <EncounterPrompt />
           <PermissionPrompt />
+          <SocialPrompts />
+          <HuntBanner />
+          <HallLinks />
+          <SeatBar />
           <ChatPanel />
           <ActionBar />
           <AreaBanner />
@@ -164,6 +174,9 @@ export function WorldView() {
           {panel?.kind === "bounty" && <BountyPanel />}
           {panel?.kind === "settings" && <SettingsPanel />}
           {panel?.kind === "emotes" && <EmotePanel />}
+          {panel?.kind === "notices" && <NoticesPanel />}
+          {panel?.kind === "trophies" && <TrophiesPanel />}
+          {panel?.kind === "topic" && <TopicPanel zoneId={panel.zoneId} />}
         </div>
       )}
       <div className="pointer-events-none absolute inset-0 bg-void transition-opacity duration-300" style={{ opacity: fading || !ready ? 1 : 0 }} />

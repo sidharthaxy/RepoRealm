@@ -2,6 +2,10 @@ import { canEnter, canSeeGuild, type AccessFacts, type AccessTarget } from "../a
 import { CONFIG } from "../config.ts";
 import { GHOSTS, ISSUES, LINT, PRS, RESIDENTS, SCRIPTED_GHOST, type DemoGhost, type DemoIssue, type DemoPerson } from "../demo/data.ts";
 import { applyTestRun, claimGhost, EMPTY_GHOSTS, releaseGhost, type GhostChanges, type GhostRec, type GhostState } from "../domain/ghosts.ts";
+import { FOREST_EPOCH_MS, forestCreatures, openPool } from "../domain/forest.ts";
+import type { GremlinChanges, IssueRec } from "../domain/gremlins.ts";
+import type { LichChanges, PrRec } from "../domain/lich.ts";
+import type { XpAward } from "../domain/progress.ts";
 import type { Appearance, BubbleKind, CharacterEntity, ChestEntity, CreatureEntity, Entity, FamiliarEntity, FxKind, GhostEntity, GremlinEntity, LichEntity, SpikeEntity } from "../entities.ts";
 import { hashString } from "../hash.ts";
 import { findRoomForFile, generateCryptLayout, roomSlot } from "../layout/crypt.ts";
@@ -10,11 +14,11 @@ import { generateHallLayout } from "../layout/hall.ts";
 import { generateTavernLayout } from "../layout/tavern.ts";
 import { moveCircle, MOVE, type WalkGrid } from "../physics/movement.ts";
 import { findPath } from "../physics/path.ts";
-import type { AreaSnapshot, Card, ClientAction, Counts, Directory, InputMsg, Notify, PoolItem, Request, ResponseOf } from "../protocol.ts";
+import type { AreaSnapshot, Card, ChatLine, ClientAction, Counts, Directory, Hunt, InputMsg, Invite, Knock, Notice, Notify, PoolItem, Request, ResponseOf } from "../protocol.ts";
 import type { AreaLayout, AreaRef, ClassName, Zone } from "../types.ts";
 import { FamiliarBrain } from "./familiar.ts";
 import { runDemoStep } from "./script.ts";
-import { applySeatFacing, faceVelocity, nearestFree, shortTest, sizeOf, stepAlong } from "./util.ts";
+import { applySeatFacing, faceVelocity, nearestFree, shortTest, stepAlong } from "./util.ts";
 import { demoWorld, type WorldDef, type WorldGuild, type WorldRepo } from "./world.ts";
 
 export interface SimPlayer {
@@ -47,6 +51,17 @@ export interface SimPlayer {
   channel: string;
   admitted: Set<string>;
   familiar: FamiliarBrain;
+  guildmasterOf: string[];
+  sealed: boolean;
+  hideLocation: boolean;
+  status: string;
+  timeZone?: string;
+  /** The Crypt Room the Player stands in ("" outside Crypts): its chat channel. */
+  room: string;
+  /** Times of recent chat messages (rate limit). */
+  chatTimes: number[];
+  highFiveWith?: string;
+  highFiveAt: number;
 }
 
 export interface AreaState {
@@ -57,6 +72,8 @@ export interface AreaState {
   visitorGrid?: WalkGrid;
   chatterAt: number;
   chatterIdx: number;
+  /** Table topics changed by Players (the layout keeps the defaults). */
+  topics: Map<string, string>;
 }
 
 /** A message from the simulation to its host, addressed to a Player, an Area, or everyone. */
@@ -68,8 +85,17 @@ export type Outbound =
   /** A state-changing request the host must run through the Realm's Event_Queue (persistent Realms). */
   | { to: "host"; event: HostEvent };
 
-/** Enemy changes a persistent Realm makes through its Event_Queue, never in the simulation. */
-export type HostEvent = { kind: "claim" | "release"; playerId: string; repo: string; testId: string };
+/**
+ * State changes a persistent Realm makes through its Event_Queue (persist, then command),
+ * never in the simulation: Claims, chests, chat, notices, and trophies.
+ */
+export type HostEvent =
+  | { kind: "claim" | "release"; playerId: string; repo: string; testId: string }
+  | { kind: "claim-issue" | "release-issue"; playerId: string; repo: string; number: number }
+  | { kind: "chest"; playerId: string; repo: string }
+  | { kind: "chat"; playerId: string; areaId: string; channel: string; body: string }
+  | { kind: "notice"; guildId: string; text: string }
+  | { kind: "trophy"; guildId: string; title: string };
 
 export interface RealmSimOptions {
   /** Randomness for Roll the Dice only. Reducers and generators never use it. */
@@ -105,10 +131,20 @@ export class RealmSim {
   readonly areas = new Map<string, AreaState>();
   readonly outbox: Outbound[] = [];
   readonly ghosts = new Map<string, GhostEntity>();
-  readonly issues = new Map<string, DemoIssue & { claimant?: string }>();
+  readonly issues = new Map<string, DemoIssue & { claimant?: string; url?: string }>();
   readonly people = new Map<string, DemoPerson>();
   /** Lint error counts per repository and file (Spike_Traps). */
   readonly spikes = new Map<string, Map<string, number>>();
+  /** Merge_Liches of persistent Realms, by `repo#pr` (the Demo_Realm keeps its one `lich`). */
+  readonly liches = new Map<string, LichEntity>();
+  readonly chatLog = new Map<string, ChatLine[]>();
+  notices: Notice[] = [];
+  private invites = new Map<string, { fromId: string; toId: string; until: number }>();
+  private flares = new Map<string, { fromId: string; areaId: string; x: number; y: number; until: number }>();
+  private knocks = new Map<string, { fromId: string; guildId: string; until: number }>();
+  private hunts = new Map<string, { endsAt: number; counts: Map<string, number> }>();
+  private idSeq = 0;
+  private forestEpoch = 0;
   readonly where = new Map<string, string>();
   lich: LichEntity | null = null;
   vaultOpen = false;
@@ -194,6 +230,7 @@ export class RealmSim {
     for (const p of this.players.values()) occupied.add(p.areaId);
     for (const areaId of occupied) this.tickArea(this.area(areaId), dt);
     for (const p of [...this.players.values()]) this.tickPlayer(p, dt);
+    this.tickSocial();
     if (!this.world.isDemo) return;
     if (this.time >= this.nextReset) {
       this.nextReset = this.time + CONFIG.demoResetMs / 1000;
@@ -204,6 +241,29 @@ export class RealmSim {
     if (this.time >= this.nextAmbient && this.players.size > 0) {
       this.nextAmbient = this.time + 40;
       this.ambient();
+    }
+  }
+
+  /** Expiring invites, flares, knocks, and hunts; Forest epochs. */
+  private tickSocial(): void {
+    const t = this.time;
+    for (const [id, inv] of this.invites)
+      if (inv.until < t) {
+        this.invites.delete(id);
+        this.notify(inv.toId, { kind: "invite", invite: null });
+      }
+    for (const [id, f] of this.flares) if (f.until < t) this.flares.delete(id);
+    for (const [id, k] of this.knocks)
+      if (k.until < t) {
+        this.knocks.delete(id);
+        for (const q of this.players.values()) if (q.guilds.includes(k.guildId)) this.notify(q.id, { kind: "knock", knock: null });
+        this.notify(k.fromId, { kind: "toast", text: `Nobody answered at the ${this.guildOf(k.guildId)?.name ?? ""} Foyer.`, icon: "door" });
+      }
+    for (const [g, h] of this.hunts) if (h.endsAt <= t) this.endHunt(g);
+    const epoch = Math.floor((t * 1000) / FOREST_EPOCH_MS);
+    if (epoch !== this.forestEpoch) {
+      this.forestEpoch = epoch;
+      this.syncForestAll();
     }
   }
 
@@ -263,6 +323,7 @@ export class RealmSim {
     p.familiar.update(dt);
     this.checkZones(p, me, a);
     if (this.players.get(p.id)?.areaId !== a.id) return;
+    this.roomChannel(p, me, a);
     this.checkEncounters(p, me, a);
     this.checkSpikes(p, me, a, dt);
   }
@@ -313,7 +374,7 @@ export class RealmSim {
     let a = this.areas.get(areaId);
     if (a) return a;
     const layout = this.layout(areaId);
-    a = { id: areaId, layout, entities: new Map(), chatterAt: 6, chatterIdx: 0 };
+    a = { id: areaId, layout, entities: new Map(), chatterAt: 6, chatterIdx: 0, topics: new Map() };
     if (layout.kind === "hall") {
       const solid = [...layout.solid];
       for (const p of layout.props) if (p.kind === "rope") solid[Math.floor(p.j) * layout.w + Math.floor(p.i)] = 1;
@@ -393,7 +454,7 @@ export class RealmSim {
     }
     if (kind === "crypt") {
       this.syncCryptEnemies(id);
-      if (this.lich && this.lich.repo === id) this.placeLich(a);
+      this.placeLich(a);
       const spot = this.chestSpots.get(a.id);
       if (spot) {
         const c: ChestEntity = { id: `chest:${id}`, kind: "chest", x: spot.x, y: spot.y, opened: false };
@@ -408,11 +469,30 @@ export class RealmSim {
   }
 
   private placeLich(a: AreaState): void {
-    if (!this.lich) return;
-    const vault = a.layout.zones.find((z) => z.kind === "vault")!;
-    this.lich.x = vault.i + 1.5;
-    this.lich.y = vault.j + 2.2;
-    a.entities.set(this.lich.id, this.lich);
+    const repo = a.id.slice(6);
+    const here = this.allLiches().filter((l) => l.repo === repo);
+    const vault = a.layout.zones.find((z) => z.kind === "vault");
+    if (!vault) return;
+    for (const [eid, e] of a.entities) if (e.kind === "lich" && !here.includes(e)) a.entities.delete(eid);
+    here.forEach((l, k) => {
+      // The first Lich guards the Vault; more stand beside it.
+      l.x = vault.i + 1.5 + (k === 0 ? 0 : (k % 2 ? -1.6 : 1.6) * Math.ceil(k / 2));
+      l.y = vault.j + 2.2 + (k === 0 ? 0 : 0.6);
+      a.entities.set(l.id, l);
+    });
+  }
+
+  /** Every active Merge_Lich: the demo's, or a persistent Realm's. */
+  allLiches(): LichEntity[] {
+    return this.world.isDemo ? (this.lich ? [this.lich] : []) : [...this.liches.values()];
+  }
+
+  /** The Vault of a Crypt is open while no Merge_Lich stands in it (Requirement 8.4). */
+  vaultOpenIn(areaId: string): boolean {
+    if (this.world.isDemo) return this.vaultOpen;
+    if (!areaId.startsWith("crypt:")) return false;
+    const repo = areaId.slice(6);
+    return !this.allLiches().some((l) => l.repo === repo);
   }
 
   /** Rebuild Ghost, Gremlin, and Spike entities of a Crypt from realm state. */
@@ -434,9 +514,10 @@ export class RealmSim {
     }
     for (const is of this.issues.values()) {
       if (is.repo !== repo) continue;
-      const room = layout.rooms.find((r) => r.id === is.room) ?? layout.rooms[0]!;
+      // The Room an issue names (a folder or a file), else the Lobby (Requirement 7.2).
+      const room = layout.rooms.find((r) => r.id === is.room) ?? findRoomForFile(layout.rooms, `${is.room}/_`) ?? layout.rooms[0]!;
       const pos = roomSlot(layout, room.id, `issue:${is.number}`, taken);
-      const e: GremlinEntity = { id: `gremlin:${repo}#${is.number}`, kind: "gremlin", x: pos.x, y: pos.y, repo, number: is.number, title: is.title, labels: is.labels, room: room.id, claimant: is.claimant, flip: is.number % 2 === 0 };
+      const e: GremlinEntity = { id: `gremlin:${repo}#${is.number}`, kind: "gremlin", x: pos.x, y: pos.y, repo, number: is.number, title: is.title, labels: is.labels, room: room.id, claimant: is.claimant, flip: is.number % 2 === 0, ...(is.url ? { url: is.url } : {}) };
       m.set(e.id, e);
     }
     for (const [file, errors] of [...(this.spikes.get(repo) ?? new Map<string, number>())].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))) {
@@ -451,7 +532,7 @@ export class RealmSim {
 
   /* ================= Players ================= */
 
-  join(input: { id: string; name: string; guild: string; guilds?: string[]; readable?: string[]; isGuest: boolean; appearance?: Appearance; cls?: ClassName }): SimPlayer {
+  join(input: { id: string; name: string; guild: string; guilds?: string[]; readable?: string[]; isGuest: boolean; appearance?: Appearance; cls?: ClassName; guildmasterOf?: string[]; xp?: number }): SimPlayer {
     const existing = this.players.get(input.id);
     if (existing) return existing;
     const guilds = input.guilds ?? (input.guild ? [input.guild] : []);
@@ -469,7 +550,8 @@ export class RealmSim {
       areaId: "",
       visitor: false,
       hp: CONFIG.playerMaxHp,
-      xp: CONFIG.startingXp,
+      // Guests start with demo XP; GitHub Players see their ledger total.
+      xp: input.xp ?? CONFIG.startingXp,
       claimed: new Set(),
       lastSeq: 0,
       fence: 0,
@@ -482,6 +564,14 @@ export class RealmSim {
       channel: "",
       admitted: new Set(),
       familiar: null as unknown as FamiliarBrain,
+      // In the demo every Guest leads their Guild, so they can try Guildmaster things.
+      guildmasterOf: input.guildmasterOf ?? (this.world.isDemo ? [input.guild] : []),
+      sealed: false,
+      hideLocation: false,
+      status: "",
+      room: "",
+      chatTimes: [],
+      highFiveAt: -1e9,
     };
     p.familiar = new FamiliarBrain(this, p);
     this.players.set(p.id, p);
@@ -536,10 +626,15 @@ export class RealmSim {
       this.notify(p.id, { kind: "encounter", encounter: null });
     }
     const [kind, id] = areaId.split(":") as [string, string];
-    p.channel = kind === "crypt" ? `#${id}` : kind === "hall" ? `#${id}-hall` : kind === "tavern" ? "#tavern" : `#${id}-forest`;
+    p.room = "";
+    me.sealed = p.sealed || undefined;
+    this.setChannel(p, kind === "crypt" ? `#${id}/lobby` : kind === "hall" ? `#${id}-hall` : kind === "tavern" ? "#tavern" : `#${id}-forest`);
     // Real Realms get Familiars from the Familiar_Bridge (Layer 4), not the demo brain.
     if (this.world.isDemo) p.familiar.onArea(a, spot);
-    if (kind === "forest") this.syncForest(id);
+    if (kind === "forest") {
+      this.syncForest(id);
+      this.notify(p.id, { kind: "hunt", hunt: this.huntInfo(id) });
+    }
     this.where.set(p.id, areaId);
     this.outbox.push({ to: "transfer", id: p.id });
     this.areaFx(areaId, "teleport", spot.x, spot.y);
@@ -589,8 +684,7 @@ export class RealmSim {
   private knock(p: SimPlayer, guildId: string): void {
     const g = this.guildOf(guildId)!;
     if (!this.world.isDemo) {
-      // Real knocks need a Guild member to answer (Requirement 13.3); that flow comes with the social layer.
-      this.notify(p.id, { kind: "toast", text: `The ${g.name} Guild only admits visitors who knock, and nobody can answer yet.`, icon: "door" });
+      this.realKnock(p, guildId);
       return;
     }
     const answerer = this.world.people.find((x) => x.guild === guildId && x.guildmaster) ?? this.world.people.find((x) => x.guild === guildId);
@@ -709,7 +803,7 @@ export class RealmSim {
   /* ================= Social ================= */
 
   private checkEncounters(p: SimPlayer, me: CharacterEntity, a: AreaState): void {
-    if (a.layout.kind !== "tavern" || !p.encounters) return;
+    if (a.layout.kind !== "tavern" || !p.encounters || p.sealed) return;
     const t = this.time;
     if (p.encounterWith) {
       const other = a.entities.get(p.encounterWith);
@@ -724,7 +818,8 @@ export class RealmSim {
       if ((e.kind !== "npc" && e.kind !== "player") || e.id === p.id || e.guild === "resident") continue;
       if (Math.hypot(e.x - me.x, e.y - me.y) > CONFIG.encounterRange) continue;
       if ((p.encounterSeen.get(e.id) ?? -1e9) > t - CONFIG.encounterCooldownMs / 1000) continue;
-      if (e.kind === "player" && !this.players.get(e.id)?.encounters) continue;
+      const other = e.kind === "player" ? this.players.get(e.id) : undefined;
+      if (e.kind === "player" && (!other?.encounters || other.sealed)) continue;
       p.encounterSeen.set(e.id, t);
       p.encounterWith = e.id;
       const guild = this.guildOf(e.guild)?.name ?? e.guild;
@@ -743,7 +838,7 @@ export class RealmSim {
     const person = this.people.get(line.who);
     if (!e || !person || e.kind !== "npc") return;
     e.bubble = { kind: line.bubble, until: this.time + 4 };
-    this.areaNotify(a.id, { kind: "chat", channel: "#tavern", from: person.name, body: line.body, tone: "person" });
+    this.postChat(a.id, "#tavern", { from: person.name, body: line.body, tone: "person" });
   }
 
   private checkSpikes(p: SimPlayer, me: CharacterEntity, a: AreaState, dt: number): void {
@@ -778,8 +873,7 @@ export class RealmSim {
     me.x = spot.x;
     me.y = spot.y;
     this.snap(p, me);
-    p.channel = a.layout.kind === "tavern" ? "#tavern" : p.channel;
-    this.notify(p.id, { kind: "channel", channel: p.channel });
+    if (a.layout.kind === "tavern") this.setChannel(p, "#tavern");
   }
 
   private sit(p: SimPlayer, me: CharacterEntity, a: AreaState, zoneId: string): void {
@@ -799,10 +893,9 @@ export class RealmSim {
     me.seat = { zone: zone.id, facing: seat.facing };
     me.pose = "sit";
     applySeatFacing(me, seat.facing);
-    p.channel = `#${zone.id}`;
     this.snap(p, me);
-    this.notify(p.id, { kind: "channel", channel: p.channel });
-    this.notify(p.id, { kind: "chat", channel: p.channel, from: "RepoRealm", body: `You sit at ${zone.label}. Topic: ${zone.topic ?? "open"}. Voice joins at full volume for everyone at this Table.`, tone: "system" });
+    this.setChannel(p, `#${zone.id}`);
+    this.notify(p.id, { kind: "chat", channel: p.channel, from: "RepoRealm", body: `You sit at ${zone.label}. Topic: ${a.topics.get(zone.id) ?? zone.topic ?? "open"}. Voice joins at full volume for everyone at this Table.`, tone: "system" });
   }
 
   private emote(p: SimPlayer, me: CharacterEntity, a: AreaState, kind: "wave" | "cheer" | "dance" | "highfive"): void {
@@ -833,6 +926,20 @@ export class RealmSim {
     }
     faceVelocity(me, other.x - me.x, other.y - me.y);
     if (!other.seat) faceVelocity(other, me.x - other.x, me.y - other.y);
+    // Both chose high-five within 3 s, standing close: a joint high-five (Requirement 12.5).
+    const op = other.kind === "player" ? this.players.get(other.id) : undefined;
+    const joint = !!op && op.highFiveWith === p.id && t - op.highFiveAt <= CONFIG.jointHighFiveMs / 1000 && Math.hypot(other.x - me.x, other.y - me.y) <= 1.5;
+    p.highFiveWith = other.id;
+    p.highFiveAt = t;
+    if (joint && op) {
+      op.highFiveWith = undefined;
+      p.highFiveWith = undefined;
+      this.areaFx(a.id, "highfive", (me.x + other.x) / 2, (me.y + other.y) / 2, "DOUBLE HIGH FIVE!");
+      this.areaFx(a.id, "sparkle", (me.x + other.x) / 2, (me.y + other.y) / 2);
+      this.notify(p.id, { kind: "toast", text: `Double high-five with ${other.name}!`, icon: "star" });
+      this.notify(op.id, { kind: "toast", text: `Double high-five with ${me.name}!`, icon: "star" });
+      return;
+    }
     this.areaFx(a.id, "highfive", (me.x + other.x) / 2, (me.y + other.y) / 2, "High five!");
     this.notify(p.id, { kind: "toast", text: `You high-fived ${other.name}!`, icon: "star" });
     if (other.kind === "player") this.notify(other.id, { kind: "toast", text: `${me.name} high-fived you!`, icon: "star" });
@@ -930,7 +1037,11 @@ export class RealmSim {
       for (const p of readers) this.notify(p.id, { kind: "toast", text: `Ghost banished: ${r.testId.split(" > ").slice(-1)[0]}`, icon: "ghost" });
       if (g) this.areaFx(areaId, "banish", g.x, g.y, by === "Kiro" ? "Banished by Kiro!" : "Banished!");
       const claimant = r.claimantId ? this.players.get(r.claimantId) : undefined;
-      if (claimant) this.award(claimant, CONFIG.XP_GHOST, "Ghost banished");
+      if (claimant) {
+        this.award(claimant, CONFIG.XP_GHOST, "Ghost banished");
+        this.huntScore(repo, claimant.id);
+      }
+      if (r.claimantId) for (const g of this.guildsOfRepo(repo)) this.notice(g.id, `${claimant?.name ?? "Someone"} banished a Ghost in ${repo}: ${shortTest(r.testId)}`);
     }
     this.syncForestAll();
     this.broadcastCounts();
@@ -956,7 +1067,8 @@ export class RealmSim {
       return;
     }
     if (e) this.areaFx(p.areaId, "claim", e.x, e.y, "Claimed");
-    this.notify(p.id, { kind: "toast", text: "Ghost claimed. Fix the test and save to banish it.", icon: "flag" });
+    const ghost = entityId.startsWith("ghost:");
+    this.notify(p.id, { kind: "toast", text: ghost ? "Ghost claimed. Fix the test and save to banish it." : "Gremlin claimed. Close the issue on GitHub to defeat it.", icon: "flag" });
   }
 
   /** Demo_Realm Claims, through the same reducer as persistent Realms. */
@@ -974,6 +1086,369 @@ export class RealmSim {
     this.demoGhosts.set(g.repo, r.state);
     this.setRepoGhosts(g.repo, Object.values(r.state.ghosts));
     return true;
+  }
+
+  /* ================= Host commands: Gremlins, Liches, XP (persistent Realms) ================= */
+
+  /** Guilds whose Crypts include this repository. */
+  private guildsOfRepo(repo: string): WorldGuild[] {
+    return this.world.guilds.filter((g) => g.repos.includes(repo));
+  }
+
+  /** Host command: a repository's open issues are now exactly `open` (Requirement 7.1). */
+  setRepoIssues(repo: string, open: IssueRec[], changes?: GremlinChanges, closers?: Map<number, string>): void {
+    const areaId = `crypt:${repo}`;
+    const before = new Map([...this.issues].filter(([, i]) => i.repo === repo));
+    for (const k of before.keys()) this.issues.delete(k);
+    for (const r of open) this.issues.set(`${repo}#${r.number}`, { repo, number: r.number, title: r.title, labels: r.labels, room: r.roomHint, url: r.url, claimant: r.claimantId });
+    const area = this.areas.get(areaId);
+    const oldPos = new Map([...(area?.entities.values() ?? [])].filter((e) => e.kind === "gremlin").map((e) => [e.id, { x: e.x, y: e.y }]));
+    this.syncCryptEnemies(repo);
+    this.syncClaims(`gremlin:${repo}#`, (id) => {
+      const e = this.issues.get(id.slice(8));
+      return e?.claimant;
+    });
+    const readers = this.readers(repo);
+    for (const r of changes?.opened ?? []) {
+      const e = area?.entities.get(`gremlin:${repo}#${r.number}`);
+      for (const p of readers) this.notify(p.id, { kind: "toast", text: `A Gremlin crept into ${(e as GremlinEntity | undefined)?.room || "the Lobby"}: #${r.number} ${r.title}`, icon: "gremlin" });
+      if (e) this.areaFx(areaId, "teleport", e.x, e.y);
+    }
+    for (const r of changes?.closed ?? []) {
+      const at = oldPos.get(`gremlin:${repo}#${r.number}`);
+      if (at) this.areaFx(areaId, "banish", at.x, at.y, "Gremlin defeated!");
+      const closer = closers?.get(r.number);
+      for (const p of readers) this.notify(p.id, { kind: "toast", text: `Gremlin #${r.number} defeated: the issue was closed${closer ? ` by ${this.players.get(closer)?.name ?? "a teammate"}` : ""}.`, icon: "gremlin" });
+      if (closer) this.huntScore(repo, closer);
+    }
+    void before;
+    this.syncForestAll();
+    this.broadcastCounts();
+  }
+
+  /** Host command: a repository's active Merge_Liches (Requirement 8). */
+  setRepoLiches(repo: string, active: PrRec[], changes?: LichChanges): void {
+    const areaId = `crypt:${repo}`;
+    const keep = new Set<string>();
+    for (const pr of active) {
+      const id = `lich:${repo}#${pr.number}`;
+      keep.add(id);
+      const failing = pr.failing ?? [];
+      const prev = this.liches.get(id);
+      if (prev) Object.assign(prev, { title: pr.title, hp: pr.hp, maxHp: pr.maxHp, failing, url: pr.url || undefined });
+      else this.liches.set(id, { id, kind: "lich", x: 0, y: 0, repo, pr: pr.number, title: pr.title, hp: pr.hp, maxHp: pr.maxHp, failing, ...(pr.url ? { url: pr.url } : {}) });
+    }
+    const gone = new Map<string, LichEntity>();
+    for (const [id, l] of this.liches) if (l.repo === repo && !keep.has(id)) gone.set(id, l);
+    for (const id of gone.keys()) this.liches.delete(id);
+    const a = this.areas.get(areaId);
+    if (a) this.placeLich(a);
+    const readers = this.readers(repo);
+    const vault = a?.layout.zones.find((z) => z.kind === "vault");
+    for (const pr of changes?.summoned ?? []) {
+      const l = this.liches.get(`lich:${repo}#${pr.number}`);
+      for (const p of readers) this.notify(p.id, { kind: "toast", text: `PR #${pr.number} has ${pr.hp} failing tests. The Merge Lich seals the Vault of ${repo}.`, icon: "lich" });
+      if (l) this.areaFx(areaId, "teleport", l.x, l.y);
+    }
+    for (const d of changes?.damaged ?? []) {
+      const l = this.liches.get(`lich:${repo}#${d.pr}`) ?? gone.get(`lich:${repo}#${d.pr}`);
+      if (l) this.areaFx(areaId, "hit", l.x, l.y, `-${d.amount}`);
+      for (const p of readers) this.notify(p.id, { kind: "toast", text: `The Merge Lich of PR #${d.pr} takes ${d.amount} damage (${d.hp}/${d.maxHp} HP)`, icon: "lich" });
+    }
+    for (const pr of changes?.defeated ?? []) {
+      if (vault) this.areaFx(areaId, "vault", vault.i + 1.5, vault.j + 0.5, "The Vault opens!");
+      for (const p of readers) this.notify(p.id, { kind: "toast", text: `PR #${pr.number} is green. The Merge Lich falls and the Vault opens!`, icon: "star" });
+      for (const g of this.guildsOfRepo(repo)) this.notice(g.id, `${g.name} defeated the Merge Lich of ${repo} PR #${pr.number}`);
+    }
+    for (const pr of changes?.dismissed ?? []) for (const p of readers) this.notify(p.id, { kind: "toast", text: `PR #${pr.number} was closed. Its Merge Lich fades away.`, icon: "lich" });
+    this.broadcastCounts();
+  }
+
+  /** Keep each Player's claimed set in step with what the records say. */
+  private syncClaims(prefix: string, claimantOf: (entityId: string) => string | undefined): void {
+    const ids = new Set<string>();
+    for (const a of this.areas.values()) for (const e of a.entities.values()) if (e.id.startsWith(prefix)) ids.add(e.id);
+    for (const k of this.issues.keys()) if (`gremlin:${k}`.startsWith(prefix)) ids.add(`gremlin:${k}`);
+    for (const p of this.players.values()) {
+      let dirty = false;
+      for (const id of [...p.claimed])
+        if (id.startsWith(prefix) && claimantOf(id) !== p.id) {
+          p.claimed.delete(id);
+          dirty = true;
+        }
+      for (const id of ids)
+        if (claimantOf(id) === p.id && !p.claimed.has(id)) {
+          p.claimed.add(id);
+          dirty = true;
+        }
+      if (dirty) this.notify(p.id, { kind: "self", claimed: [...p.claimed] });
+    }
+  }
+
+  /** Host command: a Player's XP total after ledger awards (Requirement 10.3). */
+  setXp(playerId: string, total: number, added: XpAward[] = []): void {
+    const p = this.players.get(playerId);
+    if (!p) return;
+    p.xp = total;
+    this.notify(p.id, { kind: "self", xp: total });
+    for (const a of added) this.notify(p.id, { kind: "toast", text: `+${a.amount} XP · ${a.reason}`, icon: "xp" });
+  }
+
+  /** Host command (or the demo directly): a trophy joins a Guild's wall. */
+  addTrophy(guildId: string, title: string): void {
+    const g = this.guildOf(guildId);
+    if (!g) return;
+    if (!g.trophies.includes(title)) g.trophies = [...g.trophies, title];
+    for (const p of this.players.values()) if (p.guilds.includes(guildId)) this.notify(p.id, { kind: "toast", text: `Trophy: ${title} added to the ${g.name} trophy wall`, icon: "star" });
+  }
+
+  /** A win for the notice board. Persistent Realms record it through the Event_Queue first. */
+  notice(guildId: string, text: string): void {
+    if (this.persistent) this.outbox.push({ to: "host", event: { kind: "notice", guildId, text } });
+    else this.pushNotice({ id: `n${++this.idSeq}`, guildName: this.guildOf(guildId)?.name ?? guildId, text }, guildId);
+  }
+
+  private noticeGuild = new Map<string, string>();
+
+  /** Host command: show a recorded notice. */
+  pushNotice(n: Notice, guildId: string): void {
+    this.notices = [n, ...this.notices.filter((x) => x.id !== n.id)].slice(0, CONFIG.noticeLimit);
+    this.noticeGuild.set(n.id, guildId);
+  }
+
+  private trophy(guildId: string, title: string): void {
+    if (this.persistent) this.outbox.push({ to: "host", event: { kind: "trophy", guildId, title } });
+    else this.addTrophy(guildId, title);
+  }
+
+  /* ================= Chat (Requirement 11) ================= */
+
+  /** Host command (or the demo directly): a chat message goes to its channel's listeners and history. */
+  postChat(areaId: string, channel: string, line: ChatLine, speakerId?: string): void {
+    const log = this.chatLog.get(channel) ?? [];
+    log.push(line);
+    if (log.length > CONFIG.chatHistory) log.splice(0, log.length - CONFIG.chatHistory);
+    this.chatLog.set(channel, log);
+    if (speakerId) {
+      const a = this.areas.get(areaId);
+      const me = a?.entities.get(speakerId);
+      if (me && (me.kind === "player" || me.kind === "npc")) me.bubble = { kind: "dots", until: this.time + 3 };
+    }
+    for (const p of this.players.values()) if (p.areaId === areaId && p.channel === channel) this.notify(p.id, { kind: "chat", channel, from: line.from, body: line.body, tone: line.tone });
+  }
+
+  /** Host command: history read from the database at start-up. */
+  loadChat(channel: string, lines: ChatLine[]): void {
+    this.chatLog.set(channel, lines.slice(-CONFIG.chatHistory));
+  }
+
+  private setChannel(p: SimPlayer, channel: string): void {
+    if (p.channel === channel) return;
+    p.channel = channel;
+    this.notify(p.id, { kind: "channel", channel });
+    this.notify(p.id, { kind: "history", channel, lines: [...(this.chatLog.get(channel) ?? [])] });
+  }
+
+  private chat(p: SimPlayer, body: string): void {
+    const text = body.trim().slice(0, CONFIG.chatMaxLen);
+    if (!text) return;
+    // Rate limit per Player (Requirement 11.2).
+    p.chatTimes = p.chatTimes.filter((t) => t > this.time - CONFIG.chatWindowMs / 1000);
+    if (p.chatTimes.length >= CONFIG.chatBurst) {
+      this.notify(p.id, { kind: "toast", text: "Slow down: a few messages at a time.", icon: "chat" });
+      return;
+    }
+    p.chatTimes.push(this.time);
+    if (this.persistent) this.outbox.push({ to: "host", event: { kind: "chat", playerId: p.id, areaId: p.areaId, channel: p.channel, body: text } });
+    else this.postChat(p.areaId, p.channel, { from: p.name, body: text, tone: "person" }, p.id);
+  }
+
+  /** The Crypt Room the Player stands in, as a channel (`#repo/room`). */
+  private roomChannel(p: SimPlayer, me: CharacterEntity, a: AreaState): void {
+    if (a.layout.kind !== "crypt") return;
+    const room = a.layout.rooms.find((r) => me.x >= r.i && me.x < r.i + r.w && me.y >= r.j && me.y < r.j + r.d);
+    if (!room || room.id === p.room) return;
+    p.room = room.id;
+    this.setChannel(p, `#${a.id.slice(6)}/${room.id || "lobby"}`);
+  }
+
+  /* ================= Social (Requirements 12, 13) ================= */
+
+  private newId(prefix: string): string {
+    return `${prefix}${++this.idSeq}`;
+  }
+
+  private placeNear(p: SimPlayer, areaId: string, x: number, y: number): boolean {
+    const [kind, key] = areaId.split(":") as [AreaRef["kind"], string];
+    const member = kind !== "hall" || p.guilds.includes(key);
+    if (kind !== "tavern" && !canEnter(this.facts(p), { kind, id: key, foyer: !member })) {
+      this.notify(p.id, { kind: "toast", text: "You can't go there: GitHub doesn't give you access.", icon: "door" });
+      return false;
+    }
+    const a = this.area(areaId);
+    const grid = !member && a.visitorGrid ? a.visitorGrid : a.layout;
+    const spot = nearestFree(grid, x + 1, y + 0.5);
+    this.place(p, areaId, "from:waystone", !member, spot);
+    return true;
+  }
+
+  private invite(p: SimPlayer, toId: string): void {
+    const to = this.players.get(toId);
+    if (!to || to.id === p.id) {
+      this.notify(p.id, { kind: "toast", text: "Invites go to people who are online.", icon: "chat" });
+      return;
+    }
+    if (to.sealed) {
+      this.notify(p.id, { kind: "toast", text: `${to.name} is in a Sealed Chamber. Try later.`, icon: "chat" });
+      return;
+    }
+    const id = this.newId("inv");
+    this.invites.set(id, { fromId: p.id, toId, until: this.time + CONFIG.inviteTtlMs / 1000 });
+    const invite: Invite = { id, fromId: p.id, fromName: p.name, place: this.placeName(p.areaId) };
+    this.notify(toId, { kind: "invite", invite });
+    this.notify(p.id, { kind: "toast", text: `Invite sent to ${to.name}`, icon: "chat" });
+  }
+
+  private answerInvite(p: SimPlayer, inviteId: string, accept: boolean): void {
+    const inv = this.invites.get(inviteId);
+    this.notify(p.id, { kind: "invite", invite: null });
+    if (!inv || inv.toId !== p.id) return;
+    this.invites.delete(inviteId);
+    const from = this.players.get(inv.fromId);
+    if (!from) return;
+    if (!accept) {
+      this.notify(from.id, { kind: "toast", text: `${p.name} can't come right now.`, icon: "chat" });
+      return;
+    }
+    const me = this.areas.get(from.areaId)?.entities.get(from.id);
+    if (me && this.placeNear(p, from.areaId, me.x, me.y)) this.notify(from.id, { kind: "toast", text: `${p.name} joined you.`, icon: "star" });
+  }
+
+  private flare(p: SimPlayer): void {
+    const me = this.areas.get(p.areaId)?.entities.get(p.id);
+    if (!me || !p.guild) return;
+    const id = this.newId("flare");
+    this.flares.set(id, { fromId: p.id, areaId: p.areaId, x: me.x, y: me.y, until: this.time + CONFIG.flareTtlMs / 1000 });
+    const flare: Invite = { id, fromId: p.id, fromName: p.name, place: this.placeName(p.areaId) };
+    let sent = 0;
+    for (const q of this.players.values()) {
+      if (q.id === p.id || q.sealed || !q.guilds.includes(p.guild)) continue;
+      this.notify(q.id, { kind: "flare", flare });
+      sent++;
+    }
+    this.areaFx(p.areaId, "sparkle", me.x, me.y, "Signal Flare!");
+    this.notify(p.id, { kind: "toast", text: sent ? `Signal Flare sent to ${sent} Guild member${sent === 1 ? "" : "s"}.` : "Signal Flare fired, but nobody from your Guild is online.", icon: "flag" });
+  }
+
+  private goToFlare(p: SimPlayer, flareId: string): void {
+    const f = this.flares.get(flareId);
+    this.notify(p.id, { kind: "flare", flare: null });
+    if (!f || f.until < this.time) {
+      this.notify(p.id, { kind: "toast", text: "That flare has burned out.", icon: "flag" });
+      return;
+    }
+    if (this.placeNear(p, f.areaId, f.x, f.y)) {
+      const from = this.players.get(f.fromId);
+      if (from) this.notify(from.id, { kind: "toast", text: `${p.name} answered your Signal Flare.`, icon: "star" });
+    }
+  }
+
+  /** A real knock: online members of the Guild answer (Requirement 13.3). */
+  private realKnock(p: SimPlayer, guildId: string): void {
+    const g = this.guildOf(guildId)!;
+    const id = this.newId("knock");
+    const members = [...this.players.values()].filter((q) => q.guilds.includes(guildId) && !q.sealed);
+    if (members.length === 0) {
+      this.notify(p.id, { kind: "toast", text: `You knock on the ${g.name} Guild's door, but nobody from ${g.name} is online.`, icon: "door" });
+      return;
+    }
+    this.knocks.set(id, { fromId: p.id, guildId, until: this.time + CONFIG.knockTimeoutMs / 1000 });
+    const knock: Knock = { id, fromId: p.id, fromName: p.name, guildName: g.name };
+    for (const q of members) this.notify(q.id, { kind: "knock", knock });
+    this.notify(p.id, { kind: "toast", text: `You knock on the ${g.name} Guild's door…`, icon: "door" });
+  }
+
+  private answerKnock(p: SimPlayer, knockId: string, accept: boolean): void {
+    const k = this.knocks.get(knockId);
+    if (!k || !p.guilds.includes(k.guildId)) return;
+    this.knocks.delete(knockId);
+    for (const q of this.players.values()) if (q.guilds.includes(k.guildId)) this.notify(q.id, { kind: "knock", knock: null });
+    const from = this.players.get(k.fromId);
+    if (!from) return;
+    const g = this.guildOf(k.guildId)!;
+    if (!accept) {
+      this.notify(from.id, { kind: "toast", text: `The ${g.name} Guild can't take visitors right now.`, icon: "door" });
+      return;
+    }
+    from.admitted.add(k.guildId);
+    this.notify(from.id, { kind: "toast", text: `${p.name} answered your knock. Welcome to the ${g.name} Foyer!`, icon: "door" });
+    this.travel(from, { kind: "hall", id: k.guildId }, { visitor: true });
+  }
+
+  /** Change a Table's topic sign; any Guild member may (Requirement 12.4). */
+  private setTopic(p: SimPlayer, a: AreaState, zoneId: string, topic: string): void {
+    const z = a.layout.zones.find((x) => x.id === zoneId && x.kind === "table");
+    if (!z) return;
+    if (p.isGuest && !this.world.isDemo) return;
+    if (!p.isGuest && p.guilds.length === 0) {
+      this.notify(p.id, { kind: "toast", text: "Only Guild members can change a Table's topic.", icon: "chat" });
+      return;
+    }
+    const text = topic.trim().slice(0, 40);
+    a.topics.set(zoneId, text);
+    this.areaNotify(a.id, { kind: "topic", zoneId, topic: text });
+  }
+
+  /* ================= Blood_Moon_Hunt (Requirement 14.5) ================= */
+
+  private huntInfo(guildId: string): Hunt | null {
+    const h = this.hunts.get(guildId);
+    if (!h) return null;
+    const leaderboard = [...h.counts]
+      .map(([id, count]) => ({ name: this.players.get(id)?.name ?? "Someone", count }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+      .slice(0, 5);
+    return { guildId, guildName: this.guildOf(guildId)?.name ?? guildId, endsAt: h.endsAt, leaderboard };
+  }
+
+  private huntNotify(guildId: string): void {
+    const hunt = this.huntInfo(guildId);
+    for (const p of this.players.values()) if (p.guilds.includes(guildId) || p.areaId === `forest:${guildId}`) this.notify(p.id, { kind: "hunt", hunt });
+  }
+
+  private startHunt(p: SimPlayer, minutes: number): void {
+    const guildId = p.guild;
+    if (!p.guildmasterOf.includes(guildId)) {
+      this.notify(p.id, { kind: "toast", text: "Only a Guildmaster can call a Blood Moon Hunt.", icon: "moon" });
+      return;
+    }
+    this.hunts.set(guildId, { endsAt: this.time + minutes * 60, counts: new Map() });
+    this.syncForest(guildId);
+    this.huntNotify(guildId);
+    for (const q of this.players.values()) if (q.guilds.includes(guildId)) this.notify(q.id, { kind: "toast", text: `${p.name} called a Blood Moon Hunt for ${minutes} minutes! Every open bug roams the Haunted Forest.`, icon: "moon" });
+  }
+
+  endHunt(guildId: string): void {
+    const h = this.hunts.get(guildId);
+    if (!h) return;
+    const info = this.huntInfo(guildId)!;
+    this.hunts.delete(guildId);
+    const total = [...h.counts.values()].reduce((a, b) => a + b, 0);
+    const top = info.leaderboard[0];
+    this.notice(guildId, `${info.guildName} finished a Blood Moon Hunt: ${total} bug${total === 1 ? "" : "s"} fixed${top ? `, led by ${top.name} (${top.count})` : ""}`);
+    if (total > 0) this.trophy(guildId, `Blood Moon Hunt · ${total} fixed`);
+    this.syncForest(guildId);
+    this.huntNotify(guildId);
+  }
+
+  /** Finished work during a hunt counts for the hunter. */
+  private huntScore(repo: string, playerId: string): void {
+    for (const g of this.guildsOfRepo(repo)) {
+      const h = this.hunts.get(g.id);
+      if (!h) continue;
+      h.counts.set(playerId, (h.counts.get(playerId) ?? 0) + 1);
+      this.huntNotify(g.id);
+    }
   }
 
   /* ================= World changes (persistent Realms) ================= */
@@ -1026,10 +1501,11 @@ export class RealmSim {
   }
 
   /** Host command: a Player's Guilds or repository access changed on GitHub. */
-  setAccess(playerId: string, access: { guilds: string[]; readable: string[]; guild?: string }): void {
+  setAccess(playerId: string, access: { guilds: string[]; readable: string[]; guild?: string; guildmasterOf?: string[] }): void {
     const p = this.players.get(playerId);
     if (!p) return;
     p.guilds = [...access.guilds];
+    if (access.guildmasterOf) p.guildmasterOf = [...access.guildmasterOf];
     p.readable = new Set(access.readable);
     if (access.guild !== undefined) p.guild = access.guild;
     else if (!p.guilds.includes(p.guild)) p.guild = p.guilds[0] ?? "";
@@ -1112,6 +1588,10 @@ export class RealmSim {
       this.outbox.push({ to: "host", event: { kind: "claim", playerId: p.id, repo: e.repo, testId: e.testId } });
       return true;
     }
+    if (this.persistent && e.kind === "gremlin") {
+      this.outbox.push({ to: "host", event: { kind: "claim-issue", playerId: p.id, repo: e.repo, number: e.number } });
+      return true;
+    }
     let ok = false;
     if (e.kind === "ghost") {
       ok = this.demoClaim(p, e, false);
@@ -1139,6 +1619,10 @@ export class RealmSim {
     const e = this.area(p.areaId).entities.get(id);
     if (this.persistent && e?.kind === "ghost") {
       this.outbox.push({ to: "host", event: { kind: "release", playerId: p.id, repo: e.repo, testId: e.testId } });
+      return;
+    }
+    if (this.persistent && e?.kind === "gremlin") {
+      this.outbox.push({ to: "host", event: { kind: "release-issue", playerId: p.id, repo: e.repo, number: e.number } });
       return;
     }
     if (e?.kind === "ghost") this.demoClaim(p, e, true);
@@ -1174,26 +1658,22 @@ export class RealmSim {
   /** The Guild's open work that the viewer can read (`readable` defaults to the Guild's own repositories). */
   openPool(guildId: string, readable?: ReadonlySet<string>): PoolItem[] {
     const g = this.guildOf(guildId);
-    const repos = new Set(g?.repos ?? []);
-    readable ??= repos;
-    const out: PoolItem[] = [];
-    for (const is of this.issues.values()) {
-      if (!repos.has(is.repo) || !readable.has(is.repo) || is.claimant) continue;
-      if (!is.labels.some((l) => (CONFIG.openLabels as readonly string[]).includes(l))) continue;
-      out.push({ itemKey: `issue:${is.repo}#${is.number}`, title: `#${is.number} ${is.title}`, repo: is.repo, size: sizeOf(is.labels), source: "issue", ref: `${is.number}`, labels: is.labels });
-    }
-    for (const gh of this.ghosts.values()) {
-      if (!repos.has(gh.repo) || !readable.has(gh.repo) || gh.claimant) continue;
-      out.push({ itemKey: `ghost:${gh.repo}:${gh.testId}`, title: `Ghost: ${shortTest(gh.testId)}`, repo: gh.repo, size: "S", source: "ghost", ref: gh.testId, labels: [] });
-    }
-    return out.sort((a, b) => a.itemKey.localeCompare(b.itemKey));
+    const repos = g?.repos ?? [];
+    return openPool({
+      repos,
+      readable: readable ?? new Set(repos),
+      openLabels: g?.openLabels ?? CONFIG.openLabels,
+      issues: [...this.issues.values()].map((i) => ({ repo: i.repo, number: i.number, title: i.title, state: "open" as const, labels: i.labels, claimantId: i.claimant })),
+      ghosts: [...this.ghosts.values()].map((x) => ({ repo: x.repo, testId: x.testId, claimantId: x.claimant })),
+    });
   }
 
+  /** The Forest's Creatures: a deterministic share of the pool per 10-minute epoch, or all of it during a hunt. */
   syncForest(guildId: string): void {
     const a = this.areas.get(`forest:${guildId}`);
     if (!a) return;
     for (const [id, e] of a.entities) if (e.kind === "creature") a.entities.delete(id);
-    const pool = this.openPool(guildId);
+    const pool = forestCreatures(this.openPool(guildId), guildId, this.forestEpoch, CONFIG.forestMaxCreatures, this.hunts.has(guildId));
     const spots = forestSpawnPoints(a.layout, guildId, pool.length);
     pool.forEach((item, k) => {
       const s = spots[k];
@@ -1211,6 +1691,10 @@ export class RealmSim {
     if (itemKey.startsWith("issue:")) {
       const is = this.issues.get(itemKey.slice(6));
       if (!is || is.claimant) return false;
+      if (this.persistent) {
+        this.outbox.push({ to: "host", event: { kind: "claim-issue", playerId: p.id, repo: is.repo, number: is.number } });
+        return true;
+      }
       is.claimant = p.id;
       p.claimed.add(`gremlin:${itemKey.slice(6)}`);
     } else {
@@ -1266,8 +1750,7 @@ export class RealmSim {
         if (me.seat) this.standUp(p, me, a);
         break;
       case "chat":
-        me.bubble = { kind: "dots", until: this.time + 3 };
-        this.areaNotify(a.id, { kind: "chat", channel: p.channel, from: p.name, body: action.body.trim().slice(0, CONFIG.chatMaxLen), tone: "person" });
+        this.chat(p, action.body);
         break;
       case "talk":
         this.talk(p, me, a, action.id);
@@ -1277,11 +1760,12 @@ export class RealmSim {
         if (c?.kind !== "chest" || c.opened || Math.hypot(c.x - me.x, c.y - me.y) > 2) break;
         c.opened = true;
         this.areaFx(a.id, "sparkle", c.x, c.y, `+${CONFIG.XP_CHEST} XP`);
+        if (this.persistent) this.outbox.push({ to: "host", event: { kind: "chest", playerId: p.id, repo: a.id.slice(6) } });
         if (this.world.isDemo) {
           p.xp += CONFIG.XP_CHEST;
           this.notify(p.id, { kind: "self", xp: p.xp });
           this.notify(p.id, { kind: "toast", text: `Loot chest: +${CONFIG.XP_CHEST} XP and a 2-minute speed buff`, icon: "xp" });
-        } else this.notify(p.id, { kind: "toast", text: "Loot chest opened. Treasure counts toward XP once your Guild's ledger is open.", icon: "xp" });
+        }
         break;
       }
       case "summon":
@@ -1299,7 +1783,44 @@ export class RealmSim {
         p.encounterWith = undefined;
         break;
       case "settings":
-        p.encounters = action.encounters;
+        if (action.encounters !== undefined) p.encounters = action.encounters;
+        if (action.hideLocation !== undefined) p.hideLocation = action.hideLocation;
+        if (action.status !== undefined) p.status = action.status.slice(0, 80);
+        if (action.timeZone !== undefined) p.timeZone = action.timeZone;
+        if (action.sealed !== undefined && action.sealed !== p.sealed) {
+          p.sealed = action.sealed;
+          me.sealed = p.sealed || undefined;
+          if (p.sealed && p.encounterWith) {
+            p.encounterWith = undefined;
+            this.notify(p.id, { kind: "encounter", encounter: null });
+          }
+          this.notify(p.id, { kind: "self", sealed: p.sealed });
+          this.notify(p.id, { kind: "toast", text: p.sealed ? "Sealed Chamber: no encounters, invites, or flares until you leave it." : "You left the Sealed Chamber.", icon: "door" });
+        }
+        break;
+      case "topic":
+        this.setTopic(p, a, action.zoneId, action.topic);
+        break;
+      case "invite":
+        this.invite(p, action.id);
+        break;
+      case "invite:answer":
+        this.answerInvite(p, action.inviteId, action.accept);
+        break;
+      case "flare":
+        this.flare(p);
+        break;
+      case "flare:go":
+        this.goToFlare(p, action.flareId);
+        break;
+      case "knock:answer":
+        this.answerKnock(p, action.knockId, action.accept);
+        break;
+      case "hunt:start":
+        this.startHunt(p, action.minutes);
+        break;
+      case "hunt:end":
+        if (p.guildmasterOf.includes(p.guild)) this.endHunt(p.guild);
         break;
       case "demo":
         // The Demo guide is for Guests in the Demo_Realm only (Requirement 24.5).
@@ -1355,6 +1876,11 @@ export class RealmSim {
         return this.directory(p, (req as Extract<Request, { kind: "directory" }>).q ?? "") as ResponseOf[K];
       case "card":
         return this.card(p, (req as Extract<Request, { kind: "card" }>).id) as ResponseOf[K];
+      case "notices": {
+        // Wins from Guilds the viewer can see (Requirement 12.8).
+        const facts = this.facts(p);
+        return this.notices.filter((n) => canSeeGuild(facts, this.noticeGuild.get(n.id) ?? "")) as ResponseOf[K];
+      }
     }
     return null;
   }
@@ -1382,7 +1908,7 @@ export class RealmSim {
         color: g.color,
         foyer: g.foyer,
         online: people.filter((x) => x.guild === g.id).length + players.filter((x) => x.guilds.includes(g.id)).length,
-        liches: this.lich && g.repos.includes(this.lich.repo) ? 1 : 0,
+        liches: this.allLiches().filter((l) => g.repos.includes(l.repo)).length,
         trophies: g.trophies.length,
         mine: viewer.guilds.includes(g.id),
         // An Alliance: another Guild sharing one of my Guilds' repositories (Requirement 13.5).
@@ -1394,7 +1920,7 @@ export class RealmSim {
       ...people.filter((x) => shown(x.guild)).map((x) => ({ id: x.id, name: x.name, cls: x.cls, guild: x.guild, guildName: this.guildOf(x.guild)?.name ?? x.guild, place: this.placeName(this.where.get(x.id)), appearance: this.appearanceOf(x), isPlayer: false })),
       ...players
         .filter((x) => x.id !== viewer.id && shown(x.guild))
-        .map((x) => ({ id: x.id, name: x.name, cls: x.cls, guild: x.guild, guildName: this.guildOf(x.guild)?.name ?? x.guild, place: this.placeName(x.areaId), appearance: x.appearance, isPlayer: true })),
+        .map((x) => ({ id: x.id, name: x.name, cls: x.cls, guild: x.guild, guildName: this.guildOf(x.guild)?.name ?? x.guild, place: x.hideLocation ? "location hidden" : x.sealed ? "in a Sealed Chamber" : this.placeName(x.areaId), appearance: x.appearance, isPlayer: true })),
     ].filter((x) => !query || x.name.toLowerCase().includes(query));
     return { guilds, people: list };
   }
@@ -1430,10 +1956,11 @@ export class RealmSim {
       cls: other.cls,
       guild: other.guild,
       guildName: this.guildOf(other.guild)?.name ?? other.guild,
-      guildmaster: false,
-      status: other.isGuest ? "Here for the Kiroween demo" : "Adventuring",
+      guildmaster: other.guildmasterOf.includes(other.guild),
+      ...(other.timeZone ? { timeZone: other.timeZone } : {}),
+      status: other.sealed ? "In a Sealed Chamber" : other.status || (other.isGuest ? "Here for the Kiroween demo" : "Adventuring"),
       quest,
-      trophies: this.world.isDemo ? ["First steps in Hollowmere"] : [],
+      trophies: this.world.isDemo ? ["First steps in Hollowmere"] : (this.guildOf(other.guild)?.trophies ?? []).slice(-3),
       appearance: other.appearance,
       isSelf: self,
       xp: self ? other.xp : undefined,
@@ -1450,7 +1977,7 @@ export class RealmSim {
     for (const g of this.ghosts.values()) if (repos.has(g.repo)) ghosts++;
     for (const i of this.issues.values()) if (repos.has(i.repo)) gremlins++;
     for (const [repo, files] of this.spikes) if (repos.has(repo)) for (const n of files.values()) spikes += Math.min(3, n);
-    return { ghosts, gremlins, liches: this.lich && repos.has(this.lich.repo) ? 1 : 0, spikes };
+    return { ghosts, gremlins, liches: this.allLiches().filter((l) => repos.has(l.repo)).length, spikes };
   }
 
   private broadcastCounts(): void {
@@ -1483,11 +2010,21 @@ export class RealmSim {
         claimed: [...p.claimed],
         isGuest: p.isGuest,
         fence: p.fence,
+        guildmasterOf: [...p.guildmasterOf],
+        sealed: p.sealed,
+        ...(p.guildmasterOf.includes(p.guild) && this.guildOf(p.guild)
+          ? { guildSettings: { foyer: this.guildOf(p.guild)!.foyer, openLabels: [...(this.guildOf(p.guild)!.openLabels ?? CONFIG.openLabels)], slack: this.guildOf(p.guild)!.slack } }
+          : {}),
       },
       entities: [...a.entities.values()].map(wire),
-      vaultOpen: this.vaultOpen,
+      vaultOpen: this.vaultOpenIn(a.id),
       visitor: p.visitor,
       counts: this.guildCounts(p.visitor ? gid : p.guild),
+      topics: Object.fromEntries(a.topics),
+      ...(kind === "hall" && this.guildOf(gid)?.slack ? { slack: this.guildOf(gid)!.slack } : {}),
+      hunt: kind === "forest" ? this.huntInfo(gid) : null,
+      ...(kind === "hall" ? { trophies: [...(this.guildOf(gid)?.trophies ?? [])] } : {}),
+      realmId: this.world.realmId,
     };
   }
 

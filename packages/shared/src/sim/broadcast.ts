@@ -40,14 +40,14 @@ export class AreaDiffer {
       fields.set(e.id, stableFields(e));
       pos.set(e.id, posKey(e));
     }
-    this.sent.set(areaId, { fields, pos, vaultOpen: sim.vaultOpen });
+    this.sent.set(areaId, { fields, pos, vaultOpen: sim.vaultOpenIn(areaId) });
   }
 
   diff(areaId: string, sim: RealmSim): AreaChanges {
     const a = sim.areas.get(areaId);
     let s = this.sent.get(areaId);
     if (!s) {
-      s = { fields: new Map(), pos: new Map(), vaultOpen: sim.vaultOpen };
+      s = { fields: new Map(), pos: new Map(), vaultOpen: sim.vaultOpenIn(areaId) };
       this.sent.set(areaId, s);
     }
     const out: AreaChanges = { upserts: [], removes: [], positions: [] };
@@ -74,9 +74,10 @@ export class AreaDiffer {
         s.pos.delete(id);
         out.removes.push(id);
       }
-    if (s.vaultOpen !== sim.vaultOpen) {
-      s.vaultOpen = sim.vaultOpen;
-      out.vaultOpen = sim.vaultOpen;
+    const open = sim.vaultOpenIn(areaId);
+    if (s.vaultOpen !== open) {
+      s.vaultOpen = open;
+      out.vaultOpen = open;
     }
     return out;
   }

@@ -39,6 +39,29 @@ export interface GhTreeFile {
   lastModified: number;
 }
 
+export interface GhIssue {
+  number: number;
+  title: string;
+  state: "open" | "closed";
+  labels: string[];
+  body: string;
+  url: string;
+  /** Epoch ms. */
+  updatedAt: number;
+  closedBy?: string;
+  closedAt?: number;
+}
+
+export interface GhPull {
+  number: number;
+  title: string;
+  state: "open" | "closed" | "merged";
+  baseRef: string;
+  headSha: string;
+  url: string;
+  updatedAt: number;
+}
+
 export type GhPermission = "admin" | "maintain" | "write" | "triage" | "read" | "none";
 
 export interface GitHubApi {
@@ -62,6 +85,11 @@ export interface GitHubApi {
   permission(installationId: number, repo: GhRepo, login: string): Promise<GhPermission>;
   /** The default branch's file tree with sizes and last-modified times. */
   tree(installationId: number, repo: GhRepo): Promise<{ sha: string; files: GhTreeFile[] }>;
+  /** Open issues (pull requests excluded). */
+  openIssues(installationId: number, repo: GhRepo): Promise<GhIssue[]>;
+  openPulls(installationId: number, repo: GhRepo): Promise<GhPull[]>;
+  /** Failed check runs in a check suite (Merge_Lich HP without Test_Runs). */
+  failedChecks(installationId: number, repo: GhRepo, suiteId: number): Promise<number>;
 }
 
 export const READ_LEVELS: ReadonlySet<GhPermission> = new Set(["admin", "maintain", "write", "triage", "read"]);

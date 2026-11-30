@@ -2,7 +2,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { App, Octokit } from "octokit";
 import type { GitHubAppEnv } from "../env.ts";
-import type { GhAccount, GhPermission, GhRepo, GhTeam, GhTreeFile, GhUser, GitHubApi } from "./api.ts";
+import type { GhAccount, GhIssue, GhPermission, GhPull, GhRepo, GhTeam, GhTreeFile, GhUser, GitHubApi } from "./api.ts";
 import { lastModifiedTimes } from "./mirror.ts";
 
 /** The RepoRealm GitHub App. Every call is a read (architecture rule 6). */
@@ -117,6 +117,46 @@ export class AppGitHub implements GitHubApi {
     const files = data.tree.filter((e) => e.type === "blob" && e.path).map((e) => ({ path: e.path!, bytes: e.size ?? 0, lastModified: times.get(e.path!) ?? 0 }));
     return { sha, files };
   }
+
+  async openIssues(installationId: number, r: GhRepo): Promise<GhIssue[]> {
+    const kit = await this.kit(installationId);
+    const [owner, name] = r.fullName.split("/") as [string, string];
+    const list = await kit.paginate(kit.rest.issues.listForRepo, { owner, repo: name, state: "open", per_page: 100 });
+    // The issues API also lists pull requests; those are Merge Liches, not Gremlins.
+    return list.filter((i) => !i.pull_request).map((i) => issueFrom(i as Parameters<typeof issueFrom>[0]));
+  }
+
+  async openPulls(installationId: number, r: GhRepo): Promise<GhPull[]> {
+    const kit = await this.kit(installationId);
+    const [owner, name] = r.fullName.split("/") as [string, string];
+    const list = await kit.paginate(kit.rest.pulls.list, { owner, repo: name, state: "open", per_page: 100 });
+    return list.map((p) => pullFrom(p as Parameters<typeof pullFrom>[0]));
+  }
+
+  async failedChecks(installationId: number, r: GhRepo, suiteId: number): Promise<number> {
+    const kit = await this.kit(installationId);
+    const [owner, name] = r.fullName.split("/") as [string, string];
+    const runs = await kit.paginate(kit.rest.checks.listForSuite, { owner, repo: name, check_suite_id: suiteId, per_page: 100 });
+    return runs.filter((c) => c.conclusion === "failure" || c.conclusion === "timed_out").length;
+  }
+}
+
+export function issueFrom(i: { number: number; title: string; state: string; labels: (string | { name?: string })[]; body?: string | null; html_url: string; updated_at: string; closed_at?: string | null; closed_by?: { login: string } | null }): GhIssue {
+  return {
+    number: i.number,
+    title: i.title,
+    state: i.state === "closed" ? "closed" : "open",
+    labels: i.labels.map((l) => (typeof l === "string" ? l : (l.name ?? ""))).filter(Boolean),
+    body: (i.body ?? "").slice(0, 20_000),
+    url: i.html_url,
+    updatedAt: Date.parse(i.updated_at),
+    ...(i.closed_by ? { closedBy: i.closed_by.login } : {}),
+    ...(i.closed_at ? { closedAt: Date.parse(i.closed_at) } : {}),
+  };
+}
+
+export function pullFrom(p: { number: number; title: string; state: string; merged?: boolean | null; merged_at?: string | null; base: { ref: string }; head: { sha: string }; html_url: string; updated_at: string }): GhPull {
+  return { number: p.number, title: p.title, state: p.merged || p.merged_at ? "merged" : p.state === "closed" ? "closed" : "open", baseRef: p.base.ref, headSha: p.head.sha, url: p.html_url, updatedAt: Date.parse(p.updated_at) };
 }
 
 function account(a: { id: number; login: string; type?: string; name?: string | null }): GhAccount {

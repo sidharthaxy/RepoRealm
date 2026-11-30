@@ -6,7 +6,7 @@ import { READ_LEVELS, type GhPermission, type GitHubApi } from "../github/api.ts
 export async function buildWorld(db: Db, realmId: string): Promise<WorldDef | null> {
   const realm = await db.realm.findUnique({
     where: { id: realmId },
-    include: { guilds: { include: { repos: { include: { repo: true } } }, orderBy: { slug: "asc" } }, repos: { orderBy: { name: "asc" } } },
+    include: { guilds: { include: { repos: { include: { repo: true } } }, orderBy: { slug: "asc" } }, repos: { orderBy: { name: "asc" } }, trophies: { orderBy: { createdAt: "asc" } } },
   });
   if (!realm) return null;
   const repos: Record<string, WorldRepo> = {};
@@ -24,8 +24,9 @@ export async function buildWorld(db: Db, realmId: string): Promise<WorldDef | nu
     secret: g.privacy === "secret",
     repos: g.repos.map((gr) => gr.repo.name).filter((n) => repos[n]).sort(),
     motto: "",
-    trophies: [],
+    trophies: realm.trophies.filter((t) => t.guildSlug === g.slug).map((t) => t.title),
     slack: g.slackUrl ?? "",
+    openLabels: g.openLabels,
   }));
   return { realmId: realm.id, name: realm.name, isDemo: false, guilds, repos, people: [] };
 }
@@ -33,6 +34,8 @@ export async function buildWorld(db: Db, realmId: string): Promise<WorldDef | nu
 export interface PlayerAccess {
   /** Guild slugs, primary first. */
   guilds: string[];
+  /** Guilds whose GitHub team this Player maintains (Guildmaster). */
+  guildmasterOf: string[];
   /** Repository names GitHub lets the Player read (among this Realm's Crypts). */
   readable: string[];
 }
@@ -63,5 +66,5 @@ export async function playerAccess(db: Db, gh: GitHubApi, realmId: string, playe
     }
     if (READ_LEVELS.has(level)) readable.push(r.name);
   }
-  return { guilds: memberships.map((m) => m.guild.slug), readable: readable.sort() };
+  return { guilds: memberships.map((m) => m.guild.slug), guildmasterOf: memberships.filter((m) => m.role === "maintainer").map((m) => m.guild.slug), readable: readable.sort() };
 }

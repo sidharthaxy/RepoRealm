@@ -6,8 +6,9 @@ import { useUi, type ClockMode } from "../store/ui.ts";
 import type { Entity } from "../world/model.ts";
 import { portraitUrl } from "./art.ts";
 import { Btn, Icon, Kbd, Label, Panel } from "./Pixel.tsx";
+import { GuildmasterSettings, PresenceSettings } from "./Social.tsx";
 
-const close = () => {
+export const close = () => {
   useUi.getState().set({ panel: null });
   game.state.highlight = undefined;
 };
@@ -22,7 +23,7 @@ function localTime(tz: string): string {
   }
 }
 
-function Modal({ children, wide = false }: { children: React.ReactNode; wide?: boolean }) {
+export function Modal({ children, wide = false }: { children: React.ReactNode; wide?: boolean }) {
   return (
     <div className="pointer-events-auto absolute inset-0 flex items-center justify-center bg-ink/35" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className={wide ? "w-[min(760px,92vw)]" : "w-[min(480px,92vw)]"}>{children}</div>
@@ -102,7 +103,7 @@ export function InspectPanel({ id }: { id: string }) {
           </div>
           <div className="flex flex-wrap gap-2">
             {mine ? <Btn onClick={() => game.act({ type: "release", id: e.id })}>Release</Btn> : <Btn tone="crimson" onClick={() => game.act({ type: "claim", id: e.id })} disabled={!!e.claimant}>Claim</Btn>}
-            <a className="btn btn-wood inline-flex h-10 items-center text-[15px]" href={gh(e.repo, `issues/${e.number}`)} target="_blank" rel="noreferrer">
+            <a className="btn btn-wood inline-flex h-10 items-center text-[15px]" href={e.url ?? gh(e.repo, `issues/${e.number}`)} target="_blank" rel="noreferrer">
               <span className="ink-text-sm">Open issue ↗</span>
             </a>
           </div>
@@ -133,10 +134,12 @@ export function InspectPanel({ id }: { id: string }) {
             ))}
           </ul>
           <div className="flex flex-wrap gap-2">
-            <Btn tone="crimson" onClick={() => game.act({ type: "demo", step: 3 })}>
-              Push a fix (demo)
-            </Btn>
-            <a className="btn btn-wood inline-flex h-10 items-center text-[15px]" href={gh(e.repo, `pull/${e.pr}`)} target="_blank" rel="noreferrer">
+            {useUi.getState().realmId === "demo" && (
+              <Btn tone="crimson" onClick={() => game.act({ type: "demo", step: 3 })}>
+                Push a fix (demo)
+              </Btn>
+            )}
+            <a className="btn btn-wood inline-flex h-10 items-center text-[15px]" href={e.url ?? gh(e.repo, `pull/${e.pr}`)} target="_blank" rel="noreferrer">
               <span className="ink-text-sm">Open PR ↗</span>
             </a>
           </div>
@@ -266,7 +269,7 @@ export function CardPanel({ personId }: { personId: string }) {
             <Btn tone="crimson" onClick={() => (game.act({ type: "highfive", id: card.id }), close())}>
               High-five
             </Btn>
-            <Btn onClick={() => (useUi.getState().toast(`Invite sent to ${card.name}`, "chat"), close())}>Invite to Tavern</Btn>
+            <Btn onClick={() => (game.act({ type: "invite", id: card.id }), close())}>Invite here</Btn>
           </div>
         )}
       </Panel>
@@ -430,6 +433,12 @@ export function BountyPanel() {
 /* ---------------- Settings and emotes ---------------- */
 
 export function SettingsPanel() {
+  const extra = (
+    <>
+      <PresenceSettings />
+      <GuildmasterSettings />
+    </>
+  );
   const s = useUi((st) => st.settings);
   const set = useUi((st) => st.setSettings);
   type Toggle = "reducedEffects" | "encounters" | "shareLocation" | "names" | "guide";
@@ -450,6 +459,8 @@ export function SettingsPanel() {
   return (
     <Modal>
       <Panel title="Settings" onClose={close} icon="gear">
+        <div className="max-h-[72vh] overflow-auto pr-1 scrollbar-pixel">
+        {extra}
         <Label>Time of day</Label>
         <div className="mb-3 mt-1 flex flex-col gap-1" role="radiogroup" aria-label="Time of day">
           {clocks.map((c) => (
@@ -476,6 +487,7 @@ export function SettingsPanel() {
         <div className="mt-2 text-[13px] text-parch-700">
           Keys: <Kbd>WASD</Kbd> move · <Kbd>E</Kbd> interact · <Kbd>T</Kbd> Waystone · <Kbd>B</Kbd> Bounty · <Kbd>F</Kbd> Familiar · <Kbd>C</Kbd> card · <Kbd>Enter</Kbd> chat · <Kbd>+</Kbd>/<Kbd>−</Kbd> zoom
         </div>
+        </div>
       </Panel>
     </Modal>
   );
@@ -501,6 +513,9 @@ export function EmotePanel() {
           </Btn>
           <Btn tone="crimson" onClick={() => run("highfive")} hint="4">
             ✋ High-five
+          </Btn>
+          <Btn className="col-span-2" onClick={() => (game.act({ type: "flare" }), close())} title="Ask your Guild for help: they can teleport beside you">
+            🔥 Signal Flare
           </Btn>
         </div>
       </Panel>
