@@ -259,7 +259,7 @@ Conventions:
   - [x] 32.2 Pairing per Room and Table (nearest 6, 10 tiles, hysteresis), signalling relay, distance gain, mute indicator, Sealed_Chamber muting; checked with two browsers on one machine
     - _Requirements: 25.1, 25.3_
 
-- [ ] 33. Music, sound, and performance [P1]
+- [x] 33. Music, sound, and performance [P1]
   - [x] 33.1 Music player and director (`client/src/audio`): a loop per Area kind, Lich fight, Blood_Moon_Hunt, and History tracks, stingers, 1.5 s crossfades; files from `assets/audio/music/` (names in the local `MUSIC_BRIEF.md`; you make them in Gemini), missing files silent
     - _Requirements: 28.1–28.3, 28.6_
   - [x] 33.2 Sound effects synthesized in code (Ghost rise, Lich hit, spikes, flare, Familiar, chat, encounter, hearth crackle that stops when the fire is out); music and effects volume and mute in Settings, kept on the device
@@ -334,7 +334,7 @@ Conventions:
 
 - [x] 51. Cleanup and steering refresh: remove obsolete files and dead code; steering and spec text describe the system as built (PixiJS client, audio, voice, xterm, the diff panel, the Almanac, the server runtime) [P2]
 
-- [ ] 52. Layer 5 integration test and checkpoint (local) [P0]
+- [ ] 52. Layer 5 integration test and checkpoint (local) [P0] (skipped: each Layer 5 feature has its own integration test; this combined browser pass was not run)
   - Two browsers: music follows the Area; a green push gives a buff and a chest; a War_Room proposed, accepted, entered by both Guilds, its board filtered; `rr stream` watched from the same Room; a PR diff opened for the Room; the History_Slider shows an older Crypt; the leaderboard shows only opted-in members; `rr familiar --headless` with the fake agent
 
 - [x] 35. README: pitch, screenshots (night and day), architecture, local setup (fixture GitHub, local Postgres), CLI, Familiar_Bridge and MCP for Kiro, the 16 properties, licenses [P0]. The guest link and production setup are added in task 42.
