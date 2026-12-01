@@ -164,6 +164,8 @@ export type Notify =
   /** Ask the Client to walk somewhere on its own (the demo guide). */
   | { kind: "walkTo"; x: number; y: number }
   | { kind: "panel"; panel: "bounty" }
+  /** A Guild calendar event was added, changed, or removed: refetch the Almanac. */
+  | { kind: "calendar"; guildId: string; text: string }
   | { kind: "channel"; channel: string }
   | { kind: "error"; code: string; message: string };
 

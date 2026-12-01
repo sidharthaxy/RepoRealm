@@ -319,13 +319,19 @@ Conventions:
   - Sprite Forge snapshot hashes (7.6) and unit tests for encounter pairs, card redaction, and the high-five window (24.3)
   - _Requirements: 22.1, 12.2–12.8_
 
-- [ ] 53. Google Calendar [P1]
-  - [x] 53.1 Connect and disconnect in Settings (Google Identity Services token client, read-only scope, token in memory); event fetch and normalisation; the Almanac panel with a Hall wall calendar, HUD button, and key; the demo calendar
-    - _Requirements: 36.1–36.3, 36.7_
-  - [x] 53.2 Reminder toasts 5 minutes before events; opt-in Sealed_Chamber during Focus time
-    - _Requirements: 36.4, 36.6_
-  - [x] 53.3 Opt-in busy sharing: `settings { busy }`, busy marker on the character, "In a meeting until …" on the Adventurer_Card, never persisted
-    - _Requirements: 36.5_
+- [ ] 53. The Almanac and Google Calendar [P1]
+  - [x] 53.1 First version: read-only Google agenda (Google Identity Services token client, token in memory), demo calendar, K key and HUD button
+    - _Requirements: 36.1, 36.8, 36.10_
+  - [x] 53.2 Reminder toasts; opt-in Sealed_Chamber during Focus time
+    - _Requirements: 36.5, 36.9_
+  - [x] 53.3 Opt-in busy sharing: `settings { busy }`, busy marker on the character, "In a meeting until …" on the Adventurer_Card, never persisted; the Hall wall calendar
+    - _Requirements: 36.1, 36.9_
+  - [ ] 53.4 Server: `CalendarEvent` model, REST API with access rules and caps, the feed with claim, milestone, and hunt items, issue assignees and milestones kept from GitHub, Guild change notifications
+    - _Requirements: 36.2–36.4, 36.6_
+  - [ ] 53.5 Client: the full Almanac (month, week, agenda, add and edit form) in the world's art style; REST and local stores; deadline and reminder toasts
+    - _Requirements: 36.1, 36.2, 36.5, 36.10_
+  - [ ] 53.6 Google sync: incremental `calendar.app.created` consent, the "RepoRealm" calendar, idempotent upserts and deletes, disconnect and revoke
+    - _Requirements: 36.7, 36.8_
 
 - [ ] 51. Steering refresh: `tech.md` describes the PixiJS client, audio, xterm, and the diff panel as built [P2]
 
@@ -361,8 +367,8 @@ Everything here needs your accounts or live third-party APIs. Nothing earlier de
   - _Requirements: 25.2_
 
 - [ ] 54. Google Calendar with a real Google account (you + Kiro) [P1]
-  - A Google Cloud OAuth client (Web) with the Calendar API enabled, the consent screen in Testing with you as a test user, and authorised JavaScript origins for localhost and the Vercel URL; `VITE_GOOGLE_CLIENT_ID` in `packages/client/.env.local` and on Vercel; connect, see the Almanac, get a reminder, share busy status with a second browser
-  - _Requirements: 36.1–36.6_
+  - A Google Cloud OAuth client (Web) with the Calendar API enabled, the consent screen in Testing with you as a test user (scopes `calendar.events.readonly` and `calendar.app.created`), and authorised JavaScript origins for localhost and the Vercel URL; `VITE_GOOGLE_CLIENT_ID` in `packages/client/.env.local` and on Vercel; connect, see Google events in the Almanac, turn on sync and see RepoRealm events appear in a "RepoRealm" calendar in Google, get a reminder, share busy status with a second browser
+  - _Requirements: 36.7–36.9_
 
 - [ ] 34. Deploy once, then the final integration pass (you + Kiro) [P0]
   - [ ] 34.1 Accounts and keys (you): Neon database (`DATABASE_URL`, `DIRECT_URL`); Render Blueprint from `render.yaml`; Vercel project with root `packages/client`; production GitHub App with its webhook pointed at the Render URL; TURN credentials if voice ships
@@ -414,7 +420,7 @@ Everything here needs your accounts or live third-party APIs. Nothing earlier de
     { "id": 19, "tasks": ["45.1", "45.2", "45.3"] },
     { "id": 20, "tasks": ["46.1", "46.2", "46.3"] },
     { "id": 21, "tasks": ["47.1", "47.2"] },
-    { "id": 22, "tasks": ["48.1", "48.2", "48.3", "53.1", "53.2", "53.3"] },
+    { "id": 22, "tasks": ["48.1", "48.2", "48.3", "53.1", "53.2", "53.3", "53.4", "53.5", "53.6"] },
     { "id": 23, "tasks": ["32.1", "32.2", "33.3", "33.4"] },
     { "id": 24, "tasks": ["52", "35", "37"] },
     { "id": 25, "tasks": ["13.1", "13.2", "41", "54"] },

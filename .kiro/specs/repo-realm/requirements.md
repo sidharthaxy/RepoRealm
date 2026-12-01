@@ -521,16 +521,19 @@ The Diff_View and the leaderboard are built to fit the product principles: the D
 4. THE CLI SHALL exit 0 when the turn ends normally and the target's tests pass in a Test_Run it submitted, 1 when they still fail, and 2 when it could not start.
 5. RepoRealm SHALL NOT commit, push, or comment on GitHub; the example workflow SHALL keep the agent's changes as a build artifact (a patch) for a person to review.
 
-### Requirement 36: Google Calendar
+### Requirement 36: The Almanac (calendar) and Google Calendar sync
 
-**User Story:** As a developer, I want my calendar in the world, so I know when my next meeting is without leaving it, and teammates can tell when I'm busy if I let them.
+**User Story:** As a developer, I want a calendar inside the world for my own events, my team's events, and my quests' deadlines, and I want it to line up with my Google Calendar.
 
 #### Acceptance Criteria
 
-1. A GitHub Player SHALL be able to connect their Google Calendar from Settings with read-only access to their primary calendar, and disconnect it, which revokes the access.
-2. THE Client SHALL read events directly from Google in the browser, SHALL keep the access token in memory only, and SHALL NOT send event titles, descriptions, attendees, or locations to the Server.
-3. THE Almanac panel SHALL show today's events and the next 7 days in the Player's time zone with a line for the current time, each linking to the event in Google Calendar and to its video meeting when it has one; it SHALL NOT create or change events.
-4. THE Client SHALL show a toast 5 minutes before an accepted event starts, with its join link when it has one.
-5. WHERE the Player opts in to sharing, THE Client SHALL tell the Server only that the Player is busy and until when; other Players SHALL see "In a meeting until <time>" (in their own time zone) on the Player's Adventurer_Card and a busy marker on their character, and the Server SHALL NOT store it.
-6. WHERE the Player opts in, THE Client SHALL enter a Sealed_Chamber while a Focus time event runs and leave it when the event ends, unless the Player sealed themselves.
-7. Guests and the offline demo SHALL see a demo calendar for Hollowmere Inc.; WHEN no Google client ID is configured, Settings SHALL say that calendar connection is unavailable.
+1. THE Client SHALL provide the Almanac: a calendar panel in the world's art style (parchment, wood, and spirit frames, pixel fonts and icons) with a month view, a week view, and an agenda of upcoming items, opened from the HUD, the K key, and the wall calendar in each Guild_Hall.
+2. A GitHub Player SHALL be able to add, edit, and delete events in the Almanac: personal events (seen only by them) and Guild events (seen by that Guild's members), each an event (with start and end, or all day), a deadline, or a reminder, with a title, optional notes, an optional https link, and an optional reminder time.
+3. THE Server SHALL store RepoRealm events, validate every field, let only a Guild's members create and see its events, let only an event's creator or a Guildmaster of its Guild change or delete it, and limit each Player to 500 events and each Guild to 2,000.
+4. THE Almanac SHALL show read-only items from the Realm beside events: the Player's claimed Ghosts and Gremlins with the time their Claim expires, the due dates of GitHub milestones on open issues assigned to the Player in repositories they can read, and Blood_Moon_Hunts of their Guilds with their end time; each SHALL link to GitHub or open the right panel.
+5. THE Client SHALL show a toast at an event's reminder time and 5 minutes before a deadline, at most once per item, with a link to open it in the Almanac.
+6. WHEN a Guild event is added, changed, or removed, THE Server SHALL notify the Guild's online members so their Almanac updates.
+7. A GitHub Player SHALL be able to connect Google Calendar from the Almanac or Settings; the Client SHALL then show the Player's Google events in the Almanac (read-only, with links to Google), and, WHERE the Player turns on sync, SHALL copy their RepoRealm events and deadlines into a separate "RepoRealm" calendar in their Google account, updating and deleting them there when they change in RepoRealm, and never touching their other calendars.
+8. THE Client SHALL talk to Google directly from the browser with the narrowest scopes that do this (`calendar.events.readonly` to read, `calendar.app.created` to sync), SHALL keep Google access tokens in memory only, and SHALL let the Player disconnect, which revokes the access; THE Server SHALL never receive Google tokens or Google event data, and SHALL store only the ID of the "RepoRealm" calendar so every device syncs to the same one.
+9. WHERE the Player opts in, THE Client SHALL tell the Server only that the Player is busy and until when (from Google or RepoRealm events); other Players SHALL see "In a meeting until <time>" on the Player's Adventurer_Card and a marker on their character, and the Server SHALL NOT store it. WHERE the Player opts in, THE Client SHALL enter a Sealed_Chamber during Focus time events.
+10. Guests and the offline demo SHALL get a working Almanac with the Hollowmere demo calendar, where events they add stay in their browser; WHEN no Google client ID is configured, the Almanac SHALL say that Google sync is unavailable.

@@ -3,6 +3,7 @@ export * from "./entities.ts";
 export * from "./hash.ts";
 export { CONFIG } from "./config.ts";
 export * from "./protocol.ts";
+export * from "./calendar.ts";
 export { canEnter, canSeeGuild, canSeeLeaderboard, type AccessFacts, type AccessTarget, type FoyerSetting } from "./access.ts";
 export { LayoutBuilder } from "./layout/builder.ts";
 export { generateTavernLayout, TAVERN_TOPICS } from "./layout/tavern.ts";
