@@ -131,7 +131,9 @@ test("the Hall's wall calendar opens the Almanac, and a Guest who shares busy sh
 
 test("a Guest switches views, then adds, edits, and deletes an event that stays in this browser (task 53.5)", async ({ page }) => {
   const errors = collectErrors(page);
-  await page.goto("/?guest=1");
+  // Offline, like the other tests: CI runs no game server, and trying to reach one logs a
+  // refused connection before the Guest falls back to the offline demo.
+  await page.goto("/?offline=1&guest=1");
   await page.waitForFunction(() => (window as unknown as { __game?: { ready?: boolean } }).__game?.ready, null, { timeout: 90_000 });
 
   await page.keyboard.press("k");
