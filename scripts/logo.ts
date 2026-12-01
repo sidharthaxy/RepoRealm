@@ -1,15 +1,16 @@
-// Renders the RepoRealm crest (drawn by the Sprite Forge, packages/client/src/forge/crest.ts)
-// to PNG files for places that can't run code, such as the README.
+// Renders the RepoRealm logo (drawn by the Sprite Forge, packages/client/src/forge/logo.ts)
+// to a PNG for places that can't run code, such as the README.
 //
-//   pnpm crest [--out docs] [--scale 4]
+//   pnpm logo [--out docs] [--scale 2]
 //
-// Writes crest.png (the full crest with its ribbon) and crest-icon.png (the 32 × 32 icon).
+// Writes logo.png.
 // Pixels are scaled up with nearest-neighbour sampling, so the art stays crisp.
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
-import { crest, crestIcon, upscale } from "../packages/client/src/forge/crest.ts";
+import { upscale } from "../packages/client/src/forge/crest.ts";
+import { logo } from "../packages/client/src/forge/logo.ts";
 import type { PixelBuffer } from "../packages/client/src/forge/pixel.ts";
 
 const arg = (name: string, fallback: string) => {
@@ -40,8 +41,7 @@ function png(b: PixelBuffer): Buffer {
 }
 
 const out = resolve(arg("--out", "docs"));
-const k = Number(arg("--scale", "4"));
+const k = Number(arg("--scale", "2"));
 mkdirSync(out, { recursive: true });
-writeFileSync(resolve(out, "crest.png"), png(upscale(crest(), k)));
-writeFileSync(resolve(out, "crest-icon.png"), png(upscale(crestIcon(), k)));
-console.log(`Wrote crest.png and crest-icon.png to ${out} at ${k}×`);
+writeFileSync(resolve(out, "logo.png"), png(upscale(logo(), k)));
+console.log(`Wrote logo.png to ${out} at ${k}×`);

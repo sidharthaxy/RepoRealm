@@ -1,19 +1,12 @@
 import { button9, frame9, heart, icon, moonPhaseIcon, pip, portrait, scrollPieces, type IconName } from "../forge/ui.ts";
 import type { Look } from "../forge/characters.ts";
-import { crest, crestIcon, upscale } from "../forge/crest.ts";
+import { crestIcon, upscale } from "../forge/crest.ts";
 
 let installed = false;
 const iconCache = new Map<string, string>();
 const portraitCache = new Map<string, string>();
 const moonCache = new Map<number, string>();
-let crestCache: string | null = null;
-
-/** The RepoRealm crest with its ribbon (80 × 88), for the loading screen. */
-export function crestUrl(): string {
-  return (crestCache ??= crest().toDataURL());
-}
-
-/** Point the tab icon at the crest. Drawn at 32 × 32 and doubled, so it stays crisp on high-DPI screens. */
+/** Point the tab icon at the 32 × 32 crest. Drawn at 32 × 32 and doubled, so it stays crisp on high-DPI screens. */
 function installFavicon(): void {
   let link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
   if (!link) {

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/crest.png" width="240" alt="The RepoRealm crest: a plank board in an iron frame, a gold shield with two towers, a sword, a git-branch vine set with gems, and a green griffin shield, over a ribbon reading RepoRealm">
+  <img src="docs/logo.png" width="320" alt="The RepoRealm logo: a wooden plank board with an iron frame, a shield with two gold towers, a sword, vines set with green and amber gems, and a green griffin shield, over a ribbon reading RepoRealm">
 </p>
 
 # 🎃 RepoRealm

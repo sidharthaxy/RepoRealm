@@ -16,7 +16,7 @@
     "preview": "pnpm --filter @reporealm/client preview",
     "lint": "oxlint packages",
     "rr": "tsx packages/cli/src/index.ts",
-    "crest": "tsx scripts/crest.ts"
+    "logo": "tsx scripts/logo.ts"
   },
   "devDependencies": {
     "oxlint": "1.96.0",

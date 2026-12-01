@@ -3,8 +3,8 @@ import { drawCharacter, LOOKS, classLook } from "../forge/characters.ts";
 import { ghost, familiar, lich } from "../forge/monsters.ts";
 import { useUi } from "../store/ui.ts";
 import { AccountPanel } from "./Account.tsx";
+import { LOGO_H, LOGO_W, logoUrl } from "./logo.ts";
 import { MuteButton } from "./MuteButton.tsx";
-import { crestUrl } from "./art.ts";
 import { Btn, Panel } from "./Pixel.tsx";
 
 /** A row of pixel characters drawn by the Sprite Forge, scaled up crisply. */
@@ -44,7 +44,7 @@ export function Title({ onEnter }: { onEnter: () => void }) {
       <MuteButton className="!absolute right-4 top-4" />
       <Cast />
       <h1>
-        <img src={crestUrl()} alt="RepoRealm" width={80} height={88} className="pixel" style={{ width: "calc(80 * var(--px) * 1.25)", height: "calc(88 * var(--px) * 1.25)" }} />
+        <img src={logoUrl()} alt="RepoRealm" width={LOGO_W} height={LOGO_H} className="pixel" style={{ width: `calc(${LOGO_W} * var(--px) * 0.6)`, height: `calc(${LOGO_H} * var(--px) * 0.6)` }} />
       </h1>
       <p className="ink-text-sm max-w-[640px] text-center text-[18px] text-parch-100">Remote work that feels like a shared world, built from your own code. Failing tests haunt your Crypts as Ghosts; your team meets in the Haunted Tavern.</p>
       <Panel style="wood" className="w-[min(440px,90vw)]">
