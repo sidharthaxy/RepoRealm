@@ -323,6 +323,16 @@ export function CardPanel({ personId }: { personId: string }) {
               High-five
             </Btn>
             <Btn onClick={() => (game.act({ type: "invite", id: card.id }), close())}>Invite here</Btn>
+            {(() => {
+              // Streaming a terminal (Requirement 32): watch it from here too.
+              const e = game.entity(card.id);
+              const live = e && (e.kind === "player" || e.kind === "npc") ? e.live : undefined;
+              return live ? (
+                <Btn tone="spirit" onClick={() => (game.act({ type: "stream:watch", streamId: live }), close())}>
+                  Watch stream
+                </Btn>
+              ) : null;
+            })()}
           </div>
         )}
       </Panel>

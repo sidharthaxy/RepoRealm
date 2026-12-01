@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import { EXIT, familiar, lint, login, logout, test, type Io } from "./commands.ts";
+import { EXIT, familiar, lint, login, logout, stream, test, type Io } from "./commands.ts";
 import { headless } from "./headless.ts";
 
 /** `rr`: the RepoRealm CLI (Requirement 17). */
@@ -51,6 +51,17 @@ program
       return;
     }
     code = await lint(io, files, { server: server(), ...o });
+  });
+
+program
+  .command("stream")
+  .description("Run a command and share its live output (secrets redacted) with your Room: rr stream -- pnpm build")
+  .usage("[--title <t>] -- <command...>")
+  .argument("<command...>", "the command and its arguments, after `--` (for a shell command line: -- sh -c \"…\")")
+  .option("--title <t>", "what viewers see instead of the command (120 characters at most)")
+  .showHelpAfterError("(put the command after --, e.g. rr stream -- pnpm build --watch)")
+  .action(async (argv: string[], o: { title?: string }) => {
+    code = await stream(io, argv, { server: server(), title: o.title });
   });
 
 program

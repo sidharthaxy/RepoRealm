@@ -1,7 +1,7 @@
 import type { AreaLayout, DayPhase, Prop } from "@reporealm/shared";
 import { daylightAt, hashString, JACK_VARIANTS, lightIsBurning, skyAlphas } from "@reporealm/shared";
 import type { SkyKind } from "../forge/decals.ts";
-import { Application, Container, Graphics, Rectangle, RenderTexture, Sprite, Texture } from "pixi.js";
+import { Application, ColorMatrixFilter, Container, Graphics, Rectangle, RenderTexture, Sprite, Texture } from "pixi.js";
 import { bakeBackdrop, BAKED_PROPS, wallBlock } from "../forge/ground.ts";
 import { Forge, fogTexture, lightTexture, propArt, toTexture, type SpriteArt } from "../forge/index.ts";
 import { HH, HW, isoX, isoY } from "../forge/iso.ts";
@@ -34,6 +34,8 @@ interface EntityView {
   badge?: Sprite;
   /** The busy marker: a tiny calendar beside the head (Requirement 36.5). */
   busy?: Sprite;
+  /** The red "LIVE" tag of a Terminal_Stream (Requirement 32). */
+  live?: Sprite;
   ring?: Sprite;
   seed: number;
 }
@@ -133,9 +135,31 @@ export class IsoRenderer {
   /** A Blood_Moon_Hunt is on in this Forest: everything turns red. */
   bloodMoon = false;
 
-  /** Rebuild the Area on the next frame (a topic sign changed). */
+  /** Rebuild the Area on the next frame (a topic sign changed, or a History_Replay began or ended). */
   invalidate(): void {
     this.layoutId = "";
+  }
+
+  /** The sepia "memory" look of a History_Replay (Requirement 34.4); null while live. */
+  private memoryFilter: ColorMatrixFilter | null = null;
+
+  private syncMemory(state: WorldState, t: number): void {
+    if (!state.memory) {
+      if (this.memoryFilter) {
+        this.view.filters = [];
+        this.memoryFilter.destroy();
+        this.memoryFilter = null;
+      }
+      return;
+    }
+    if (!this.memoryFilter) {
+      this.memoryFilter = new ColorMatrixFilter();
+      this.memoryFilter.sepia(false);
+      this.memoryFilter.brightness(0.92, true);
+      this.view.filters = [this.memoryFilter];
+    }
+    // A slow flicker, like an old film; held still with reduced effects.
+    this.memoryFilter.alpha = this.reducedEffects ? 1 : 0.9 + Math.sin(t * 1.3) * 0.06 + Math.sin(t * 7.1) * 0.02;
   }
 
   async init(host: HTMLElement): Promise<void> {
@@ -495,6 +519,8 @@ export class IsoRenderer {
           }
           // In a meeting (shared busy time): a small calendar beside the head, below any name tag.
           this.syncBusy(v, (e.busy ?? 0) > wall, px - 7, py - (e.pose === "sit" ? 18 : 22));
+          // Streaming a terminal: a small red LIVE tag on the other side of the head, pulsing gently.
+          this.syncLive(v, !!e.live, px + 6, py - (e.pose === "sit" ? 18 : 22), t);
           break;
         }
         case "ghost": {
@@ -579,8 +605,26 @@ export class IsoRenderer {
       v.bar?.destroy();
       v.badge?.destroy();
       v.busy?.destroy();
+      v.live?.destroy();
       this.entities.delete(id);
     }
+  }
+
+  private syncLive(v: EntityView, on: boolean, x: number, y: number, t: number): void {
+    if (!on) {
+      if (v.live) v.live.visible = false;
+      return;
+    }
+    if (!v.live) {
+      const art = this.forge.liveBadge();
+      v.live = new Sprite(art.tex);
+      v.live.pivot.set(art.ax, art.ay);
+      this.labelLayer.addChild(v.live);
+    }
+    v.live.visible = true;
+    v.live.alpha = this.reducedEffects ? 1 : 0.8 + Math.abs(Math.sin(t * 2)) * 0.2;
+    (v.live as Sprite & { wx?: number; wy?: number }).wx = x;
+    (v.live as Sprite & { wx?: number; wy?: number }).wy = y;
   }
 
   private syncBusy(v: EntityView, on: boolean, x: number, y: number): void {
@@ -742,9 +786,10 @@ export class IsoRenderer {
 
     this.syncEntities(state);
     this.handleFx(state);
+    this.syncMemory(state, t);
 
-    // Camera follows the player with a little lag.
-    const self = state.entities.get(state.selfId);
+    // Camera follows the player with a little lag (a History_Replay has no player: its focus).
+    const self = state.entities.get(state.selfId) ?? state.focus;
     if (self) {
       const tx = isoX(self.x, self.y);
       const ty = isoY(self.x, self.y) - 18;

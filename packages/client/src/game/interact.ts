@@ -24,9 +24,10 @@ function entityLabel(e: Entity): string | null {
     case "creature":
       return `Encounter: ${e.size} creature`;
     case "npc":
-      return `Talk to ${RESIDENTS[e.id] ?? e.name}`;
     case "player":
-      return `Talk to ${e.name}`;
+      // A LIVE character (Terminal_Stream, Requirement 32): E watches what they're running.
+      if (e.live && ui().stream?.id !== e.live) return `Watch ${e.name}'s stream`;
+      return `Talk to ${e.kind === "npc" ? (RESIDENTS[e.id] ?? e.name) : e.name}`;
     case "chest":
       return e.opened ? null : "Open the loot chest";
     default:
@@ -123,6 +124,10 @@ export function describePrompt(game: Game, me: CharacterEntity): Interaction | n
 }
 
 function runEntity(game: Game, e: Entity): void {
+  if ((e.kind === "npc" || e.kind === "player") && e.live && ui().stream?.id !== e.live) {
+    game.act({ type: "stream:watch", streamId: e.live });
+    return;
+  }
   if (e.kind === "npc" && e.guild === "resident") {
     game.act({ type: "talk", id: e.id });
     return;

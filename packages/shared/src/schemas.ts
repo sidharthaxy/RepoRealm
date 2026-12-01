@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { CONFIG } from "./config.ts";
-import type { BridgeAction, BridgePermission, ClientAction, InputMsg, Request } from "./protocol.ts";
+import type { BridgeAction, BridgePermission, ClientAction, InputMsg, ReplayEnemies, Request } from "./protocol.ts";
 
 /**
  * Validation for everything that crosses a trust boundary. Invalid input changes nothing:
@@ -35,6 +35,9 @@ const printable = (max: number) =>
 /** A manual Alliance's name, and its issue label (GitHub labels are at most 50 characters). */
 export const AllianceNameSchema = printable(40);
 export const AllianceLabelSchema = printable(50);
+
+/** A git commit SHA (abbreviated or full; SHA-1 or SHA-256). */
+export const CommitShaSchema = z.string().regex(/^[0-9a-f]{7,64}$/i);
 
 export const InputSchema = z.object({
   seq: z.number().int().nonnegative(),
@@ -81,6 +84,11 @@ export const ClientActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("hunt:start"), minutes: z.number().int().min(5).max(240) }),
   z.object({ type: z.literal("hunt:end") }),
   z.object({ type: z.literal("demo"), step: z.number().int().min(0).max(6) }),
+  z.object({ type: z.literal("replay:open"), repo: id }),
+  z.object({ type: z.literal("replay:pick"), repo: id, sha: CommitShaSchema }),
+  z.object({ type: z.literal("replay:close") }),
+  z.object({ type: z.literal("stream:watch"), streamId: z.string().min(1).max(100) }),
+  z.object({ type: z.literal("stream:unwatch"), streamId: z.string().min(1).max(100) }),
   z.object({ type: z.literal("debug:teleport"), x: coord, y: coord }),
   z.object({ type: z.literal("debug:travel"), areaId: id, arrival: id.optional() }),
 ]) satisfies z.ZodType<ClientAction>;
@@ -133,6 +141,14 @@ export const LintRunSchema = z.object({
   files: z.array(z.object({ path: repoPath, errorCount: z.number().int().nonnegative().max(100_000) })).max(10_000),
 });
 export type LintRunInput = z.infer<typeof LintRunSchema>;
+
+/** A State_Snapshot's enemies (Requirement 34), checked when the Server reads one back from storage. */
+export const ReplayEnemiesSchema = z.object({
+  ghosts: z.array(z.object({ testId: z.string().max(1000), testFile: z.string().max(500), message: z.string().max(4000) })).max(10_000),
+  gremlins: z.array(z.object({ number: z.number().int().positive(), title: z.string().max(1000), labels: z.array(z.string().max(200)).max(200), room: z.string().max(500) })).max(10_000),
+  spikes: z.array(z.object({ file: z.string().max(500), errors: z.number().int().nonnegative() })).max(10_000),
+  liches: z.array(z.object({ pr: z.number().int().positive(), title: z.string().max(1000), hp: z.number().int().nonnegative(), maxHp: z.number().int().nonnegative() })).max(1000),
+}) satisfies z.ZodType<ReplayEnemies>;
 
 /* ---------------- GitHub webhooks (GitHub → Server, after the signature check) ---------------- */
 
@@ -233,3 +249,26 @@ export const MCP_TOOL_SCHEMAS = {
   apply_commit_damage: McpCommitDamageSchema,
 } as const;
 export type McpToolName = keyof typeof MCP_TOOL_SCHEMAS;
+
+/* ---------------- Terminal_Stream (`rr stream` → Server, namespace `/stream`, Requirement 32) ---------------- */
+
+/** Most characters in one `stream:data` chunk (the CLI sends at most 8 KB at a time). */
+export const STREAM_CHUNK_MAX = 16 * 1024;
+
+export const StreamStartSchema = z
+  .object({
+    title: printable(120),
+    repo: z.string().min(1).max(200).optional(),
+    resume: z.string().min(1).max(100).optional(),
+  })
+  .strict();
+
+// Output is text with ANSI colour codes; only NUL is refused (nothing a terminal shows needs it).
+export const StreamDataSchema = z
+  .object({
+    seq: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    chunk: z.string().min(1).max(STREAM_CHUNK_MAX).refine((s) => !s.includes("\u0000"), "must not contain NUL"),
+  })
+  .strict();
+
+export const StreamEndSchema = z.object({ code: z.number().int().min(0).max(255).nullable() }).strict();

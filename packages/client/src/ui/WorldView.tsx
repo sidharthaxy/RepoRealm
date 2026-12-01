@@ -6,8 +6,10 @@ import { loadPixelFont } from "../forge/text.ts";
 import { useUi } from "../store/ui.ts";
 import { IsoRenderer } from "../world/renderer.ts";
 import { AlmanacPanel } from "./Almanac.tsx";
+import { HistoryPanel, stepHistory } from "./History.tsx";
 import { ActionBar, AreaBanner, Counters, Prompt, RoomLabel, Toasts, TopLeft } from "./Hud.tsx";
 import { HallLinks, HuntBanner, LeaderboardPanel, NoticesPanel, SeatBar, SocialPrompts, TopicPanel, TrophiesPanel } from "./Social.tsx";
+import { StreamOffer, StreamWindow } from "./Stream.tsx";
 import { BountyPanel, CardPanel, ChatPanel, DemoGuide, DirectoryPanel, EmotePanel, EncounterPrompt, InspectPanel, PermissionPrompt, SettingsPanel } from "./Panels.tsx";
 
 let renderer: IsoRenderer | null = null;
@@ -33,7 +35,7 @@ export function WorldView() {
           const dt = tk.deltaMS / 1000;
           try {
             game.tick(dt);
-            renderer!.render(game.state, dt);
+            renderer!.render(game.view, dt);
           } catch (err) {
             // Keep the loop alive; report each distinct error once.
             const msg = err instanceof Error ? `${err.message}\n${err.stack ?? ""}` : String(err);
@@ -82,6 +84,14 @@ export function WorldView() {
       if (isTyping(e)) return;
       const s = useUi.getState();
       const k = e.key.toLowerCase();
+      // The History_Slider (Requirement 34): only its own keys while a memory is on screen.
+      if (s.history && !s.panel && !(s.permission && (k === "y" || k === "n"))) {
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        if (k === "," || k === "[") stepHistory(1);
+        else if (k === "." || k === "]") stepHistory(-1);
+        else if (k === "h" || k === "escape") game.closeHistory();
+        return;
+      }
       if (s.permission && (k === "y" || k === "n")) {
         game.act({ type: "decision", requestId: s.permission.requestId, allow: k === "y" });
         s.set({ permission: null });
@@ -112,6 +122,9 @@ export function WorldView() {
           break;
         case "k":
           if (!e.ctrlKey && !e.metaKey && !e.altKey) openAlmanac();
+          break;
+        case "h":
+          if (!e.ctrlKey && !e.metaKey && !e.altKey && s.areaKind === "crypt") game.openHistory();
           break;
         case "q":
           s.set({ panel: s.panel ? null : { kind: "emotes" } });
@@ -170,12 +183,15 @@ export function WorldView() {
           <EncounterPrompt />
           <PermissionPrompt />
           <SocialPrompts />
+          <StreamOffer />
+          <StreamWindow />
           <HuntBanner />
           <HallLinks />
           <SeatBar />
           <ChatPanel />
           <ActionBar />
           <AreaBanner />
+          <HistoryPanel />
           {panel?.kind === "inspect" && <InspectPanel id={panel.id} />}
           {panel?.kind === "card" && <CardPanel personId={panel.personId} />}
           {panel?.kind === "directory" && <DirectoryPanel />}

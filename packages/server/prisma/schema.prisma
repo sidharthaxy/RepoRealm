@@ -109,6 +109,8 @@ model Repo {
   tree          Json?
   treeSha       String?
   treeAt        DateTime?
+  /// The default branch's head commit when the tree was read (State_Snapshots are recorded for it).
+  headSha       String?
   realm         Realm     @relation(fields: [realmId], references: [id], onDelete: Cascade)
 
   guilds    GuildRepo[]
@@ -120,6 +122,7 @@ model Repo {
   pulls     PullRequest[]
   agentCommits AgentCommitClaim[]
   lootGrants   LootGrant[]
+  snapshots    CryptSnapshot[]
 
   @@unique([realmId, name])
 }
@@ -323,6 +326,18 @@ model LootGrant {
   chestUntil DateTime
   createdAt  DateTime @default(now())
   repo       Repo     @relation(fields: [repoId], references: [id], onDelete: Cascade)
+
+  @@id([repoId, commitSha])
+}
+
+/// A State_Snapshot (Requirement 34): a Crypt's enemies while `commitSha` was the default-branch
+/// head, rewritten whenever the enemy set changes. `enemies`: { ghosts, gremlins, spikes, liches }.
+model CryptSnapshot {
+  repoId    Int
+  commitSha String
+  enemies   Json
+  updatedAt DateTime @updatedAt
+  repo      Repo     @relation(fields: [repoId], references: [id], onDelete: Cascade)
 
   @@id([repoId, commitSha])
 }

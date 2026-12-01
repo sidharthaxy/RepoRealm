@@ -32,6 +32,8 @@ import type { WorldState } from "../world/model.ts";
 import type { IsoRenderer } from "../world/renderer.ts";
 import { Input } from "./input.ts";
 import { describePrompt, type Interaction } from "./interact.ts";
+import { buildReplayState, type ReplayView } from "./replay.ts";
+import { checkLiveOffers, resetStreams, streamNotified } from "./stream.ts";
 
 const ui = () => useUi.getState();
 
@@ -98,6 +100,10 @@ export class Game {
   private entry: Entry | null = null;
   private cycleOrigin: { hour: number; t: number } | null = null;
   private serverCounts = { ghosts: 0, gremlins: 0, liches: 0, spikes: 0 };
+  /** A History_Replay on screen (Requirement 34): drawn instead of the live Crypt, which keeps running underneath. */
+  private replay: { repo: string; sha: string; state: WorldState } | null = null;
+  /** When the History_Slider last moved: picks wait a moment so a dragged slider asks once. */
+  private pickTimer: ReturnType<typeof setTimeout> | null = null;
 
   /* ================= Connection ================= */
 
@@ -114,7 +120,9 @@ export class Game {
     this.display.clear();
     this.state = blankState();
     this.entry = entry;
-    ui().set({ chat: [], toasts: [], claimed: [], permission: null, encounter: null, panel: null });
+    this.replay = null;
+    ui().set({ chat: [], toasts: [], claimed: [], permission: null, encounter: null, panel: null, history: null, replaying: false });
+    resetStreams();
     const attempt = connectWorld(
       {
         enter: (s, layout) => this.onEnter(s, layout),
@@ -170,6 +178,9 @@ export class Game {
   /* ================= Host messages ================= */
 
   private onEnter(s: AreaSnapshot, layout: AreaLayout): void {
+    // Moved out of the Crypt being remembered (a teleport, a flare): back to the live world.
+    const hist = ui().history;
+    if (hist && s.areaId !== `crypt:${hist.repo}`) this.closeHistory(false);
     const firstArea = !this.ready || this.state.layout.id !== s.areaId;
     this.offset = this.state.time - s.serverTime;
     this.mirror = mirrorFromSnapshot(s);
@@ -237,6 +248,8 @@ export class Game {
   private onDelta(d: AreaDelta): void {
     const m = this.mirror;
     if (!m) return;
+    // While remembering, live changes aren't drawn or kept: closing asks for a fresh snapshot.
+    if (this.replay) return;
     this.offset = this.state.time - d.serverTime;
     const r = applyDelta(m, d, (_prev, next) => this.convertTimes(next));
     if (r === "gap") {
@@ -351,6 +364,16 @@ export class Game {
         this.renderer?.invalidate();
         s.set({ topicTick: s.topicTick + 1 });
         break;
+      case "stream":
+      case "streamData":
+        streamNotified(n);
+        break;
+      case "replay:list":
+        this.onReplayList(n);
+        break;
+      case "replay:view":
+        this.onReplayView(n);
+        break;
       case "error":
         if (n.code === "invalid_payload") console.warn("[server]", n.message);
         break;
@@ -366,13 +389,17 @@ export class Game {
     s.hour = this.clockHour();
     this.source?.step?.(dt);
     if (!this.ready) return;
+    if (this.replay) return this.tickReplay(dt);
     this.updateSelf(dt);
     this.sendInput();
     this.syncDisplay(dt);
     this.updatePrompt();
     this.animateHaunt(dt);
     audio.frame(s);
-    if (s.time - this.hudAt > 0.25) this.updateHud(false);
+    if (s.time - this.hudAt > 0.25) {
+      this.updateHud(false);
+      checkLiveOffers(s, this.me);
+    }
     s.fx = s.fx.filter((f) => s.time - f.at < 3);
   }
 
@@ -502,27 +529,29 @@ export class Game {
     if ((prev?.label ?? null) !== (next?.label ?? null)) ui().set({ prompt: next ? { label: next.label, key: "E" } : null });
   }
 
-  private animateHaunt(dt: number): void {
-    const layout = this.state.layout;
+  private animateHaunt(dt: number, st: WorldState = this.state): void {
+    const layout = st.layout;
     if (layout.kind !== "crypt") return;
     const counts = new Map<string, number>();
     for (const r of layout.rooms) counts.set(r.id, 0);
-    for (const e of this.state.entities.values()) if ((e.kind === "ghost" || e.kind === "gremlin" || e.kind === "spike") && counts.has(e.room)) counts.set(e.room, counts.get(e.room)! + 1);
+    for (const e of st.entities.values()) if ((e.kind === "ghost" || e.kind === "gremlin" || e.kind === "spike") && counts.has(e.room)) counts.set(e.room, counts.get(e.room)! + 1);
     const k = Math.min(1, (dt / 1.5) * 3);
     for (const [room, n] of counts) {
       const target = Math.min(1, n / 4);
-      const cur = this.state.haunt.get(room) ?? target;
-      this.state.haunt.set(room, cur + (target - cur) * k);
+      const cur = st.haunt.get(room) ?? target;
+      st.haunt.set(room, cur + (target - cur) * k);
     }
   }
 
   updateHud(force: boolean): void {
     this.hudAt = this.state.time;
-    const layout = this.state.layout;
+    // The HUD describes what is drawn: the remembered Crypt while replaying.
+    const shown = this.view;
+    const layout = shown.layout;
     let counts = this.serverCounts;
     if (layout.kind === "crypt") {
       counts = { ghosts: 0, gremlins: 0, liches: 0, spikes: 0 };
-      for (const e of this.state.entities.values()) {
+      for (const e of shown.entities.values()) {
         if (e.kind === "ghost") counts.ghosts++;
         else if (e.kind === "gremlin") counts.gremlins++;
         else if (e.kind === "lich") counts.liches++;
@@ -530,7 +559,7 @@ export class Game {
       }
     }
     let roomName = "";
-    const me = this.me;
+    const me = (this.replay && shown.focus) || this.me;
     if (layout.kind === "crypt") {
       const room = layout.rooms.find((r) => me.x >= r.i && me.x < r.i + r.w && me.y >= r.j && me.y < r.j + r.d);
       roomName = room ? (room.id === "" ? "Lobby · /" : room.id) : "Corridor";
@@ -539,6 +568,103 @@ export class Game {
     const same = cur.counts.ghosts === counts.ghosts && cur.counts.gremlins === counts.gremlins && cur.counts.liches === counts.liches && cur.counts.spikes === counts.spikes;
     const hour = Math.floor(this.state.hour * 60) / 60;
     if (force || !same || cur.roomName !== roomName || cur.hour !== hour) ui().set({ counts, roomName, hour });
+  }
+
+  /* ================= History_Replay (Requirement 34) ================= */
+
+  /** What the renderer draws: the remembered Crypt while replaying, else the live Area. */
+  get view(): WorldState {
+    return this.replay?.state ?? this.state;
+  }
+
+  get replaying(): boolean {
+    return !!this.replay;
+  }
+
+  /** Open the History_Slider for the Crypt the Player stands in. */
+  openHistory(): void {
+    const layout = this.state.layout;
+    if (!this.ready || layout.kind !== "crypt") {
+      ui().toast("The History Slider opens inside a Crypt.", "door");
+      return;
+    }
+    const repo = layout.id.slice(6);
+    this.me.vx = 0;
+    this.me.vy = 0;
+    this.me.path = undefined;
+    ui().set({ history: { repo, commits: null, sha: null, view: null }, replaying: true, prompt: null, panel: null });
+    this.act({ type: "replay:open", repo });
+  }
+
+  /** Show a commit; while the slider is dragged only the last pick is asked for. */
+  pickCommit(sha: string, wait = 180): void {
+    const h = ui().history;
+    if (!h || h.sha === sha) return;
+    ui().set({ history: { ...h, sha } });
+    if (this.pickTimer) clearTimeout(this.pickTimer);
+    this.pickTimer = setTimeout(() => {
+      this.pickTimer = null;
+      const now = ui().history;
+      if (now?.sha === sha) this.act({ type: "replay:pick", repo: now.repo, sha });
+    }, wait);
+  }
+
+  /** Close the History_Slider and return to the live Crypt (Requirement 34.5). */
+  closeHistory(resync = true): void {
+    if (this.pickTimer) clearTimeout(this.pickTimer);
+    this.pickTimer = null;
+    const wasReplaying = !!this.replay;
+    const open = !!ui().history;
+    this.replay = null;
+    if (open) ui().set({ history: null, replaying: false });
+    if (!open && !wasReplaying) return;
+    this.act({ type: "replay:close" });
+    this.renderer?.invalidate();
+    // Live deltas were dropped while remembering: start again from a fresh snapshot.
+    if (resync && wasReplaying) this.source?.resync();
+    this.updateHud(true);
+  }
+
+  private onReplayList(n: Extract<Notify, { kind: "replay:list" }>): void {
+    const h = ui().history;
+    if (!h || h.repo !== n.repo) return;
+    if (n.commits.length === 0) {
+      // Refused or empty: the toast says why.
+      this.closeHistory();
+      return;
+    }
+    ui().set({ history: { ...h, commits: n.commits } });
+    // Open on the newest commit: the Crypt as its head remembers it.
+    this.pickCommit(n.commits[0]!.sha, 0);
+  }
+
+  private onReplayView(n: ReplayView): void {
+    const h = ui().history;
+    if (!h || h.repo !== n.repo || h.sha !== n.sha) return;
+    const live = this.state.layout.rooms.find((r) => this.me.x >= r.i && this.me.x < r.i + r.w && this.me.y >= r.j && this.me.y < r.j + r.d);
+    const keepFocus = this.replay?.state.focus;
+    const state = buildReplayState(n, { time: this.state.time, hour: this.state.hour, ...(live ? { focusRoom: live.id } : {}) });
+    // Moving along the slider keeps the camera where the Player panned it, when that spot still exists.
+    if (keepFocus && keepFocus.x < state.layout.w && keepFocus.y < state.layout.h) state.focus = keepFocus;
+    this.replay = { repo: n.repo, sha: n.sha, state };
+    ui().set({ history: { ...h, view: { sha: n.sha, date: n.date, message: n.message, ...(n.snapshotSha ? { snapshotSha: n.snapshotSha } : {}), hasEnemies: !!n.enemies } } });
+    this.renderer?.invalidate();
+    this.updateHud(true);
+  }
+
+  /** A frame while remembering: the character stays put; the movement keys look around instead. */
+  private tickReplay(dt: number): void {
+    const r = this.replay!.state;
+    r.time = this.state.time;
+    r.hour = this.state.hour;
+    const f = r.focus ?? (r.focus = { x: r.layout.spawn.x, y: r.layout.spawn.y });
+    const dir = screenInputToWorld(this.input.left, this.input.right, this.input.up, this.input.down);
+    f.x = Math.max(0, Math.min(r.layout.w, f.x + dir.x * MOVE.speed * 1.5 * dt));
+    f.y = Math.max(0, Math.min(r.layout.h, f.y + dir.y * MOVE.speed * 1.5 * dt));
+    this.animateHaunt(dt, r);
+    audio.frame(r);
+    if (this.state.time - this.hudAt > 0.25) this.updateHud(false);
+    r.fx = [];
   }
 
   /* ================= Used by the UI ================= */
@@ -557,10 +683,12 @@ export class Game {
 
   /** Run the current interaction (the E key). */
   interact(): void {
+    if (this.replay) return;
     this.interaction?.run();
   }
 
   walkTo(x: number, y: number): void {
+    if (this.replay) return;
     if (this.selfSrc?.seat) {
       this.act({ type: "stand" });
       return;
@@ -579,7 +707,7 @@ export class Game {
 
   clickWorld(cx: number, cy: number): void {
     const r = this.renderer;
-    if (!r || !this.ready) return;
+    if (!r || !this.ready || this.replay) return;
     const hit = r.pick(cx, cy, this.state);
     if (hit) {
       const e = this.entity(hit)!;

@@ -7,6 +7,11 @@ import { HttpError, request, type HttpOptions } from "./http.ts";
 import { LINTABLE, runLinter, type Linter } from "./lint.ts";
 import { ciContext, runVitest, toResults, type VitestJson } from "./vitest.ts";
 import { AgentMissingError, FamiliarBridge } from "./acp/bridge.ts";
+import { scrub } from "./acp/mapping.ts";
+import { runStream, type StreamRunOptions } from "./stream.ts";
+
+/** A stream's title: the scrubbed command line, at most 120 characters. */
+export const STREAM_TITLE_MAX = 120;
 
 /** Exit codes: 0 ok, 1 tests failed or lint errors, 2 usage or setup problem, 3 couldn't reach the server. */
 export const EXIT = { ok: 0, failed: 1, usage: 2, network: 3 } as const;
@@ -172,6 +177,36 @@ export async function lint(io: Io, files: string[], opts: { server?: string; qui
     return errors ? EXIT.failed : err instanceof HttpError && err.status === 0 ? EXIT.network : EXIT.usage;
   }
   return errors ? EXIT.failed : EXIT.ok;
+}
+
+/* ---------------- rr stream ---------------- */
+
+export interface StreamCommandOptions {
+  server?: string;
+  title?: string;
+  /** Tests: a fake socket, quieter limits, no signal handlers, captured output. */
+  run?: Partial<Pick<StreamRunOptions, "connect" | "limits" | "signals" | "stdout" | "stderr">>;
+}
+
+/**
+ * `rr stream [--title <t>] -- <command…>` (Requirement 32): run the command here and share its
+ * output, redacted, with your Room. Exits with the command's exit code.
+ */
+export async function stream(io: Io, argv: string[], opts: StreamCommandOptions): Promise<number> {
+  if (argv.length === 0) {
+    io.err("rr: say which command to stream, e.g. `rr stream -- pnpm build`.");
+    return EXIT.usage;
+  }
+  if (argv.length === 1 && /\s/.test(argv[0]!.trim())) {
+    io.err(`rr: \`${argv[0]}\` is one word with spaces in it. Pass the command as separate words (\`rr stream -- pnpm build\`), or run a shell for a command line: \`rr stream -- sh -c "${argv[0]}"\`.`);
+    return EXIT.usage;
+  }
+  const { server, token } = await resolveAuth({ server: opts.server, env: io.env, path: io.credentialsPath });
+  // Outside a repository every absolute path is redacted (the working directory stands in as the root).
+  const root = await repoRoot(io.cwd).catch(() => io.cwd);
+  const repo = await repoName(root).catch(() => undefined);
+  const title = scrub((opts.title?.trim() || argv.join(" ")).replace(/\p{Cc}/gu, " "), root, STREAM_TITLE_MAX) || "a command";
+  return runStream({ argv, title, cwd: io.cwd, root, env: io.env, server, token, repo, log: io.err, ...opts.run });
 }
 
 /* ---------------- rr familiar ---------------- */

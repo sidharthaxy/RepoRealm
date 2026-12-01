@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { GITHUB_TIMEOUT_MS, withTimeout } from "../src/github/api.ts";
-import { GIT_TIMEOUT_MS, lastModifiedTimes } from "../src/github/mirror.ts";
+import { commitLog, GIT_TIMEOUT_MS, lastModifiedTimes, timesAt } from "../src/github/mirror.ts";
 
 describe("blobless mirror", () => {
   it("reads each file's last commit time from history, and refreshes on fetch", async () => {
@@ -33,6 +33,42 @@ describe("blobless mirror", () => {
     const b = await lastModifiedTimes(opts);
     expect(b.sha).not.toBe(a.sha);
     expect(b.times.get("src/old.ts")).toBe(Date.parse("2026-09-01T00:00:00Z"));
+  });
+
+  it("lists default-branch commits newest first with first-line messages, and reads times up to a past commit (History_Replay)", async () => {
+    const src = mkdtempSync(join(tmpdir(), "rr-src-"));
+    const git = (args: string[], date: string) =>
+      execFileSync("git", ["-c", "user.email=a@b", "-c", "user.name=a", ...args], { cwd: src, env: { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date } });
+    execFileSync("git", ["init", "-q", "-b", "main"], { cwd: src });
+    writeFileSync(join(src, "README.md"), "x");
+    git(["add", "."], "2026-01-01T00:00:00Z");
+    git(["commit", "-q", "-m", "one\n\nmore detail"], "2026-01-01T00:00:00Z");
+    mkdirSync(join(src, "src"));
+    writeFileSync(join(src, "src", "a.ts"), "1");
+    git(["add", "."], "2026-02-01T00:00:00Z");
+    git(["commit", "-q", "-m", "two"], "2026-02-01T00:00:00Z");
+    writeFileSync(join(src, "README.md"), "y");
+    git(["commit", "-q", "-am", "three"], "2026-03-01T00:00:00Z");
+    // A side branch's commit is not on the default branch.
+    git(["checkout", "-q", "-b", "side"], "2026-03-02T00:00:00Z");
+    writeFileSync(join(src, "side.ts"), "s");
+    git(["add", "."], "2026-03-02T00:00:00Z");
+    git(["commit", "-q", "-m", "side"], "2026-03-02T00:00:00Z");
+    const sideSha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: src }).toString().trim();
+    git(["checkout", "-q", "main"], "2026-03-02T00:00:00Z");
+
+    const dir = mkdtempSync(join(tmpdir(), "rr-mirrors-"));
+    const opts = { dir, fullName: "o/h", branch: "main", token: "not-used-locally", url: `file://${src}` };
+    const log = await commitLog({ ...opts, limit: 100 });
+    expect(log.map((c) => c.message)).toEqual(["three", "two", "one"]);
+    expect(log.map((c) => c.date)).toEqual([Date.parse("2026-03-01T00:00:00Z"), Date.parse("2026-02-01T00:00:00Z"), Date.parse("2026-01-01T00:00:00Z")]);
+    expect((await commitLog({ ...opts, limit: 2 })).length).toBe(2);
+
+    const atTwo = await timesAt({ ...opts, sha: log[1]!.sha });
+    expect(atTwo?.get("README.md")).toBe(Date.parse("2026-01-01T00:00:00Z"));
+    expect(atTwo?.get("src/a.ts")).toBe(Date.parse("2026-02-01T00:00:00Z"));
+    expect(await timesAt({ ...opts, sha: sideSha })).toBeNull();
+    expect(await timesAt({ ...opts, sha: "--output=/tmp/x" })).toBeNull();
   });
 });
 

@@ -3,7 +3,7 @@ import { Texture, TextureStyle } from "pixi.js";
 import { CHAR_AX, CHAR_AY, drawCharacter, type Look, type Pose, type View } from "./characters.ts";
 import { bubble, busyBadge, flame, heroArrow, heroRing, ring, shadow, spikeTrap, type BubbleKind, type FlameSize } from "./fx.ts";
 import { bat, creature, familiar, ghost, gremlin, lich, witchFlying, type CreatureSize, type FamiliarPose } from "./monsters.ts";
-import type { PixelBuffer } from "./pixel.ts";
+import { PixelBuffer } from "./pixel.ts";
 import type { Art } from "./props/common.ts";
 import { archway, bones, brazier, chest, cobweb, grave, pillar, vaultDoor, wallTorch } from "./props/crypt.ts";
 import { broom, bush, campfire, deadTree, fence, hut, lantern, log, mushroom, pine, pumpkin, rock, tree } from "./props/forest.ts";
@@ -194,6 +194,19 @@ export class Forge {
 
   busyBadge(): SpriteArt {
     return this.art("busy", () => busyBadge());
+  }
+
+  /** The red "LIVE" tag over a character sharing a Terminal_Stream (Requirement 32). Anchored at its bottom-left corner. */
+  liveBadge(): SpriteArt {
+    return this.art("live", () => {
+      const text = pixelText("LIVE", P.glint, null);
+      const b = new PixelBuffer(text.w + 6, text.h + 4);
+      b.rect(1, 1, b.w - 2, b.h - 2, P.crimson[3]!);
+      b.hline(1, b.w - 2, 1, P.crimson[4]!);
+      b.blit(text, 3, 2);
+      b.outline(P.ink);
+      return { buf: b, ax: 0, ay: b.h - 1 };
+    });
   }
 
   shadow(w: number): SpriteArt {

@@ -9,6 +9,8 @@ export { LayoutBuilder } from "./layout/builder.ts";
 export { generateTavernLayout, TAVERN_TOPICS } from "./layout/tavern.ts";
 export { generateHallLayout, type HallInput } from "./layout/hall.ts";
 export { generateCryptLayout, roomSlot, roomIdForFile, findRoomForFile, DEFAULT_CRYPT_CONFIG, type CryptConfig } from "./layout/crypt.ts";
+export { cryptLayout, enemiesFromState, lichSpot, nearestSnapshot, NO_ENEMIES, replayEntities, snapshotEnemies, sortEnemies } from "./layout/replay.ts";
+export { commitList, demoSnapshots, DEMO_SNAPSHOT_AT, generateHistory, type HistoryCommit } from "./demo/history.ts";
 export { generateForestLayout, forestSpawnPoints } from "./layout/forest.ts";
 export { generateWarRoomLayout, WAR_TABLE_ZONE, type WarRoomInput } from "./layout/warroom.ts";
 export * from "./physics/movement.ts";
@@ -26,6 +28,7 @@ export { daylightAt, lightIsBurning, skyAlphas, formatHour, describeSky, normali
 export { demoWorld, colorFor, foyerSettings, type WorldDef, type WorldGuild, type WorldRepo } from "./sim/world.ts";
 export { RealmSim, type HostEvent, type SimPlayer, type AreaState, type Outbound, type RealmSimOptions } from "./sim/realm.ts";
 export { DEMO_STEPS } from "./sim/script.ts";
+export { DEMO_STREAM, demoBuildOutput, STREAM_BACKLOG, StreamBoard, streamPlace, trimBacklog } from "./sim/stream.ts";
 export { AreaDiffer, isEmpty, toDelta, type AreaChanges } from "./sim/broadcast.ts";
 export { mirrorFromSnapshot, applyDelta, type Mirror } from "./sim/mirror.ts";
 export { faceVelocity, applySeatFacing, shortTest } from "./sim/util.ts";

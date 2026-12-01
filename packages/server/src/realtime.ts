@@ -1,12 +1,13 @@
 import type { Server as HttpServer } from "node:http";
-import type { BridgeToServerEvents, ClientToServerEvents, ServerToBridgeEvents, ServerToClientEvents } from "@reporealm/shared";
-import { BridgeActionSchema, BridgeBusySchema, BridgeHelloSchema, BridgePermissionDoneSchema, BridgePermissionSchema, ClientActionSchema, InputSchema, issuesOf, RequestSchema } from "@reporealm/shared/schemas";
+import type { BridgeToServerEvents, ClientToServerEvents, ServerToBridgeEvents, ServerToClientEvents, ServerToStreamEvents, StreamToServerEvents } from "@reporealm/shared";
+import { BridgeActionSchema, BridgeBusySchema, BridgeHelloSchema, BridgePermissionDoneSchema, BridgePermissionSchema, ClientActionSchema, InputSchema, issuesOf, RequestSchema, StreamDataSchema, StreamEndSchema, StreamStartSchema } from "@reporealm/shared/schemas";
 import { verifyRepoToken, type RepoTokenInfo } from "./auth/repoTokens.ts";
 import type { Logger } from "pino";
 import { Server } from "socket.io";
 import type { Claims, TokenService } from "./auth/tokens.ts";
 import type { Db } from "./db.ts";
 import type { Env } from "./env.ts";
+import type { RealmHost } from "./realms/RealmHost.ts";
 import type { Realms } from "./realms/Realms.ts";
 import type { Connection, PlayerInfo, RealmRuntime } from "./runtime/RealmRuntime.ts";
 
@@ -174,7 +175,80 @@ export function attachRealtime(http: HttpServer, deps: { env: Env; tokens: Token
   });
 
   attachFamiliars(io, { realms, db, log });
+  attachStreams(io, { realms, db, log });
   return io;
+}
+
+/** `rr stream` sockets per Player (one stream each; a reconnect briefly overlaps the old socket). */
+export const MAX_STREAM_SOCKETS_PER_PLAYER = 3;
+
+/**
+ * `/stream`: Terminal_Streams (`rr stream`, Requirement 32) authenticate with a personal
+ * Repo_Token of a Realm member (never a Guest), start or resume one stream, and send redacted
+ * output. Every message is validated (rule 7) and rate-limited; nothing is sent back but acks,
+ * so viewers can never reach the developer's terminal.
+ */
+function attachStreams(io: Server, deps: { realms: Realms; db?: Db | null; log: Logger }) {
+  const { realms, db, log } = deps;
+  const nsp = io.of("/stream") as unknown as import("socket.io").Namespace<StreamToServerEvents, ServerToStreamEvents, Record<string, never>, { token: RepoTokenInfo; host: RealmHost }>;
+  const caps = new SocketCaps(MAX_STREAM_SOCKETS_PER_PLAYER);
+  nsp.use(async (socket, next) => {
+    try {
+      const token = typeof socket.handshake.auth?.token === "string" ? socket.handshake.auth.token : "";
+      const info = db && token ? await verifyRepoToken(db, token) : null;
+      if (!info) return next(new Error("unauthorized"));
+      // Repo_Tokens are only issued to signed-in members; a Guest id is refused all the same.
+      if (info.playerId.startsWith("guest-")) return next(new Error("guest"));
+      if (caps.full(info.playerId)) return next(new Error("too_many_streams"));
+      const host = await realms.hostForMember(info.realmId, info.playerId);
+      if (!host) return next(new Error("no_access"));
+      socket.data.token = info;
+      socket.data.host = host;
+      next();
+    } catch (err) {
+      log.error({ err }, "stream auth failed");
+      next(new Error("unavailable"));
+    }
+  });
+  nsp.on("connection", (socket) => {
+    const { token, host } = socket.data;
+    const { playerId } = token;
+    if (caps.full(playerId)) {
+      socket.disconnect(true);
+      return;
+    }
+    caps.add(playerId);
+    const starts = new Bucket(0.5, 3);
+    // Chunk count only; bytes are limited per stream by the hub (32 KB/s, 5 MB).
+    const chunks = new Bucket(50, 100);
+    const link = { id: socket.id, close: (reason: string) => (log.info({ player: playerId, reason }, "stream closed by the server"), socket.disconnect(true)) };
+    let started = false;
+
+    socket.on("stream:start", (raw, ack) => {
+      if (typeof ack !== "function") return;
+      if (!starts.take()) return ack({ ok: false, message: "Too many stream starts. Wait a few seconds." });
+      const m = StreamStartSchema.safeParse(raw);
+      if (!m.success) return ack({ ok: false, message: "Invalid stream start." });
+      const r = host.streams.start(playerId, link, m.data.title, m.data.resume);
+      started ||= r.ok;
+      if (r.ok) log.info({ player: playerId, realm: token.realmId, resumed: !!m.data.resume }, "terminal stream started");
+      ack(r);
+    });
+    socket.on("stream:data", (raw) => {
+      if (!started || !chunks.take()) return;
+      const m = StreamDataSchema.safeParse(raw);
+      if (m.success) host.streams.data(playerId, socket.id, m.data.seq, m.data.chunk);
+    });
+    socket.on("stream:end", (raw, ack) => {
+      const m = StreamEndSchema.safeParse(raw);
+      if (started && m.success) host.streams.end(playerId, socket.id, m.data.code);
+      if (typeof ack === "function") ack({ ok: m.success });
+    });
+    socket.on("disconnect", () => {
+      caps.remove(playerId);
+      host.streams.disconnect(playerId, socket.id);
+    });
+  });
 }
 
 /**

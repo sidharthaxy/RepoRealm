@@ -60,6 +60,8 @@ export interface CharacterEntity extends Base {
    * is wall-clock epoch ms, so the Client compares it with its own clock and never converts it.
    */
   busy?: number;
+  /** Sharing a Terminal_Stream (Requirement 32): the stream's id, for viewers in the same Room. */
+  live?: string;
   // Simulation-only fields (stripped from the wire):
   vx: number;
   vy: number;

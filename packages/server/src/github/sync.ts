@@ -106,10 +106,15 @@ export async function refreshTree(db: Db, gh: GitHubApi, installationId: number,
   const r = await db.repo.findUnique({ where: { id: repoId } });
   if (!r) return null;
   const { sha, files } = await gh.tree(installationId, { id: r.id, name: r.name, fullName: r.fullName, defaultBranch: r.defaultBranch, private: r.private });
-  if (sha === r.treeSha && r.tree) return null;
+  if (sha === r.treeSha && r.tree) {
+    // Trees read before History_Replay have no head commit yet.
+    if (r.headSha !== sha) await db.repo.update({ where: { id: repoId }, data: { headSha: sha } });
+    return null;
+  }
   const before = new Set(Array.isArray(r.tree) ? (r.tree as { path: string }[]).map((f) => f.path) : []);
   const now = new Set(files.map((f) => f.path));
-  await db.repo.update({ where: { id: repoId }, data: { tree: files.map((f) => ({ path: f.path, bytes: f.bytes, lastModified: f.lastModified })), treeSha: sha, treeAt: new Date() } });
+  // `sha` is the default branch's head commit (the trees call is made at that commit).
+  await db.repo.update({ where: { id: repoId }, data: { tree: files.map((f) => ({ path: f.path, bytes: f.bytes, lastModified: f.lastModified })), treeSha: sha, headSha: sha, treeAt: new Date() } });
   return { removed: [...before].filter((p) => !now.has(p)) };
 }
 

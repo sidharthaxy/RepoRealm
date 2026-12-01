@@ -29,6 +29,8 @@ import {
   expireClaims,
   expireIssueClaims,
   generateCryptLayout,
+  enemiesFromState,
+  nearestSnapshot,
   openIssues,
   rankLeaderboard,
   recordAwards,
@@ -52,18 +54,22 @@ import {
   type Notify,
   type PrEvent,
   type PrRec,
+  type ReplayEnemies,
+  type RepoFile,
   type SpikeState,
   type XpAward,
 } from "@reporealm/shared";
-import type { LintRunInput, TestRunInput } from "@reporealm/shared/schemas";
+import { ReplayEnemiesSchema, type LintRunInput, type TestRunInput } from "@reporealm/shared/schemas";
 import type { Logger } from "pino";
 import type { Db } from "../db.ts";
-import { GITHUB_TIMEOUT_MS, timedGitHub, type GhIssue, type GhPull, type GitHubApi } from "../github/api.ts";
+import type { Prisma } from "../generated/prisma/client.ts";
+import { GITHUB_TIMEOUT_MS, timedGitHub, type GhCommit, type GhIssue, type GhPull, type GitHubApi } from "../github/api.ts";
 import { refreshTree, syncRealm } from "../github/sync.ts";
 import { EventQueue } from "../runtime/EventQueue.ts";
 import { RealmRuntime, realScheduler, type Scheduler } from "../runtime/RealmRuntime.ts";
 import { almanacItems, type AlmanacViewer } from "./almanac.ts";
 import { Familiars } from "./familiars.ts";
+import { Streams } from "./streams.ts";
 import { buildWorld, playerAccess, type PlayerAccess } from "./world.ts";
 
 export class HttpError extends Error {
@@ -82,7 +88,16 @@ interface RepoRow {
   fullName: string;
   defaultBranch: string;
   private: boolean;
+  /** The default branch's head commit when its tree was last read. */
+  headSha: string | null;
 }
+
+/** How many default-branch commits the History_Slider lists (Requirement 34.1). */
+export const REPLAY_COMMITS = 100;
+/** File trees of past commits kept in memory, most recently used last (Requirement 34.6). */
+const REPLAY_CACHE = 50;
+/** How long a listed history stays fresh for picks before the mirror is asked again. */
+const REPLAY_LIST_MS = 10 * 60_000;
 
 export interface HostDeps {
   db: Db;
@@ -116,6 +131,8 @@ export class RealmHost {
   readonly queue = new EventQueue();
   runtime!: RealmRuntime;
   readonly familiars = new Familiars(() => this.runtime);
+  /** Terminal_Streams (`rr stream`, Requirement 32): relayed to the simulation, never persisted. */
+  readonly streams = new Streams(() => this.runtime);
   private repos = new Map<string, RepoRow>();
   private ghosts = new Map<number, GhostState>();
   private spikes = new Map<number, SpikeState>();
@@ -161,6 +178,7 @@ export class RealmHost {
 
   stop(): void {
     for (const s of this.stops.splice(0)) s();
+    this.streams.stopAll();
     this.runtime.stop();
   }
 
@@ -175,7 +193,7 @@ export class RealmHost {
     const rows = await db.repo.findMany({ where: { realmId: this.realmId }, include: { ghosts: true, testFiles: true, lintFiles: true, issues: true, pulls: true } });
     this.repos.clear();
     for (const r of rows) {
-      this.repos.set(r.name, { id: r.id, name: r.name, fullName: r.fullName, defaultBranch: r.defaultBranch, private: r.private });
+      this.repos.set(r.name, { id: r.id, name: r.name, fullName: r.fullName, defaultBranch: r.defaultBranch, private: r.private, headSha: r.headSha });
       const g = ghostStateOf(r);
       const s: SpikeState = { files: Object.fromEntries(r.lintFiles.map((f) => [f.filePath, { filePath: f.filePath, errorCount: f.errorCount, runAt: Number(f.lastRunAt), runId: f.lastRunId }])) };
       const i: GremlinState = { issues: Object.fromEntries(r.issues.map((x) => [x.number, issueRow(x)])) };
@@ -191,6 +209,7 @@ export class RealmHost {
         sim.setRepoLiches(r.name, activeLiches(l));
       });
     }
+    await this.recordSnapshots();
     const xp = await db.xpEvent.findMany({ where: { realmId: this.realmId } });
     this.ledger = { awards: Object.fromEntries(xp.map((x) => [x.eventKey, { eventKey: x.eventKey, playerId: x.playerId, amount: x.amount, reason: x.reason }])) };
     // Loot still in play: chests up to 24 hours, buffs up to 30 minutes. Older commits stay unique by the table's key.
@@ -254,6 +273,56 @@ export class RealmHost {
     return repo;
   }
 
+  /* ================= State_Snapshots (Requirement 34.6) ================= */
+
+  /** The enemy set last recorded per repository, with the head commit it was recorded for. */
+  private snapshotKeys = new Map<number, string>();
+
+  /** A repository's enemy set from the reducers' state, with the states about to be committed in `next`. */
+  private enemiesOf(repoId: number, next: { ghosts?: GhostState; gremlins?: GremlinState; spikes?: SpikeState; liches?: LichState } = {}): ReplayEnemies {
+    return enemiesFromState({
+      ghosts: Object.values((next.ghosts ?? this.ghosts.get(repoId) ?? EMPTY_GHOSTS).ghosts),
+      issues: openIssues(next.gremlins ?? this.gremlins.get(repoId) ?? EMPTY_GREMLINS),
+      lint: Object.values((next.spikes ?? this.spikes.get(repoId) ?? EMPTY_SPIKES).files),
+      liches: activeLiches(next.liches ?? this.lichState.get(repoId) ?? EMPTY_LICHES),
+    });
+  }
+
+  /**
+   * The State_Snapshot write for the repository's head commit when its enemy set differs from
+   * the one last recorded for that commit, else null. Upsert `args` in the event's transaction,
+   * then call `done` once it committed.
+   */
+  private snapshotWrite(repoId: number, next: Parameters<RealmHost["enemiesOf"]>[1] = {}): { args: Parameters<Tx["cryptSnapshot"]["upsert"]>[0]; done: () => void } | null {
+    const sha = this.repoById(repoId)?.headSha;
+    if (!sha) return null;
+    const enemies = this.enemiesOf(repoId, next);
+    const key = `${sha}\n${JSON.stringify(enemies)}`;
+    if (this.snapshotKeys.get(repoId) === key) return null;
+    const json = enemies as unknown as Prisma.InputJsonObject;
+    return {
+      args: { where: { repoId_commitSha: { repoId, commitSha: sha } }, create: { repoId, commitSha: sha, enemies: json }, update: { enemies: json } },
+      done: () => this.snapshotKeys.set(repoId, key),
+    };
+  }
+
+  /** On load: learn what each head's snapshot holds, and record it where enemies changed while the Realm was away. */
+  private async recordSnapshots(): Promise<void> {
+    const { db } = this.deps;
+    const heads = [...this.repos.values()].filter((r) => r.headSha);
+    if (!heads.length) return;
+    const rows = await db.cryptSnapshot.findMany({ where: { OR: heads.map((r) => ({ repoId: r.id, commitSha: r.headSha! })) } });
+    for (const r of heads) {
+      const row = rows.find((x) => x.repoId === r.id);
+      const stored = row ? ReplayEnemiesSchema.safeParse(row.enemies) : null;
+      if (stored?.success) this.snapshotKeys.set(r.id, `${r.headSha}\n${JSON.stringify(stored.data)}`);
+      const w = this.snapshotWrite(r.id);
+      if (!w) continue;
+      await db.cryptSnapshot.upsert(w.args);
+      w.done();
+    }
+  }
+
   /* ================= XP_Ledger (Requirement 10) ================= */
 
   /** New awards for finished work: ledger rows to write in the event's transaction, then XP shown. */
@@ -283,11 +352,14 @@ export class RealmHost {
   private async commitGhosts(repo: RepoRow, next: GhostState, changes?: Pick<GhostChanges, "risen" | "banished">, opts: { work?: FinishedWork[]; after?: (sim: RealmRuntime["sim"]) => void } = {}): Promise<void> {
     const before = this.ghosts.get(repo.id) ?? EMPTY_GHOSTS;
     const xp = this.stage(opts.work ?? []);
-    if (next !== before || xp.awards.length)
+    const snap = this.snapshotWrite(repo.id, { ghosts: next });
+    if (next !== before || xp.awards.length || snap)
       await this.deps.db.$transaction(async (tx) => {
         if (next !== before) await writeGhosts(tx, repo.id, before, next);
         await xp.ops(tx);
+        if (snap) await tx.cryptSnapshot.upsert(snap.args);
       });
+    snap?.done();
     this.ghosts.set(repo.id, next);
     this.runtime.command((sim) => {
       sim.setRepoGhosts(repo.name, Object.values(next.ghosts), changes);
@@ -332,11 +404,14 @@ export class RealmHost {
   private async commitIssues(repo: RepoRow, next: GremlinState, changes?: GremlinChanges, opts: { work?: FinishedWork[]; closers?: Map<number, string>; after?: (sim: RealmRuntime["sim"]) => void } = {}): Promise<void> {
     const before = this.gremlins.get(repo.id) ?? EMPTY_GREMLINS;
     const xp = this.stage(opts.work ?? []);
-    if (next !== before || xp.awards.length)
+    const snap = this.snapshotWrite(repo.id, { gremlins: next });
+    if (next !== before || xp.awards.length || snap)
       await this.deps.db.$transaction(async (tx) => {
         if (next !== before) await writeIssues(tx, repo.id, before, next);
         await xp.ops(tx);
+        if (snap) await tx.cryptSnapshot.upsert(snap.args);
       });
+    snap?.done();
     this.gremlins.set(repo.id, next);
     this.runtime.command((sim) => {
       sim.setRepoIssues(repo.name, openIssues(next), changes, opts.closers);
@@ -385,11 +460,14 @@ export class RealmHost {
     const xp = this.stage(work);
     const guilds = this.runtime.sim.world.guilds.filter((g) => g.repos.includes(repo.name));
     const trophies = res.changes.defeated.flatMap((pr) => guilds.map((g) => ({ guildSlug: g.id, title: `Lich Slayer · ${repo.name} #${pr.number}` })));
+    const snap = this.snapshotWrite(repo.id, { liches: res.state });
     await this.deps.db.$transaction(async (tx) => {
       await writePulls(tx, repo.id, before, res.state);
       await xp.ops(tx);
       if (trophies.length) await tx.trophy.createMany({ data: trophies.map((t) => ({ realmId: this.realmId, ...t })) });
+      if (snap) await tx.cryptSnapshot.upsert(snap.args);
     });
+    snap?.done();
     this.lichState.set(repo.id, res.state);
     this.runtime.command((sim) => {
       sim.setRepoLiches(repo.name, activeLiches(res.state), res.changes);
@@ -442,7 +520,101 @@ export class RealmHost {
   /* ================= Events from the world ================= */
 
   private onHostEvent(e: HostEvent): void {
+    // History_Replay only reads (git and GitHub), so a slow mirror never holds up the Event_Queue.
+    if (e.kind === "replay-open" || e.kind === "replay-pick") return this.onReplay(e);
     void this.queue.run(() => this.handleHostEvent(e)).catch((err) => this.deps.log.error({ err, realm: this.realmId, event: e.kind }, "world event failed"));
+  }
+
+  /* ================= History_Replay (Requirement 34) ================= */
+
+  /** Each repository's listed history and when it was read. */
+  private replayLists = new Map<number, { at: number; commits: GhCommit[] }>();
+  /** File trees of past commits by `repoId:sha`, least recently used first. */
+  private replayTrees = new Map<string, RepoFile[]>();
+  /** Players with a replay request running, and the latest one waiting behind it. */
+  private replayBusy = new Map<string, Extract<HostEvent, { kind: "replay-open" | "replay-pick" }> | null>();
+
+  /** One request per Player at a time; while one runs, only the newest waiting one is kept (a dragged slider). */
+  private onReplay(e: Extract<HostEvent, { kind: "replay-open" | "replay-pick" }>): void {
+    if (this.replayBusy.has(e.playerId)) {
+      this.replayBusy.set(e.playerId, e);
+      return;
+    }
+    this.replayBusy.set(e.playerId, null);
+    const run = async (ev: typeof e): Promise<void> => {
+      try {
+        await this.replay(ev);
+      } catch (err) {
+        this.deps.log.warn({ err, realm: this.realmId, event: ev.kind }, "history replay failed");
+        this.runtime.command((sim) => sim.notify(ev.playerId, { kind: "toast", text: "The Crypt's memory is out of reach right now. Try again in a moment.", icon: "door" }));
+      }
+      const next = this.replayBusy.get(ev.playerId);
+      if (next) {
+        this.replayBusy.set(ev.playerId, null);
+        return run(next);
+      }
+      this.replayBusy.delete(ev.playerId);
+    };
+    void run(e);
+  }
+
+  /** The repository's latest default-branch commits, read again on open and when stale. */
+  private async replayCommits(installationId: number, repo: RepoRow, fresh: boolean): Promise<GhCommit[]> {
+    const hit = this.replayLists.get(repo.id);
+    if (hit && !fresh && this.now() - hit.at < REPLAY_LIST_MS) return hit.commits;
+    const commits = await this.gh.commits(installationId, repo, REPLAY_COMMITS);
+    this.replayLists.set(repo.id, { at: this.now(), commits });
+    return commits;
+  }
+
+  /** A commit's file tree, from the cache when it was read lately. */
+  private async replayTree(installationId: number, repo: RepoRow, sha: string): Promise<RepoFile[] | null> {
+    const key = `${repo.id}:${sha}`;
+    const hit = this.replayTrees.get(key);
+    if (hit) {
+      this.replayTrees.delete(key);
+      this.replayTrees.set(key, hit);
+      return hit;
+    }
+    const files = await this.gh.treeAt(installationId, repo, sha);
+    if (!files) return null;
+    const tree = files.map((f) => ({ path: f.path, bytes: f.bytes, lastModified: f.lastModified }));
+    this.replayTrees.set(key, tree);
+    while (this.replayTrees.size > REPLAY_CACHE) this.replayTrees.delete(this.replayTrees.keys().next().value!);
+    return tree;
+  }
+
+  /**
+   * List a Crypt's commits, or show one: its files at that commit and the enemies of the nearest
+   * State_Snapshot at or before it. Only for repositories GitHub lets the Player read; a refusal
+   * looks the same whether or not the repository exists. The answer goes to that Player alone.
+   */
+  private async replay(e: Extract<HostEvent, { kind: "replay-open" | "replay-pick" }>): Promise<void> {
+    const { db } = this.deps;
+    const tell = (n: Notify) => this.runtime.command((sim) => sim.notify(e.playerId, n));
+    const repo = this.repoFor(e.repo);
+    const realm = await db.realm.findUnique({ where: { id: this.realmId }, select: { installationId: true } });
+    if (!repo || !realm?.installationId || !(await this.canRead(e.playerId, repo))) {
+      tell({ kind: "toast", text: "There's no history you can read for that Crypt.", icon: "door" });
+      tell({ kind: "replay:list", repo: e.repo, commits: [] });
+      return;
+    }
+    const commits = await this.replayCommits(realm.installationId, repo, e.kind === "replay-open");
+    if (e.kind === "replay-open") return tell({ kind: "replay:list", repo: repo.name, commits });
+    const k = commits.findIndex((c) => c.sha === e.sha);
+    const c = commits[k];
+    if (!c) return tell({ kind: "toast", text: `That commit isn't among the latest ${REPLAY_COMMITS} on ${repo.defaultBranch}.`, icon: "door" });
+    const files = await this.replayTree(realm.installationId, repo, c.sha);
+    if (!files) return tell({ kind: "toast", text: `RepoRealm can't read ${c.sha.slice(0, 7)} on ${repo.defaultBranch}.`, icon: "door" });
+    const rows = await db.cryptSnapshot.findMany({ where: { repoId: repo.id, commitSha: { in: commits.slice(k).map((x) => x.sha) } }, select: { commitSha: true, enemies: true } });
+    const stored = new Map<string, ReplayEnemies>();
+    for (const r of rows) {
+      const parsed = ReplayEnemiesSchema.safeParse(r.enemies);
+      if (parsed.success) stored.set(r.commitSha, parsed.data);
+    }
+    const snap = nearestSnapshot(commits, (s) => stored.has(s), c.sha);
+    const enemies = snap ? stored.get(snap) : undefined;
+    tell({ kind: "replay:view", repo: repo.name, sha: c.sha, date: c.date, message: c.message, files, ...(snap && enemies ? { enemies, snapshotSha: snap } : {}) });
   }
 
   private async handleHostEvent(e: HostEvent): Promise<void> {
@@ -660,8 +832,9 @@ export class RealmHost {
       const res = applyLintRun(before, { runId: run.runId, runAt: clampRunAt(run.runAt, this.now()), files: run.files });
       if (res.state !== before) {
         const { db } = this.deps;
-        await db.$transaction(
-          Object.values(res.state.files)
+        const snap = this.snapshotWrite(repo.id, { spikes: res.state });
+        await db.$transaction([
+          ...Object.values(res.state.files)
             .filter((f) => before.files[f.filePath]?.runId !== f.runId || before.files[f.filePath]?.runAt !== f.runAt)
             .map((f) =>
               db.lintFile.upsert({
@@ -670,7 +843,9 @@ export class RealmHost {
                 update: { errorCount: f.errorCount, lastRunAt: BigInt(f.runAt), lastRunId: f.runId },
               }),
             ),
-        );
+          ...(snap ? [db.cryptSnapshot.upsert(snap.args)] : []),
+        ]);
+        snap?.done();
         this.spikes.set(repo.id, res.state);
         const files = Object.values(res.state.files);
         this.runtime.command((sim) => sim.setRepoSpikes(repo.name, files));
@@ -770,7 +945,7 @@ export class RealmHost {
       if (!row || row.realmId !== this.realmId || ref !== `refs/heads/${row.defaultBranch}` || !row.realm.installationId) return;
       const changed = await refreshTree(db, this.gh, row.realm.installationId, repoId);
       if (!changed) return;
-      const repo = this.repoById(repoId) ?? { id: row.id, name: row.name, fullName: row.fullName, defaultBranch: row.defaultBranch, private: row.private };
+      const repo = this.repoById(repoId) ?? { id: row.id, name: row.name, fullName: row.fullName, defaultBranch: row.defaultBranch, private: row.private, headSha: row.headSha };
       let state = this.ghosts.get(repo.id) ?? EMPTY_GHOSTS;
       const banished: GhostChanges["banished"] = [];
       for (const file of changed.removed) {
@@ -788,7 +963,7 @@ export class RealmHost {
     const world = await buildWorld(this.deps.db, this.realmId);
     if (!world) return;
     const rows = await this.deps.db.repo.findMany({ where: { realmId: this.realmId } });
-    this.repos = new Map(rows.map((r) => [r.name, { id: r.id, name: r.name, fullName: r.fullName, defaultBranch: r.defaultBranch, private: r.private }]));
+    this.repos = new Map(rows.map((r) => [r.name, { id: r.id, name: r.name, fullName: r.fullName, defaultBranch: r.defaultBranch, private: r.private, headSha: r.headSha }]));
     this.runtime.command((sim) => sim.setWorld(world));
     await this.refreshLeaderboards();
   }

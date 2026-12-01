@@ -104,6 +104,22 @@ export interface GitHubApi {
    * open pull requests whose head it is. Null when GitHub doesn't know the commit.
    */
   commitAuthor(installationId: number, repo: GhRepo, sha: string): Promise<GhCommitAuthor | null>;
+  /** History_Replay (Requirement 34.1): the default branch's latest commits, newest first, from the Repo_Mirror. */
+  commits(installationId: number, repo: GhRepo, limit?: number): Promise<GhCommit[]>;
+  /**
+   * The file tree at a default-branch commit (Requirement 34.2): sizes from the trees API at
+   * that commit, last-modified times from the Repo_Mirror's history up to it. Null when the
+   * commit isn't on the default branch.
+   */
+  treeAt(installationId: number, repo: GhRepo, sha: string): Promise<GhTreeFile[] | null>;
+}
+
+export interface GhCommit {
+  sha: string;
+  /** Commit time, epoch ms. */
+  date: number;
+  /** The first line of the message. */
+  message: string;
 }
 
 export interface GhCommitAuthor {
@@ -127,7 +143,7 @@ export function withTimeout<T>(call: Promise<T>, ms: number, what: string): Prom
 
 /**
  * The same GitHub API with every call (pagination, retries, and rate-limit waits included)
- * abandoned after `ms`, for use from a Realm's serial Event_Queue. `tree` is passed through:
+ * abandoned after `ms`, for use from a Realm's serial Event_Queue. `tree`, `commits`, and `treeAt` are passed through:
  * its git steps stop after GIT_TIMEOUT_MS without output and its API call after GITHUB_TIMEOUT_MS.
  */
 export function timedGitHub(gh: GitHubApi, ms = GITHUB_TIMEOUT_MS): GitHubApi {
@@ -152,6 +168,9 @@ export function timedGitHub(gh: GitHubApi, ms = GITHUB_TIMEOUT_MS): GitHubApi {
     failedChecks: (id, repo, suiteId) => t("failedChecks", gh.failedChecks(id, repo, suiteId)),
     commitChecks: (id, repo, sha) => t("commitChecks", gh.commitChecks(id, repo, sha)),
     commitAuthor: (id, repo, sha) => t("commitAuthor", gh.commitAuthor(id, repo, sha)),
+    // Like `tree`: git steps have their own no-output timeout, the API call its fetch timeout.
+    commits: (id, repo, limit) => gh.commits(id, repo, limit),
+    treeAt: (id, repo, sha) => gh.treeAt(id, repo, sha),
   };
 }
 

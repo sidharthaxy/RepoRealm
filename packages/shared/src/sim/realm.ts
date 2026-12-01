@@ -8,9 +8,12 @@ import type { GremlinChanges, IssueRec } from "../domain/gremlins.ts";
 import type { LichChanges, PrRec } from "../domain/lich.ts";
 import { applyGreenPush, EMPTY_LOOT, rankLeaderboard, type LeaderboardEntry, type LootState } from "../domain/loot.ts";
 import type { XpAward } from "../domain/progress.ts";
-import type { Appearance, BubbleKind, CharacterEntity, ChestEntity, CreatureEntity, Entity, FamiliarEntity, FxKind, GhostEntity, GremlinEntity, LichEntity, SpikeEntity } from "../entities.ts";
+import type { Appearance, BubbleKind, CharacterEntity, ChestEntity, CreatureEntity, Entity, FamiliarEntity, FxKind, GhostEntity, GremlinEntity, LichEntity } from "../entities.ts";
 import { hashString } from "../hash.ts";
-import { findRoomForFile, generateCryptLayout, roomSlot } from "../layout/crypt.ts";
+import { roomSlot } from "../layout/crypt.ts";
+import { cryptLayout, lichSpot, nearestSnapshot, replayEntities, snapshotEnemies } from "../layout/replay.ts";
+import { commitList, demoSnapshots, generateHistory, type HistoryCommit } from "../demo/history.ts";
+import type { ReplayEnemies } from "../protocol.ts";
 import { forestSpawnPoints, generateForestLayout } from "../layout/forest.ts";
 import { generateHallLayout } from "../layout/hall.ts";
 import { generateTavernLayout } from "../layout/tavern.ts";
@@ -21,6 +24,7 @@ import type { AllianceProposal, AreaSnapshot, BridgeAction, BridgePermission, Ca
 import type { AreaLayout, AreaRef, ClassName, Zone } from "../types.ts";
 import { FamiliarBrain } from "./familiar.ts";
 import { runDemoStep } from "./script.ts";
+import { StreamBoard } from "./stream.ts";
 import { applySeatFacing, faceVelocity, nearestFree, shortTest, stepAlong } from "./util.ts";
 import { demoWorld, foyerSettings, type WorldDef, type WorldGuild, type WorldRepo } from "./world.ts";
 
@@ -118,7 +122,10 @@ export type HostEvent =
   /** Manual Alliances (Requirement 31): the host checks Guildmasters, persists, then rebuilds the world. */
   | { kind: "alliance-propose"; playerId: string; guildId: string; name: string; label?: string }
   | { kind: "alliance-answer"; playerId: string; allianceId: string; accept: boolean }
-  | { kind: "alliance-dissolve"; playerId: string; allianceId: string };
+  | { kind: "alliance-dissolve"; playerId: string; allianceId: string }
+  /** History_Replay (Requirement 34): read-only; the host asks the Repo_Mirror and answers the Player alone. */
+  | { kind: "replay-open"; playerId: string; repo: string }
+  | { kind: "replay-pick"; playerId: string; repo: string; sha: string };
 
 export interface RealmSimOptions {
   /** Randomness for Roll the Dice only. Reducers and generators never use it. */
@@ -209,6 +216,8 @@ export class RealmSim {
   private nextCastBusy = 0;
   /** Open Alliance proposals (the host's, or the Demo_Realm's while the cast reads them). */
   private proposals: AllianceProposal[] = [];
+  /** Terminal_Streams (Requirement 32): in memory only, never persisted. */
+  readonly streams = new StreamBoard(this);
 
   constructor(opts: RealmSimOptions = {}) {
     this.rng = opts.rng ?? Math.random;
@@ -217,6 +226,7 @@ export class RealmSim {
     this.world = opts.world ?? demoWorld();
     for (const p of this.world.people) this.people.set(p.id, p);
     if (this.world.isDemo) this.resetEnemies();
+    if (this.world.isDemo) this.streams.scheduleDemo();
   }
 
   get tavernId(): string {
@@ -282,6 +292,7 @@ export class RealmSim {
     for (const areaId of occupied) this.tickArea(this.area(areaId), dt);
     for (const p of [...this.players.values()]) this.tickPlayer(p, dt);
     this.tickSocial();
+    this.streams.tick();
     if (!this.world.isDemo) return;
     if (this.time >= this.nextReset) {
       this.nextReset = this.time + CONFIG.demoResetMs / 1000;
@@ -483,13 +494,10 @@ export class RealmSim {
     } else if (kind === "crypt") {
       const repo = Object.hasOwn(this.world.repos, id) ? this.world.repos[id] : undefined;
       if (!repo) throw new Error(`unknown repo ${id}`);
-      layout = generateCryptLayout({ repo: id, files: repo.files, at: repo.at });
-      // The loot chest is an entity (it opens), not baked scenery.
-      const chest = layout.props.find((p) => p.kind === "chest");
-      if (chest) {
-        this.chestSpots.set(areaId, { x: chest.i + 0.5, y: chest.j + 0.5 });
-        layout.props.splice(layout.props.indexOf(chest), 1);
-      }
+      // The loot chest is an entity (it opens), not baked scenery; a History_Replay builds the same.
+      const built = cryptLayout({ repo: id, files: repo.files, at: repo.at });
+      layout = built.layout;
+      if (built.chest) this.chestSpots.set(areaId, built.chest);
     } else if (kind === "forest") {
       if (!this.guildOf(id)) throw new Error(`unknown guild ${id}`);
       layout = generateForestLayout(id);
@@ -763,14 +771,17 @@ export class RealmSim {
 
   private placeLich(a: AreaState): void {
     const repo = a.id.slice(6);
-    const here = this.allLiches().filter((l) => l.repo === repo);
-    const vault = a.layout.zones.find((z) => z.kind === "vault");
-    if (!vault) return;
+    // In pull request order, as a History_Replay places them.
+    const here = this.allLiches()
+      .filter((l) => l.repo === repo)
+      .sort((x, y) => x.pr - y.pr);
+    if (!a.layout.zones.some((z) => z.kind === "vault")) return;
     for (const [eid, e] of a.entities) if (e.kind === "lich" && !here.includes(e)) a.entities.delete(eid);
     here.forEach((l, k) => {
       // The first Lich guards the Vault; more stand beside it.
-      l.x = vault.i + 1.5 + (k === 0 ? 0 : (k % 2 ? -1.6 : 1.6) * Math.ceil(k / 2));
-      l.y = vault.j + 2.2 + (k === 0 ? 0 : 0.6);
+      const at = lichSpot(a.layout, k)!;
+      l.x = at.x;
+      l.y = at.y;
       a.entities.set(l.id, l);
     });
   }
@@ -788,39 +799,93 @@ export class RealmSim {
     return !this.allLiches().some((l) => l.repo === repo);
   }
 
-  /** Rebuild Ghost, Gremlin, and Spike entities of a Crypt from realm state. */
+  /** A Crypt's current enemies, as a State_Snapshot records them (claims and links included). */
+  cryptEnemies(repo: string): ReplayEnemies {
+    return {
+      ghosts: [...this.ghosts.values()].filter((g) => g.repo === repo).map((g) => ({ testId: g.testId, testFile: g.testFile, message: g.message, ...(g.claimant ? { claimant: g.claimant } : {}) })),
+      gremlins: [...this.issues.values()].filter((i) => i.repo === repo).map((i) => ({ number: i.number, title: i.title, labels: i.labels, room: i.room, ...(i.url ? { url: i.url } : {}), ...(i.claimant ? { claimant: i.claimant } : {}) })),
+      spikes: [...(this.spikes.get(repo) ?? new Map<string, number>())].map(([file, errors]) => ({ file, errors })),
+      liches: this.allLiches()
+        .filter((l) => l.repo === repo)
+        .map((l) => ({ pr: l.pr, title: l.title, hp: l.hp, maxHp: l.maxHp, failing: l.failing, ...(l.url ? { url: l.url } : {}) })),
+    };
+  }
+
+  /**
+   * Rebuild Ghost, Gremlin, and Spike entities of a Crypt from realm state, placed by the
+   * shared `replayEntities` so a History_Replay of the head shows them in the same Rooms.
+   */
   syncCryptEnemies(repo: string): void {
     const a = this.areas.get(`crypt:${repo}`);
     if (!a) return;
-    const layout = a.layout;
     const m = a.entities;
-    const taken = new Set<string>();
     for (const [eid, e] of m) if (e.kind === "ghost" || e.kind === "gremlin" || e.kind === "spike") m.delete(eid);
-    for (const g of this.ghosts.values()) {
-      if (g.repo !== repo) continue;
-      const room = findRoomForFile(layout.rooms, g.testFile)!;
-      const pos = roomSlot(layout, room.id, g.testId, taken);
-      g.room = room.id;
-      g.x = pos.x;
-      g.y = pos.y;
+    const placed = replayEntities(a.layout, { ...this.cryptEnemies(repo), liches: [] });
+    for (const p of placed.ghosts) {
+      // Ghost entities are shared with realm state: move them, don't replace them.
+      const g = this.ghosts.get(p.id);
+      if (!g) continue;
+      g.room = p.room;
+      g.x = p.x;
+      g.y = p.y;
       m.set(g.id, g);
     }
-    for (const is of this.issues.values()) {
-      if (is.repo !== repo) continue;
-      // The Room an issue names (a folder or a file), else the Lobby (Requirement 7.2).
-      const room = layout.rooms.find((r) => r.id === is.room) ?? findRoomForFile(layout.rooms, `${is.room}/_`) ?? layout.rooms[0]!;
-      const pos = roomSlot(layout, room.id, `issue:${is.number}`, taken);
-      const e: GremlinEntity = { id: `gremlin:${repo}#${is.number}`, kind: "gremlin", x: pos.x, y: pos.y, repo, number: is.number, title: is.title, labels: is.labels, room: room.id, claimant: is.claimant, flip: is.number % 2 === 0, ...(is.url ? { url: is.url } : {}) };
-      m.set(e.id, e);
+    for (const e of [...placed.gremlins, ...placed.spikes]) m.set(e.id, e);
+  }
+
+  /* ================= History_Replay (Requirement 34) ================= */
+
+  /** The Demo_Realm's recorded histories, built on first use from the demo's trees and DEMO_NOW. */
+  private demoHistories = new Map<string, { commits: HistoryCommit[]; snapshots: Map<string, ReplayEnemies> }>();
+
+  private demoHistory(repo: string): { commits: HistoryCommit[]; snapshots: Map<string, ReplayEnemies> } | null {
+    const hit = this.demoHistories.get(repo);
+    if (hit) return hit;
+    const wr = Object.hasOwn(this.world.repos, repo) ? this.world.repos[repo] : undefined;
+    if (!wr) return null;
+    const commits = generateHistory({ repo, files: wr.files, now: wr.at, count: 14 });
+    // The demo's starting enemies, varied per commit (the head's are the live ones).
+    const pr = PRS.find((x) => x.repo === repo);
+    const base: ReplayEnemies = {
+      ghosts: GHOSTS.filter((g) => g.repo === repo).map((g) => ({ testId: g.testId, testFile: g.testFile, message: g.message })),
+      gremlins: ISSUES.filter((i) => i.repo === repo).map((i) => ({ number: i.number, title: i.title, labels: [...i.labels], room: i.room })),
+      spikes: LINT.filter((l) => l.repo === repo).map((l) => ({ file: l.file, errors: l.errors })),
+      liches: pr ? [{ pr: pr.number, title: pr.title, hp: pr.failing.length, maxHp: 6 }] : [],
+    };
+    const h = { commits, snapshots: demoSnapshots(repo, commits, base) };
+    this.demoHistories.set(repo, h);
+    return h;
+  }
+
+  /** The History_Slider opened or moved: only for Crypts GitHub lets the Player read (Requirement 34.1). */
+  private replay(p: SimPlayer, repo: string, sha?: string): void {
+    const readable = Object.hasOwn(this.world.repos, repo) && canEnter(this.facts(p), { kind: "crypt", id: repo });
+    if (!readable) {
+      // The same answer for a Crypt that doesn't exist and one the Player can't read.
+      this.notify(p.id, { kind: "toast", text: "There's no history you can read for that Crypt.", icon: "door" });
+      this.notify(p.id, { kind: "replay:list", repo, commits: [] });
+      return;
     }
-    for (const [file, errors] of [...(this.spikes.get(repo) ?? new Map<string, number>())].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))) {
-      const room = findRoomForFile(layout.rooms, file) ?? layout.rooms[0]!;
-      for (let k = 0; k < Math.min(3, errors); k++) {
-        const pos = roomSlot(layout, room.id, `spike:${file}:${k}`, taken);
-        const e: SpikeEntity = { id: `spike:${repo}:${file}:${k}`, kind: "spike", x: pos.x, y: pos.y, repo, file, errors, room: room.id };
-        m.set(e.id, e);
-      }
+    if (this.persistent) {
+      this.outbox.push({ to: "host", event: sha ? { kind: "replay-pick", playerId: p.id, repo, sha } : { kind: "replay-open", playerId: p.id, repo } });
+      return;
     }
+    const h = this.demoHistory(repo);
+    if (!h) return;
+    if (!sha) {
+      this.notify(p.id, { kind: "replay:list", repo, commits: commitList(h.commits) });
+      return;
+    }
+    const c = h.commits.find((x) => x.sha === sha);
+    if (!c) {
+      this.notify(p.id, { kind: "toast", text: "That commit isn't in this Crypt's history.", icon: "door" });
+      return;
+    }
+    // The head's snapshot is the Crypt as it is now; older ones were recorded.
+    const head = h.commits[0]!.sha;
+    const snap = nearestSnapshot(h.commits, (s) => s === head || h.snapshots.has(s), sha);
+    const enemies = snap === null ? undefined : snap === head ? snapshotEnemies(this.cryptEnemies(repo)) : h.snapshots.get(snap);
+    this.notify(p.id, { kind: "replay:view", repo, sha: c.sha, date: c.date, message: c.message, files: c.files.map((f) => ({ ...f })), ...(enemies && snap ? { enemies, snapshotSha: snap } : {}) });
   }
 
   /* ================= Players ================= */
@@ -895,6 +960,8 @@ export class RealmSim {
     const p = this.players.get(id);
     if (!p) return;
     p.familiar.cancel();
+    // Their Terminal_Stream ends with them (Requirement 32), and they stop watching any.
+    this.streams.leave(id);
     // Nothing of a busy time outlives the visit (Requirement 36.5).
     p.busyUntil = 0;
     const a = this.areas.get(p.areaId);
@@ -1876,6 +1943,23 @@ export class RealmSim {
     this.players.get(playerId)?.familiar.remotePermission(p);
   }
 
+  /** Host commands from the Streams hub (`rr stream`, Requirement 32). Output is relayed, never stored. */
+  streamStart(playerId: string, id: string, title: string): boolean {
+    return this.streams.start(playerId, id, title);
+  }
+
+  streamData(id: string, chunk: string): void {
+    this.streams.data(id, chunk);
+  }
+
+  streamTruncated(id: string): void {
+    this.streams.truncate(id);
+  }
+
+  streamEnd(id: string, code: number | null): void {
+    this.streams.end(id, code);
+  }
+
   /** MCP `dispatch_agent_to_room`. */
   familiarDispatch(playerId: string, room: string): boolean {
     return this.players.get(playerId)?.familiar.goToRoom(room) ?? false;
@@ -2343,6 +2427,21 @@ export class RealmSim {
         if (!p.isGuest || !this.world.isDemo) break;
         this.notify(p.id, { kind: "demoStep", step: action.step });
         runDemoStep(this, p, action.step);
+        break;
+      case "replay:open":
+        this.replay(p, action.repo);
+        break;
+      case "replay:pick":
+        this.replay(p, action.repo, action.sha);
+        break;
+      case "replay:close":
+        // Only the Client changed what it draws; the Player's character never left the live Crypt.
+        break;
+      case "stream:watch":
+        this.streams.watch(p, action.streamId);
+        break;
+      case "stream:unwatch":
+        this.streams.unwatch(p, action.streamId);
         break;
       case "debug:teleport":
         if (this.allowDebug) this.blink(p, action.x, action.y);

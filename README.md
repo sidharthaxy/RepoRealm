@@ -73,6 +73,16 @@ The MCP server gives Kiro four tools: `get_dungeon_state`, `dispatch_agent_to_ro
 
 The **Demo guide** panel on the right plays the demo moments in order: a broken test raises a Ghost, a fix banishes it, a failing PR summons the Merge Lich, fixes open the Vault, Kiro asks permission to run tests, then the Tavern and Roll the Dice in the Forest.
 
+#### Share a terminal with your Room
+
+```bash
+pnpm rr stream -- pnpm build                 # everything after -- is the command, run without a shell
+pnpm rr stream --title "nightly build" -- pnpm test --run
+pnpm rr stream -- sh -c "pnpm build && pnpm test"   # a whole command line needs a shell
+```
+
+The command runs here as usual (colours kept, Ctrl+C goes to it, `rr` exits with its exit code). Its output also goes to everyone in the Room your character stands in, read-only: your character gets a red LIVE tag, and others press **E** next to you (or **Watch** on the prompt) to open the terminal panel. Before anything leaves your machine, secrets (tokens, API keys, private keys, `KEY=`/`TOKEN=`/`SECRET=`/`PASSWORD=` values, credentials in URLs) become `[redacted]`, paths inside the repository become relative, and other absolute paths become `…`. Enter RepoRealm in your browser first (a stream starts only while you're in the world). The Server relays at most 32 KB/s and 5 MB per stream, keeps only the last 64 KB in memory for late viewers, and never stores any of it; one stream per person (a new one replaces the old). If the connection drops, `rr` keeps the output and reconnects for up to 30 s, then stops streaming while the command carries on. In the Demo Realm, Mira runs a scripted `pnpm build` in the Frontend Guild Hall every two minutes.
+
 #### Headless Familiar in CI
 
 ```bash

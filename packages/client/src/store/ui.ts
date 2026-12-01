@@ -1,7 +1,7 @@
 import type { Entry } from "../net/connect.ts";
 import type { Me } from "../net/account.ts";
-import type { AllianceProposal, Hunt, Invite, Knock, WarRoomInfo } from "@reporealm/shared";
-import type { Appearance, AreaKind, ClassName } from "@reporealm/shared";
+import type { AllianceProposal, Hunt, Invite, Knock, StreamInfo, WarRoomInfo } from "@reporealm/shared";
+import type { Appearance, AreaKind, ClassName, CommitInfo } from "@reporealm/shared";
 import { create } from "zustand";
 import { loadAudioPrefs, saveAudioPrefs } from "../audio/prefs.ts";
 import type { CalendarEvent } from "../calendar/events.ts";
@@ -105,6 +105,15 @@ export interface DiceResult {
   ref: string;
 }
 
+export interface HistoryUi {
+  repo: string;
+  commits: CommitInfo[] | null;
+  /** The commit picked last (shown once its view arrives). */
+  sha: string | null;
+  /** The commit on screen and what its snapshot says. */
+  view: { sha: string; date: number; message: string; snapshotSha?: string; hasEnemies: boolean } | null;
+}
+
 interface UiState {
   screen: "title" | "world" | "device";
   /** How the Player entered the world (set on the title screen). */
@@ -167,9 +176,15 @@ interface UiState {
   realmId: string;
   /** Where the world comes from: the Server, or the offline demo. */
   connection: "connecting" | "online" | "reconnecting" | "offline" | "expired";
-  /** The History_Slider is open (plays the history track). Nothing sets it yet. */
+  /** The History_Slider is open (plays the history track): set with `history`. */
   replaying: boolean;
+  /** The History_Slider (Requirement 34): the Crypt, its commits (null while loading), and the commit shown. */
+  history: HistoryUi | null;
   calendar: CalendarState;
+  /** The Terminal_Stream being watched (Requirement 32); its output lives in `streamBus`, not here. */
+  stream: Omit<StreamInfo, "backlog"> | null;
+  /** Someone in this Room started streaming: offer to watch. */
+  streamOffer: { streamId: string; byName: string } | null;
   set: (p: Partial<UiState>) => void;
   toast: (text: string, icon: Toast["icon"], open?: string) => void;
   say: (m: Omit<ChatMessage, "id">) => void;
@@ -219,6 +234,9 @@ export const useUi = create<UiState>((set) => ({
   chatFocus: false,
   settings: { reducedEffects: false, encounters: true, shareLocation: true, names: true, guide: true, clock: "local", fixedHour: 21, ...loadAudioPrefs(), ...loadCalendarPrefs() },
   replaying: false,
+  history: null,
+  stream: null,
+  streamOffer: null,
   calendar: { status: googleClientId() ? "disconnected" : "unconfigured", events: [], source: "demo", lastUpdated: null, message: null },
   hour: 21,
   selfId: "",

@@ -287,12 +287,12 @@ Conventions:
     - **Property 15: War_Rooms and their boards follow GitHub access**
     - **Validates: Requirements 31.2, 31.3, 31.4**
 
-- [ ] 46. Terminal_Stream [P1]
-  - [ ] 46.1 `rr stream`: spawn, tee, redaction, `/stream` namespace client, 30 s reconnect, exit status
+- [x] 46. Terminal_Stream [P1]
+  - [x] 46.1 `rr stream`: spawn, tee, redaction, `/stream` namespace client, 30 s reconnect, exit status
     - _Requirements: 32.1, 32.2, 32.6_
-  - [ ] 46.2 Server `Streams` hub (limits, one per Player, no Guests) and simulation streams (LIVE marker, Room-scoped watchers, 64 KB backlog); read-only xterm panel; scripted demo stream
+  - [x] 46.2 Server `Streams` hub (limits, one per Player, no Guests) and simulation streams (LIVE marker, Room-scoped watchers, 64 KB backlog); read-only xterm panel; scripted demo stream
     - _Requirements: 32.3–32.5, 32.7_
-  - [ ] 46.3 Write the property test for redaction
+  - [x] 46.3 Write the property test for redaction
     - **Property 13: Terminal_Stream redaction never leaks a secret**
     - **Validates: Requirements 32.2**
 
@@ -302,12 +302,12 @@ Conventions:
   - [ ] 47.2 Room-scoped Diff_View in the simulation (open, close, opener leaves); panel with hunks and a GitHub link; entries on the Lich, Ghost, and Pillar cards; demo diffs
     - _Requirements: 33.3, 33.4_
 
-- [ ] 48. History_Replay [P1]
-  - [ ] 48.1 Port methods `commits` and `treeAt`; `Repo.headSha`; `CryptSnapshot` upserts on enemy changes; per-commit layout cache
+- [x] 48. History_Replay [P1]
+  - [x] 48.1 Port methods `commits` and `treeAt`; `Repo.headSha`; `CryptSnapshot` upserts on enemy changes; per-commit layout cache
     - _Requirements: 34.1, 34.2, 34.6_
-  - [ ] 48.2 History_Slider panel, client replay mode (sepia, paused input, resync on close), shared `replayEntities`; demo history of 12 commits
+  - [x] 48.2 History_Slider panel, client replay mode (sepia, paused input, resync on close), shared `replayEntities`; demo history of 12 commits
     - _Requirements: 34.3–34.5, 34.7_
-  - [ ] 48.3 Write the property test for History_Replay
+  - [x] 48.3 Write the property test for History_Replay
     - **Property 14: History_Replay is the live generator at a past time**
     - **Validates: Requirements 34.2, 34.3**
 

@@ -1,5 +1,5 @@
-import { DEMO_NOW, hashString, REPOS } from "@reporealm/shared";
-import type { GhAccount, GhCommitAuthor, GhCommitChecks, GhIssue, GhPermission, GhPull, GhRepo, GhTeam, GhTreeFile, GhUser, GitHubApi } from "./api.ts";
+import { DEMO_NOW, generateHistory, hashString, REPOS, type HistoryCommit } from "@reporealm/shared";
+import type { GhAccount, GhCommit, GhCommitAuthor, GhCommitChecks, GhIssue, GhPermission, GhPull, GhRepo, GhTeam, GhTreeFile, GhUser, GitHubApi } from "./api.ts";
 
 /**
  * A pretend GitHub organization, "crypt-keepers", for tests and for running the server
@@ -151,8 +151,27 @@ export class FixtureGitHub implements GitHubApi {
     this.check(installationId);
     const r = this.org.repos.find((x) => x.id === repo.id);
     if (!r) throw new Error("Not Found");
-    const sha = (hashString(JSON.stringify(r.files)) >>> 0).toString(16).padStart(8, "0").repeat(5);
-    return { sha, files: r.files.map((f) => ({ ...f })) };
+    return { sha: treeSha(r.files), files: r.files.map((f) => ({ ...f })) };
+  }
+
+  /**
+   * A recorded default-branch history (History_Replay): 14 commits going back about four
+   * weeks whose file lists grow, ending at the current tree. Deterministic from the files.
+   */
+  history(installationId: number, repo: GhRepo): HistoryCommit[] {
+    const r = this.repoOf(installationId, repo);
+    return generateHistory({ repo: r.name, files: r.files, now: FIXTURE_NOW, count: 14, headSha: treeSha(r.files) });
+  }
+
+  async commits(installationId: number, repo: GhRepo, limit = 100): Promise<GhCommit[]> {
+    return this.history(installationId, repo)
+      .slice(0, Math.max(0, limit))
+      .map((c) => ({ sha: c.sha, date: c.date, message: c.message }));
+  }
+
+  async treeAt(installationId: number, repo: GhRepo, sha: string): Promise<GhTreeFile[] | null> {
+    const c = this.history(installationId, repo).find((x) => x.sha === sha);
+    return c ? c.files.map((f) => ({ ...f })) : null;
   }
 
   private repoOf(installationId: number, repo: GhRepo) {
@@ -193,3 +212,8 @@ export class FixtureGitHub implements GitHubApi {
 
 /** The time the fixture's file trees were "read". */
 export const FIXTURE_NOW = DEMO_NOW;
+
+/** A fixture tree's commit SHA: changes whenever its files do. */
+function treeSha(files: GhTreeFile[]): string {
+  return (hashString(JSON.stringify(files)) >>> 0).toString(16).padStart(8, "0").repeat(5);
+}

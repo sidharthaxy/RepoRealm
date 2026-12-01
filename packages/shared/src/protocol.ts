@@ -1,5 +1,5 @@
 import type { Appearance, Entity, FxEvent, Pose } from "./entities.ts";
-import type { AreaKind, AreaRef, ClassName } from "./types.ts";
+import type { AreaKind, AreaRef, ClassName, RepoFile } from "./types.ts";
 
 /**
  * The real-time protocol between a Client and the Server (or the offline demo, which
@@ -168,6 +168,24 @@ export interface EncounterPrompt {
   appearance: Appearance;
 }
 
+/* ---------------- History_Replay (Requirement 34) ---------------- */
+
+/** A default-branch commit in the History_Slider: its date (epoch ms) and first-line message. */
+export interface CommitInfo {
+  sha: string;
+  date: number;
+  message: string;
+}
+
+/** A Crypt's enemies as a State_Snapshot records them: enough to place them, nothing more. */
+export interface ReplayEnemies {
+  ghosts: { testId: string; testFile: string; message: string; claimant?: string }[];
+  /** `room`: the Room an issue names (a folder, or a file in one), as in IssueRec.roomHint. */
+  gremlins: { number: number; title: string; labels: string[]; room: string; url?: string; claimant?: string }[];
+  spikes: { file: string; errors: number }[];
+  liches: { pr: number; title: string; hp: number; maxHp: number; failing?: string[]; url?: string }[];
+}
+
 export type Notify =
   | { kind: "toast"; text: string; icon: ToastIcon }
   | { kind: "chat"; channel: string; from: string; body: string; tone: "person" | "familiar" | "system" }
@@ -194,6 +212,21 @@ export type Notify =
   /** A Guild calendar event was added, changed, or removed: refetch the Almanac. */
   | { kind: "calendar"; guildId: string; text: string }
   | { kind: "channel"; channel: string }
+  /** History_Replay (Requirement 34), to the asking Player only: recent commits, newest first. */
+  | { kind: "replay:list"; repo: string; commits: CommitInfo[] }
+  /**
+   * One past commit of a Crypt: its file tree (the Client builds the layout with the live
+   * generator at `date`) and the enemies of the nearest State_Snapshot at or before it
+   * (`snapshotSha`), or no enemies when there is none.
+   */
+  | { kind: "replay:view"; repo: string; sha: string; date: number; message: string; files: RepoFile[]; enemies?: ReplayEnemies; snapshotSha?: string }
+  /**
+   * Terminal_Stream (Requirement 32), to its watchers only: the stream being watched (with the
+   * backlog when it is first opened; later updates carry `backlog: ""`), or null when watching stops.
+   */
+  | { kind: "stream"; stream: StreamInfo | null }
+  /** More output of the watched stream (already redacted by the streamer's CLI). */
+  | { kind: "streamData"; streamId: string; chunk: string }
   | { kind: "error"; code: string; message: string };
 
 export type EmoteKind = "wave" | "cheer" | "dance" | "highfive";
@@ -231,6 +264,13 @@ export type ClientAction =
   | { type: "hunt:start"; minutes: number }
   | { type: "hunt:end" }
   | { type: "demo"; step: number }
+  /** History_Replay (Requirement 34): list a readable Crypt's commits, view one, close the slider. */
+  | { type: "replay:open"; repo: string }
+  | { type: "replay:pick"; repo: string; sha: string }
+  | { type: "replay:close" }
+  /** Terminal_Stream (Requirement 32): watch a stream in your Room (read-only), or stop watching. */
+  | { type: "stream:watch"; streamId: string }
+  | { type: "stream:unwatch"; streamId: string }
   /** Development and offline tools: refused by a production Server. */
   | { type: "debug:teleport"; x: number; y: number }
   | { type: "debug:travel"; areaId: string; arrival?: string };
@@ -382,3 +422,40 @@ export interface ServerToBridgeEvents {
   "familiar:summon": (t: SummonTarget, ack: (r: { accepted: boolean; reason?: string }) => void) => void;
   "familiar:decision": (m: { requestId: string; allow: boolean }) => void;
 }
+
+/* ---------------- Terminal_Stream (`rr stream`) ⇄ Server, namespace `/stream` (Requirement 32) ---------------- */
+
+/** A stream as its watchers see it. Never persisted; the backlog is at most the last 64 KB. */
+export interface StreamInfo {
+  id: string;
+  /** The scrubbed command (or `--title`), at most 120 characters. */
+  title: string;
+  /** The streamer's character (a Player, or a Demo_Realm cast member). */
+  by: string;
+  byName: string;
+  /** Output so far (on the first message of a watch); "" on later updates. */
+  backlog: string;
+  /** The command exited (`code`), or the stream stopped without one (`null`: replaced, lost, or the streamer left). */
+  ended?: { code: number | null };
+  /** Over the 5 MB cap: the rest of the output isn't shown. */
+  truncated?: true;
+}
+
+export interface StreamStartAck {
+  ok: boolean;
+  streamId?: string;
+  message: string;
+  /** On a resume: the last chunk `seq` the Server has, so the CLI re-sends only what's missing. */
+  lastSeq?: number;
+}
+
+export interface StreamToServerEvents {
+  /** Start a stream, or `resume` one after a reconnect (within the 30-second grace period). */
+  "stream:start": (m: { title: string; repo?: string; resume?: string }, ack: (r: StreamStartAck) => void) => void;
+  /** Redacted output, in order; a `seq` the Server already has is ignored. */
+  "stream:data": (m: { seq: number; chunk: string }) => void;
+  /** The command exited (`code`, or null when it was killed without one). */
+  "stream:end": (m: { code: number | null }, ack?: (r: { ok: boolean }) => void) => void;
+}
+
+export type ServerToStreamEvents = Record<string, never>;

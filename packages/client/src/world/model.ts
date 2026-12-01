@@ -34,4 +34,8 @@ export interface WorldState {
   epoch: number;
   /** Time of day for this viewer, 0–24. Windows and the outdoors follow it. */
   hour: number;
+  /** Where the camera looks when the state has no self character (a History_Replay). */
+  focus?: { x: number; y: number };
+  /** A History_Replay: drawn in the sepia "memory" style (Requirement 34.4). */
+  memory?: boolean;
 }

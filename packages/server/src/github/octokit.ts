@@ -2,8 +2,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { App, Octokit } from "octokit";
 import type { GitHubAppEnv } from "../env.ts";
-import { GITHUB_TIMEOUT_MS, type GhAccount, type GhCommitAuthor, type GhCommitChecks, type GhIssue, type GhPermission, type GhPull, type GhRepo, type GhTeam, type GhTreeFile, type GhUser, type GitHubApi } from "./api.ts";
-import { lastModifiedTimes } from "./mirror.ts";
+import { GITHUB_TIMEOUT_MS, type GhAccount, type GhCommit, type GhCommitAuthor, type GhCommitChecks, type GhIssue, type GhPermission, type GhPull, type GhRepo, type GhTeam, type GhTreeFile, type GhUser, type GitHubApi } from "./api.ts";
+import { commitLog, lastModifiedTimes, timesAt, type MirrorOptions } from "./mirror.ts";
 
 /** `fetch` that gives up after GITHUB_TIMEOUT_MS, so one slow GitHub call can't stall a Realm's Event_Queue. */
 function timedFetch(url: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> {
@@ -17,6 +17,8 @@ const TimedOctokit = Octokit.defaults({ request: { fetch: timedFetch } });
 export class AppGitHub implements GitHubApi {
   readonly kind = "app" as const;
   private app: App;
+  /** One git command chain per mirror at a time (a push's fetch and a History_Replay can overlap). */
+  private mirrorLocks = new Map<string, Promise<unknown>>();
 
   constructor(
     private cfg: GitHubAppEnv,
@@ -121,10 +123,42 @@ export class AppGitHub implements GitHubApi {
     const [owner, name] = r.fullName.split("/") as [string, string];
     const { token } = (await kit.auth({ type: "installation" })) as { token: string };
     // Commit times from a blobless mirror; paths and sizes from one trees call.
-    const { sha, times } = await lastModifiedTimes({ dir: this.mirrorDir, fullName: r.fullName, branch: r.defaultBranch, token });
+    const { sha, times } = await this.inMirror(r, () => lastModifiedTimes({ dir: this.mirrorDir, fullName: r.fullName, branch: r.defaultBranch, token }));
     const { data } = await kit.rest.git.getTree({ owner, repo: name, tree_sha: sha, recursive: "true" });
     const files = data.tree.filter((e) => e.type === "blob" && e.path).map((e) => ({ path: e.path!, bytes: e.size ?? 0, lastModified: times.get(e.path!) ?? 0 }));
     return { sha, files };
+  }
+
+  private inMirror<T>(r: GhRepo, run: () => Promise<T>): Promise<T> {
+    const prev = this.mirrorLocks.get(r.fullName) ?? Promise.resolve();
+    const next = prev.then(run, run);
+    const tail = next.catch(() => undefined);
+    this.mirrorLocks.set(r.fullName, tail);
+    void tail.then(() => {
+      if (this.mirrorLocks.get(r.fullName) === tail) this.mirrorLocks.delete(r.fullName);
+    });
+    return next;
+  }
+
+  private async mirrorOpts(installationId: number, r: GhRepo): Promise<{ kit: Octokit; opts: MirrorOptions }> {
+    const kit = await this.kit(installationId);
+    const { token } = (await kit.auth({ type: "installation" })) as { token: string };
+    return { kit, opts: { dir: this.mirrorDir, fullName: r.fullName, branch: r.defaultBranch, token } };
+  }
+
+  async commits(installationId: number, r: GhRepo, limit = 100): Promise<GhCommit[]> {
+    const { opts } = await this.mirrorOpts(installationId, r);
+    return this.inMirror(r, () => commitLog({ ...opts, limit }));
+  }
+
+  async treeAt(installationId: number, r: GhRepo, sha: string): Promise<GhTreeFile[] | null> {
+    const { kit, opts } = await this.mirrorOpts(installationId, r);
+    const [owner, name] = r.fullName.split("/") as [string, string];
+    // Commit times up to that commit from the mirror; paths and sizes from one trees call at it.
+    const times = await this.inMirror(r, () => timesAt({ ...opts, sha }));
+    if (!times) return null;
+    const { data } = await kit.rest.git.getTree({ owner, repo: name, tree_sha: sha, recursive: "true" });
+    return data.tree.filter((e) => e.type === "blob" && e.path).map((e) => ({ path: e.path!, bytes: e.size ?? 0, lastModified: times.get(e.path!) ?? 0 }));
   }
 
   async openIssues(installationId: number, r: GhRepo): Promise<GhIssue[]> {

@@ -204,10 +204,20 @@ const ACTIONS: { key: string; icon: Parameters<typeof Icon>[0]["name"]; label: s
   { key: "Esc", icon: "gear", label: "Settings", run: () => useUi.getState().set({ panel: { kind: "settings" } }) },
 ];
 
+/** In a Crypt: the History_Slider (Requirement 34), on H. */
+const HISTORY_ACTION: (typeof ACTIONS)[number] = {
+  key: "H",
+  icon: "scroll",
+  label: "History",
+  run: () => (useUi.getState().history ? game.closeHistory() : game.openHistory()),
+  tone: "moss",
+};
+
 export function ActionBar() {
+  const inCrypt = useUi((s) => s.areaKind === "crypt");
   return (
     <div className="pointer-events-auto absolute bottom-4 right-4 flex gap-2" role="toolbar" aria-label="Actions">
-      {ACTIONS.map((a) => (
+      {(inCrypt ? [HISTORY_ACTION, ...ACTIONS] : ACTIONS).map((a) => (
         <button key={a.key} onClick={a.run} className={`btn btn-${a.tone ?? "wood"} flex h-auto flex-col items-center !px-1 py-1`} style={{ width: "calc(22 * var(--px))" }} title={`${a.label} (${a.key})`} aria-label={`${a.label} (${a.key})`}>
           <span className="flex flex-col items-center gap-1">
             <Icon name={a.icon} size={26} />
