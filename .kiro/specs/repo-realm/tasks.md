@@ -337,9 +337,9 @@ Conventions:
 - [ ] 52. Layer 5 integration test and checkpoint (local) [P0]
   - Two browsers: music follows the Area; a green push gives a buff and a chest; a War_Room proposed, accepted, entered by both Guilds, its board filtered; `rr stream` watched from the same Room; a PR diff opened for the Room; the History_Slider shows an older Crypt; the leaderboard shows only opted-in members; `rr familiar --headless` with the fake agent
 
-- [ ] 35. README: pitch, screenshots (night and day), architecture, local setup (fixture GitHub, local Postgres), CLI, Familiar_Bridge and MCP for Kiro, the 16 properties, licenses [P0]. The guest link and production setup are added in task 42.
+- [x] 35. README: pitch, screenshots (night and day), architecture, local setup (fixture GitHub, local Postgres), CLI, Familiar_Bridge and MCP for Kiro, the 16 properties, licenses [P0]. The guest link and production setup are added in task 42.
 
-- [ ] 37. Devpost write-up draft: the Frankenstein pitch (GitHub + isometric diorama + WebRTC + ACP agents); how Kiro built it (spec, steering, hooks, MCP, ACP, property tests); the Sprite Forge; the anti-surveillance principles [P0]
+- [x] 37. Devpost write-up draft: the Frankenstein pitch (GitHub + isometric diorama + WebRTC + ACP agents); how Kiro built it (spec, steering, hooks, MCP, ACP, property tests); the Sprite Forge; the anti-surveillance principles [P0]
 
 ---
 
