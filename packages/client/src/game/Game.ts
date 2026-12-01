@@ -220,6 +220,7 @@ export class Game {
       onLeaderboard: !!s.self.leaderboard,
       slack: s.slack ?? "",
       trophies: s.trophies ?? [],
+      warRoom: s.warRoom ?? null,
       realmId: s.realmId ?? "demo",
       hunt: s.hunt ? { ...s.hunt, endsAtLocal: s.hunt.endsAt + this.offset } : null,
       fading: false,
@@ -338,6 +339,9 @@ export class Game {
         break;
       case "knock":
         s.set({ knock: n.knock });
+        break;
+      case "alliance":
+        s.set({ alliance: n.proposal });
         break;
       case "hunt":
         s.set({ hunt: n.hunt ? { ...n.hunt, endsAtLocal: n.hunt.endsAt + this.offset } : null });

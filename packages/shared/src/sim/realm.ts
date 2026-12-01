@@ -1,6 +1,7 @@
-import { canEnter, canSeeGuild, canSeeLeaderboard, guildIsPublic, type AccessFacts, type AccessTarget } from "../access.ts";
+import { canEnter, canSeeGuild, canSeeLeaderboard, guildIsPublic, warRoomsOf, type AccessFacts, type AccessTarget } from "../access.ts";
 import { CONFIG } from "../config.ts";
-import { demoBusyUntil, GHOSTS, ISSUES, LINT, PRS, RESIDENTS, SCRIPTED_GHOST, type DemoGhost, type DemoIssue, type DemoPerson } from "../demo/data.ts";
+import { DEMO_ALLIANCES, demoBusyUntil, GHOSTS, ISSUES, LINT, PRS, RESIDENTS, SCRIPTED_GHOST, type DemoGhost, type DemoIssue, type DemoPerson } from "../demo/data.ts";
+import { checkProposal, pairTaken, warRoomPool, type WorldAlliance } from "../domain/alliance.ts";
 import { applyTestRun, claimGhost, EMPTY_GHOSTS, releaseGhost, type GhostChanges, type GhostRec, type GhostState } from "../domain/ghosts.ts";
 import { FOREST_EPOCH_MS, forestCreatures, openPool } from "../domain/forest.ts";
 import type { GremlinChanges, IssueRec } from "../domain/gremlins.ts";
@@ -13,14 +14,15 @@ import { findRoomForFile, generateCryptLayout, roomSlot } from "../layout/crypt.
 import { forestSpawnPoints, generateForestLayout } from "../layout/forest.ts";
 import { generateHallLayout } from "../layout/hall.ts";
 import { generateTavernLayout } from "../layout/tavern.ts";
+import { generateWarRoomLayout } from "../layout/warroom.ts";
 import { moveCircle, MOVE, type WalkGrid } from "../physics/movement.ts";
 import { findPath } from "../physics/path.ts";
-import type { AreaSnapshot, BridgeAction, BridgePermission, Card, ChatLine, ClientAction, Counts, Directory, Hunt, InputMsg, Invite, Knock, Leaderboard, Notice, Notify, PoolItem, Request, ResponseOf, SummonTarget } from "../protocol.ts";
+import type { AllianceProposal, AreaSnapshot, BridgeAction, BridgePermission, Card, ChatLine, ClientAction, Counts, Directory, DirectoryWarRoom, Hunt, InputMsg, Invite, Knock, Leaderboard, Notice, Notify, PoolItem, Request, ResponseOf, SummonTarget, WarRoomInfo } from "../protocol.ts";
 import type { AreaLayout, AreaRef, ClassName, Zone } from "../types.ts";
 import { FamiliarBrain } from "./familiar.ts";
 import { runDemoStep } from "./script.ts";
 import { applySeatFacing, faceVelocity, nearestFree, shortTest, stepAlong } from "./util.ts";
-import { demoWorld, type WorldDef, type WorldGuild, type WorldRepo } from "./world.ts";
+import { demoWorld, foyerSettings, type WorldDef, type WorldGuild, type WorldRepo } from "./world.ts";
 
 export interface SimPlayer {
   id: string;
@@ -72,6 +74,8 @@ export interface SimPlayer {
    * (Requirement 36.5). Only this time, never the event; it lives here alone, never persisted.
    */
   busyUntil: number;
+  /** The Alliance proposal last shown to this Guildmaster ("" for none). */
+  proposal: string;
 }
 
 export interface AreaState {
@@ -110,7 +114,11 @@ export type HostEvent =
   | { kind: "trophy"; guildId: string; title: string }
   /** Familiars: a summon for the bridge, and the Player's answer to a Permission_Request. */
   | { kind: "summon"; playerId: string; target: SummonTarget }
-  | { kind: "decision"; playerId: string; requestId: string; allow: boolean };
+  | { kind: "decision"; playerId: string; requestId: string; allow: boolean }
+  /** Manual Alliances (Requirement 31): the host checks Guildmasters, persists, then rebuilds the world. */
+  | { kind: "alliance-propose"; playerId: string; guildId: string; name: string; label?: string }
+  | { kind: "alliance-answer"; playerId: string; allianceId: string; accept: boolean }
+  | { kind: "alliance-dissolve"; playerId: string; allianceId: string };
 
 export interface RealmSimOptions {
   /** Randomness for Roll the Dice only. Reducers and generators never use it. */
@@ -199,6 +207,8 @@ export class RealmSim {
   /** The Demo_Realm cast's busy-until times (epoch ms) as their entities show them. */
   private castBusy = new Map<string, number>();
   private nextCastBusy = 0;
+  /** Open Alliance proposals (the host's, or the Demo_Realm's while the cast reads them). */
+  private proposals: AllianceProposal[] = [];
 
   constructor(opts: RealmSimOptions = {}) {
     this.rng = opts.rng ?? Math.random;
@@ -276,6 +286,10 @@ export class RealmSim {
     if (this.time >= this.nextReset) {
       this.nextReset = this.time + CONFIG.demoResetMs / 1000;
       this.resetEnemies();
+      // A Guest may have dissolved the demo Alliance or made new ones: back to the one from the story.
+      const demoAlliances = DEMO_ALLIANCES.map((a): WorldAlliance => ({ ...a, guilds: [...a.guilds] }));
+      this.proposals = [];
+      if (JSON.stringify(this.alliances) !== JSON.stringify(demoAlliances)) this.setAlliances(demoAlliances);
       this.broadcastCounts();
       for (const p of this.players.values()) this.notify(p.id, { kind: "toast", text: "The Crypts stir: the demo world has reset.", icon: "ghost" });
     }
@@ -457,7 +471,15 @@ export class RealmSim {
       const g = this.guildOf(id);
       if (!g) throw new Error(`unknown guild ${id}`);
       const repos = g.repos.filter((r) => this.world.repos[r]);
-      layout = generateHallLayout({ guildId: g.id, guildName: g.name, color: g.color, crypts: repos.map((r) => ({ repo: r, color: this.world.repos[r]!.color })) });
+      const warRooms = this.alliancesOf(g.id).map((x) => ({ id: x.id, name: x.name }));
+      layout = generateHallLayout({ guildId: g.id, guildName: g.name, color: g.color, crypts: repos.map((r) => ({ repo: r, color: this.world.repos[r]!.color })), ...(warRooms.length ? { warRooms } : {}) });
+    } else if (kind === "warroom") {
+      const al = this.allianceOf(id);
+      const ga = al && this.guildOf(al.guilds[0]);
+      const gb = al && this.guildOf(al.guilds[1]);
+      if (!al || !ga || !gb) throw new Error(`unknown war room ${id}`);
+      const side = (g: WorldGuild) => ({ id: g.id, name: g.name, color: g.color });
+      layout = generateWarRoomLayout({ allianceId: al.id, name: al.name, ...(al.label ? { label: al.label } : {}), guilds: [side(ga), side(gb)] });
     } else if (kind === "crypt") {
       const repo = Object.hasOwn(this.world.repos, id) ? this.world.repos[id] : undefined;
       if (!repo) throw new Error(`unknown repo ${id}`);
@@ -511,9 +533,142 @@ export class RealmSim {
         return `crypt:${ref.id}`;
       case "forest":
         return `forest:${ref.id === "home" ? guild : ref.id}`;
+      case "warroom":
+        return `warroom:${ref.id}`;
       default:
         return this.tavernId;
     }
+  }
+
+  /* ================= Alliances and War_Rooms (Requirement 31) ================= */
+
+  /** Active manual Alliances whose Guilds both still exist. */
+  get alliances(): WorldAlliance[] {
+    return (this.world.alliances ?? []).filter((a) => a.guilds[0] !== a.guilds[1] && !!this.guildOf(a.guilds[0]) && !!this.guildOf(a.guilds[1]));
+  }
+
+  allianceOf(id: string): WorldAlliance | undefined {
+    return this.alliances.find((a) => a.id === id);
+  }
+
+  /** The Alliances of one Guild, sorted by name (the order of its Hall's doors). */
+  private alliancesOf(guildId: string): WorldAlliance[] {
+    return this.alliances.filter((a) => a.guilds.includes(guildId)).sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
+  }
+
+  /** The War_Rooms a Player may enter, through access.ts. */
+  private warRoomsFor(p: SimPlayer): WorldAlliance[] {
+    const facts = this.facts(p);
+    return this.alliances.filter((a) => canEnter(facts, { kind: "warroom", id: a.id }));
+  }
+
+  private warRoomInfo(viewer: SimPlayer, a: WorldAlliance, facts: AccessFacts = this.facts(viewer)): WarRoomInfo {
+    return { id: a.id, name: a.name, ...(a.label ? { label: a.label } : {}), guilds: a.guilds.map((g) => ({ id: g, name: this.guildFor(viewer, g, facts).guildName })) };
+  }
+
+  /**
+   * A War_Room's Bounty_Board for one viewer (Requirement 31.3): open issues with the
+   * Alliance's label in either Guild's repositories that the viewer can read. Empty for
+   * someone who may not enter it.
+   */
+  warRoomPool(p: SimPlayer, allianceId: string): PoolItem[] {
+    const a = this.allianceOf(allianceId);
+    if (!a || !canEnter(this.facts(p), { kind: "warroom", id: a.id })) return [];
+    const guilds = a.guilds.map((g) => this.guildOf(g)!);
+    return warRoomPool({
+      alliance: a,
+      repos: guilds.flatMap((g) => g.repos),
+      readable: p.readable,
+      fallbackLabels: [...new Set(guilds.flatMap((g) => g.openLabels ?? CONFIG.openLabels))],
+      issues: [...this.issues.values()].map((i) => ({ repo: i.repo, number: i.number, title: i.title, state: "open" as const, labels: i.labels, claimantId: i.claimant })),
+    });
+  }
+
+  /** Change the Realm's Alliances (the Demo_Realm; a persistent Realm's host sends a new world instead). */
+  private setAlliances(list: WorldAlliance[]): void {
+    this.setWorld({ ...this.world, alliances: list });
+  }
+
+  /**
+   * Host command (or the demo directly): the open Alliance proposals. Each Guildmaster of an
+   * asked Guild is shown the first one for them, or told there is none.
+   */
+  setProposals(list: AllianceProposal[]): void {
+    this.proposals = list.map((x) => ({ ...x, fromGuild: { ...x.fromGuild }, toGuild: { ...x.toGuild } }));
+    for (const p of this.players.values()) this.sendProposal(p);
+  }
+
+  private sendProposal(p: SimPlayer): void {
+    const next = this.proposals.find((x) => p.guildmasterOf.includes(x.toGuild.id) && x.fromId !== p.id) ?? null;
+    if ((next?.id ?? "") === p.proposal) return;
+    p.proposal = next?.id ?? "";
+    this.notify(p.id, { kind: "alliance", proposal: next ? { ...next } : null });
+  }
+
+  /** Guild pairs with an Alliance or an open proposal. */
+  private takenPairs(): [string, string][] {
+    return [...this.alliances.map((a) => a.guilds), ...this.proposals.map((x): [string, string] => [x.fromGuild.id, x.toGuild.id])];
+  }
+
+  private propose(p: SimPlayer, guildId: string, name: string, label?: string): void {
+    if (this.persistent) {
+      this.outbox.push({ to: "host", event: { kind: "alliance-propose", playerId: p.id, guildId, name, ...(label ? { label } : {}) } });
+      return;
+    }
+    const toast = (text: string) => this.notify(p.id, { kind: "toast", text, icon: "door" });
+    const target = this.guildOf(guildId);
+    const check = checkProposal({ guildmasterOf: p.guildmasterOf, primary: p.guild, target: guildId, targetVisible: !!target && canSeeGuild(this.facts(p), guildId), taken: this.takenPairs() });
+    if (!check.ok || !target) return toast(check.ok ? "There's no such Guild to ally with." : check.reason);
+    const from = this.guildOf(check.from)!;
+    // In the Demo_Realm a Guildmaster of the cast reads it and accepts after a moment.
+    const answerer = this.world.people.find((x) => x.guild === guildId && x.guildmaster) ?? this.world.people.find((x) => x.guild === guildId);
+    if (!answerer) return toast(`Nobody from the ${target.name} Guild is around to answer.`);
+    const proposal: AllianceProposal = { id: this.newId("alliance-"), fromGuild: { id: from.id, name: from.name }, toGuild: { id: target.id, name: target.name }, fromId: p.id, fromName: p.name, name, ...(label ? { label } : {}) };
+    this.setProposals([...this.proposals, proposal]);
+    toast(`You proposed the Alliance "${name}" to the ${target.name} Guild. ${answerer.name} is reading it…`);
+    this.after(2.5, () => {
+      // Unless a Guest leading that Guild answered first.
+      if (!this.proposals.some((x) => x.id === proposal.id)) return;
+      this.setProposals(this.proposals.filter((x) => x.id !== proposal.id));
+      this.formDemoAlliance(proposal, answerer.name);
+    });
+  }
+
+  private formDemoAlliance(x: AllianceProposal, answeredBy: string): void {
+    if (!this.guildOf(x.fromGuild.id) || !this.guildOf(x.toGuild.id) || pairTaken(this.alliances.map((a) => a.guilds), x.fromGuild.id, x.toGuild.id)) return;
+    this.setAlliances([...(this.world.alliances ?? []), { id: x.id, name: x.name, guilds: [x.fromGuild.id, x.toGuild.id], ...(x.label ? { label: x.label } : {}) }]);
+    this.allianceNews([x.fromGuild.id, x.toGuild.id], `${answeredBy} accepted for the ${x.toGuild.name} Guild: the War Room "${x.name}" is open. Its door is in your Guild Hall.`);
+  }
+
+  private answerAlliance(p: SimPlayer, allianceId: string, accept: boolean): void {
+    if (this.persistent) {
+      this.outbox.push({ to: "host", event: { kind: "alliance-answer", playerId: p.id, allianceId, accept } });
+      return;
+    }
+    // A Guest leading the asked Guild may answer a demo proposal before the cast does.
+    const x = this.proposals.find((y) => y.id === allianceId);
+    if (!x || !p.guildmasterOf.includes(x.toGuild.id) || x.fromId === p.id) return;
+    this.setProposals(this.proposals.filter((y) => y.id !== x.id));
+    if (accept) this.formDemoAlliance(x, p.name);
+    else this.notify(x.fromId, { kind: "toast", text: `${p.name} declined the Alliance "${x.name}" for the ${x.toGuild.name} Guild.`, icon: "door" });
+  }
+
+  private dissolve(p: SimPlayer, allianceId: string): void {
+    if (this.persistent) {
+      this.outbox.push({ to: "host", event: { kind: "alliance-dissolve", playerId: p.id, allianceId } });
+      return;
+    }
+    const a = this.allianceOf(allianceId);
+    if (!a) return this.notify(p.id, { kind: "toast", text: "That Alliance isn't active.", icon: "door" });
+    if (!a.guilds.some((g) => p.guildmasterOf.includes(g))) return this.notify(p.id, { kind: "toast", text: "Only a Guildmaster of one of its two Guilds can dissolve an Alliance.", icon: "door" });
+    const guilds = a.guilds;
+    this.setAlliances((this.world.alliances ?? []).filter((x) => x.id !== a.id));
+    this.allianceNews(guilds, `${p.name} dissolved the Alliance "${a.name}". Its War Room is closed.`);
+  }
+
+  /** Host command (or the demo directly): tell the online members of both Guilds about an Alliance. */
+  allianceNews(guilds: readonly string[], text: string): void {
+    for (const q of this.players.values()) if (q.guilds.some((g) => guilds.includes(g))) this.notify(q.id, { kind: "toast", text, icon: "door" });
   }
 
   private appearanceOf(p: DemoPerson): Appearance {
@@ -558,8 +713,25 @@ export class RealmSim {
       }
       return;
     }
+    if (kind === "warroom") {
+      // In the Demo_Realm the last cast member of each Guild sits at the war table (also seen elsewhere).
+      if (!this.world.isDemo) return;
+      const al = this.allianceOf(id);
+      const z = layout.zones.find((zz) => zz.kind === "table");
+      if (!al || !z?.seats) return;
+      al.guilds.forEach((g, k) => {
+        const person = this.world.people.filter((x) => x.guild === g).at(-1);
+        const s = z.seats![k * 4 + 1];
+        if (!person || !s) return;
+        const e = this.npc(person, s.x, s.y, { pose: "sit", seat: { zone: z.id, facing: s.facing } });
+        applySeatFacing(e, s.facing);
+        m.set(e.id, e);
+      });
+      return;
+    }
     if (kind === "hall") {
-      const members = this.world.people.filter((p) => p.guild === id && !this.where.get(p.id));
+      // Cast members already placed here (before a rebuild) come back.
+      const members = this.world.people.filter((p) => p.guild === id && (!this.where.get(p.id) || this.where.get(p.id) === a.id));
       const spots: [number, number][] = [
         [layout.w / 2 + 3, 5.2],
         [5, 9],
@@ -701,6 +873,7 @@ export class RealmSim {
       buffUntil: 0,
       onLeaderboard: input.leaderboard ?? false,
       busyUntil: 0,
+      proposal: "",
     };
     p.familiar = new FamiliarBrain(this, p);
     this.players.set(p.id, p);
@@ -714,6 +887,7 @@ export class RealmSim {
         ? `Welcome to ${this.world.name}, ${p.name}. This is the ${g.name} Guild Hall.`
         : `Welcome to ${this.world.name}, ${p.name}. You aren't in a GitHub team here yet, so the Tavern is home.`;
     this.notify(p.id, { kind: "chat", channel: "system", from: "RepoRealm", body, tone: "system" });
+    this.sendProposal(p);
     return p;
   }
 
@@ -730,14 +904,14 @@ export class RealmSim {
   }
 
   facts(p: SimPlayer): AccessFacts {
-    return { isGuest: p.isGuest, realmIsDemo: this.world.isDemo, realmMember: true, guildsOf: new Set(p.guilds), readableRepos: p.readable, foyer: this.foyers(), admittedByKnock: p.admitted };
+    const guildsOf = new Set(p.guilds);
+    // War_Rooms follow Guild (GitHub team) membership alone; they add no readable repositories.
+    return { isGuest: p.isGuest, realmIsDemo: this.world.isDemo, realmMember: true, guildsOf, readableRepos: p.readable, foyer: this.foyers(), admittedByKnock: p.admitted, warRooms: warRoomsOf(guildsOf, this.alliances) };
   }
 
   private foyers(): Record<string, "open" | "knock" | "hidden"> {
-    const foyer: Record<string, "open" | "knock" | "hidden"> = {};
     // A secret GitHub team stays hidden whatever its Foyer_Setting (Requirement 2.5).
-    for (const x of this.world.guilds) foyer[x.id] = x.secret ? "hidden" : x.foyer;
-    return foyer;
+    return foyerSettings(this.world.guilds);
   }
 
   /**
@@ -792,7 +966,8 @@ export class RealmSim {
     p.room = "";
     me.sealed = p.sealed || undefined;
     // Foyer visitors get the Foyer's channel: a Guild's own Hall chat and its history stay with its members.
-    this.setChannel(p, kind === "crypt" ? `#${id}/lobby` : kind === "hall" ? (visitor ? `#${id}-foyer` : `#${id}-hall`) : kind === "tavern" ? "#tavern" : `#${id}-forest`);
+    // A War_Room has its own channel for both Guilds (Requirement 31.2).
+    this.setChannel(p, kind === "crypt" ? `#${id}/lobby` : kind === "hall" ? (visitor ? `#${id}-foyer` : `#${id}-hall`) : kind === "tavern" ? "#tavern" : kind === "warroom" ? `#war-${id}` : `#${id}-forest`);
     // Real Realms get Familiars from the Familiar_Bridge (Layer 4), not the demo brain.
     if (this.world.isDemo) p.familiar.onArea(a, spot);
     if (kind === "forest") {
@@ -820,7 +995,9 @@ export class RealmSim {
           ? `You can't enter ${ref.id}: GitHub doesn't give you access to it.`
           : ref.kind === "forest"
             ? "Only Guild members can enter this Guild's Haunted Forest."
-            : "That Guild's Foyer is closed to visitors.";
+            : ref.kind === "warroom"
+              ? "Only members of the two allied Guilds can enter this War Room."
+              : "That Guild's Foyer is closed to visitors.";
       this.notify(p.id, { kind: "error", code: "no_access", message: why });
       this.notify(p.id, { kind: "toast", text: why, icon: "door" });
       return false;
@@ -835,6 +1012,9 @@ export class RealmSim {
 
   private defaultArrival(p: SimPlayer, kind: AreaRef["kind"]): string {
     const [hereKind, hereId] = p.areaId.split(":") as [string, string];
+    // Into a War_Room by the door of the Hall you came from; back out by the same door.
+    if (kind === "warroom") return hereKind === "hall" ? `from:hall:${hereId}` : "from:waystone";
+    if (kind === "hall" && hereKind === "warroom") return `from:warroom:${hereId}`;
     if (kind === "crypt") return "from:hall";
     if (kind === "forest") return "from:hall";
     if (kind === "tavern") return "from:door";
@@ -915,6 +1095,11 @@ export class RealmSim {
     if (ref.kind === "crypt" && p.visitor) {
       // Bounce the visitor back so they don't keep hitting the Portal.
       this.travelDenied(p, `You can't enter ${ref.id}: GitHub doesn't give you access to it.`);
+      return;
+    }
+    if (ref.kind === "hall" && kind === "warroom") {
+      // A War_Room's door leads to that Guild's Hall for its members, and home for the other side.
+      this.travel(p, { kind: "hall", id: p.guilds.includes(ref.id) ? ref.id : "home" });
       return;
     }
     if (ref.kind === "hall") {
@@ -1074,7 +1259,8 @@ export class RealmSim {
     me.pose = "sit";
     applySeatFacing(me, seat.facing);
     this.snap(p, me);
-    this.setChannel(p, `#${zone.id}`);
+    // Tavern Tables have their own channels; the war table stays on the War_Room's (its id is the same in every War_Room).
+    if (a.layout.kind === "tavern") this.setChannel(p, `#${zone.id}`);
     this.notify(p.id, { kind: "chat", channel: p.channel, from: "RepoRealm", body: `You sit at ${zone.label}. Topic: ${a.topics.get(zone.id) ?? zone.topic ?? "open"}. Voice joins at full volume for everyone at this Table.`, tone: "system" });
   }
 
@@ -1733,8 +1919,19 @@ export class RealmSim {
     this.world = def;
     this.people.clear();
     for (const p of def.people) this.people.set(p.id, p);
-    const hallKey = (g: WorldGuild | undefined, w: WorldDef) => (g ? JSON.stringify([g.name, g.color, g.repos.filter((r) => w.repos[r]).map((r) => [r, w.repos[r]!.color])]) : "");
+    // Alliances whose two Guilds both exist, in a world (the `alliances` getter, for either world).
+    const alliancesIn = (w: WorldDef) => (w.alliances ?? []).filter((a) => a.guilds[0] !== a.guilds[1] && a.guilds.every((g) => w.guilds.some((x) => x.id === g)));
+    const warDoors = (guildId: string, w: WorldDef) =>
+      alliancesIn(w)
+        .filter((a) => a.guilds.includes(guildId))
+        .map((a) => [a.id, a.name])
+        .sort();
+    const hallKey = (g: WorldGuild | undefined, w: WorldDef) => (g ? JSON.stringify([g.name, g.color, g.repos.filter((r) => w.repos[r]).map((r) => [r, w.repos[r]!.color]), warDoors(g.id, w)]) : "");
     const repoKey = (r: WorldRepo | undefined) => (r ? JSON.stringify([r.at, r.files]) : "");
+    const warKey = (allianceId: string, w: WorldDef) => {
+      const a = alliancesIn(w).find((x) => x.id === allianceId);
+      return a ? JSON.stringify([a.name, a.label ?? "", a.guilds.map((g) => w.guilds.find((x) => x.id === g)).map((g) => [g?.id, g?.name, g?.color])]) : "";
+    };
     const changed: string[] = [];
     for (const id of new Set([...this.layouts.keys(), ...this.areas.keys()])) {
       const [kind, key] = id.split(":") as [string, string];
@@ -1745,7 +1942,9 @@ export class RealmSim {
             ? repoKey(old.repos[key]) !== repoKey(Object.hasOwn(def.repos, key) ? def.repos[key] : undefined)
             : kind === "forest"
               ? !this.guildOf(key)
-              : false;
+              : kind === "warroom"
+                ? warKey(key, old) !== warKey(key, def)
+                : false;
       if (stale) changed.push(id);
     }
     for (const id of changed) {
@@ -1756,7 +1955,8 @@ export class RealmSim {
       this.areas.delete(id);
       for (const p of residents) {
         if (!this.hasArea(id)) {
-          this.sendHome(p, "That place is gone from GitHub, so you're back home.");
+          // A dissolved Alliance's War_Room sends everyone to their own Guild_Hall (Requirement 31.5).
+          this.sendHome(p, id.startsWith("warroom:") ? "The Alliance was dissolved, so its War Room is closed. You're back in your Guild Hall." : "That place is gone from GitHub, so you're back home.");
           continue;
         }
         const me = where.get(p.id);
@@ -1784,6 +1984,7 @@ export class RealmSim {
     this.retag([p]);
     this.recheckAccess(p);
     this.notify(p.id, { kind: "counts", counts: this.guildCounts(p.guild) });
+    this.sendProposal(p);
   }
 
   /** Move a Player home if they may no longer be where they are. */
@@ -1791,7 +1992,14 @@ export class RealmSim {
     const [kind, id] = p.areaId.split(":") as [AreaRef["kind"], string];
     const target: AccessTarget = { kind, id, foyer: kind === "hall" && p.visitor };
     if (kind === "tavern" || canEnter(this.facts(p), target)) return;
-    this.sendHome(p, kind === "crypt" ? `GitHub no longer gives you access to ${id}, so you're back home.` : "Your access changed on GitHub, so you're back home.");
+    this.sendHome(
+      p,
+      kind === "crypt"
+        ? `GitHub no longer gives you access to ${id}, so you're back home.`
+        : kind === "warroom"
+          ? "You're no longer in either of this War Room's Guilds on GitHub, so you're back home."
+          : "Your access changed on GitHub, so you're back home.",
+    );
   }
 
   private sendHome(p: SimPlayer, why: string): void {
@@ -1969,7 +2177,9 @@ export class RealmSim {
     // Only open work this Player's Guild offers and GitHub lets them read (Property 10). Anything
     // else, taken or in a repository they can't read, gets the same answer.
     const guilds = new Set([p.guild, ...p.guilds].filter(Boolean));
-    if (![...guilds].some((g) => this.openPool(g, p.readable).some((x) => x.itemKey === itemKey))) return false;
+    const offered = (pool: PoolItem[]) => pool.some((x) => x.itemKey === itemKey);
+    // Or a War_Room's board of one of their Alliances (Requirement 31.3), filtered the same way.
+    if (![...guilds].some((g) => offered(this.openPool(g, p.readable))) && !this.warRoomsFor(p).some((a) => offered(this.warRoomPool(p, a.id)))) return false;
     if (itemKey.startsWith("issue:")) {
       const is = this.issues.get(itemKey.slice(6));
       if (!is || is.claimant) return false;
@@ -2113,6 +2323,15 @@ export class RealmSim {
       case "knock:answer":
         this.answerKnock(p, action.knockId, action.accept);
         break;
+      case "alliance:propose":
+        this.propose(p, action.guildId, action.name, action.label);
+        break;
+      case "alliance:answer":
+        this.answerAlliance(p, action.allianceId, action.accept);
+        break;
+      case "alliance:dissolve":
+        this.dissolve(p, action.allianceId);
+        break;
       case "hunt:start":
         this.startHunt(p, action.minutes);
         break;
@@ -2163,10 +2382,11 @@ export class RealmSim {
     if (!p) return null;
     switch (req.kind) {
       case "board":
-        return this.openPool(p.guild, p.readable) as ResponseOf[K];
+        return this.boardFor(p) as ResponseOf[K];
       case "dice": {
+        // In a War_Room the dice pick only from its board (Requirement 31.3).
         const size = (req as Extract<Request, { kind: "dice" }>).size;
-        const pool = this.openPool(p.guild, p.readable).filter((x) => !size || x.size === size);
+        const pool = this.boardFor(p).filter((x) => !size || x.size === size);
         return (pool.length ? pool[Math.floor(this.rng() * pool.length)]! : null) as ResponseOf[K];
       }
       case "directory":
@@ -2182,6 +2402,11 @@ export class RealmSim {
         return this.leaderboardFor(p, (req as Extract<Request, { kind: "leaderboard" }>).guildId) as ResponseOf[K];
     }
     return null;
+  }
+
+  /** The Bounty_Board where the Player stands: a War_Room's own, else their Guild's Open_Pool. */
+  private boardFor(p: SimPlayer): PoolItem[] {
+    return p.areaId.startsWith("warroom:") ? this.warRoomPool(p, p.areaId.slice(8)) : this.openPool(p.guild, p.readable);
   }
 
   /* ================= Leaderboard (Requirement 29) ================= */
@@ -2322,6 +2547,8 @@ export class RealmSim {
     if (areaId.startsWith("hall:")) return `in the ${this.guildOf(areaId.slice(5))?.name ?? ""} Hall`;
     if (areaId.startsWith("crypt:")) return "in a Crypt";
     if (areaId.startsWith("forest:")) return "in the Haunted Forest";
+    // Not which one: the Alliance is its two Guilds' business.
+    if (areaId.startsWith("warroom:")) return "in a War Room";
     return "away";
   }
 
@@ -2342,8 +2569,16 @@ export class RealmSim {
         liches: this.allLiches().filter((l) => g.repos.includes(l.repo)).length,
         trophies: g.trophies.length,
         mine: viewer.guilds.includes(g.id),
-        // An Alliance: another Guild sharing one of my Guilds' repositories (Requirement 13.5).
-        ally: !viewer.guilds.includes(g.id) && g.repos.some((r) => viewer.guilds.some((mg) => this.guildOf(mg)?.repos.includes(r))),
+        // An Alliance: another Guild sharing one of my Guilds' repositories (Requirement 13.5), or a manual one (31).
+        ally: !viewer.guilds.includes(g.id) && (g.repos.some((r) => viewer.guilds.some((mg) => this.guildOf(mg)?.repos.includes(r))) || this.alliances.some((a) => a.guilds.includes(g.id) && a.guilds.some((x) => viewer.guilds.includes(x)))),
+        canPropose: !viewer.guilds.includes(g.id) && checkProposal({ guildmasterOf: viewer.guildmasterOf, primary: viewer.guild, target: g.id, targetVisible: true, taken: this.takenPairs() }).ok,
+      }));
+    const warRooms: DirectoryWarRoom[] = this.warRoomsFor(viewer)
+      .filter((a) => !query || a.name.toLowerCase().includes(query))
+      .map((a) => ({
+        ...this.warRoomInfo(viewer, a, facts),
+        online: players.filter((x) => x.areaId === `warroom:${a.id}`).length,
+        canDissolve: a.guilds.some((g) => viewer.guildmasterOf.includes(g)),
       }));
     // Everyone is listed; a Guild the viewer can't see (a secret team) is redacted, and so is its Hall.
     const as = (guildId: string) => {
@@ -2356,7 +2591,7 @@ export class RealmSim {
         .filter((x) => x.id !== viewer.id)
         .map((x) => ({ id: x.id, name: x.name, cls: x.cls, ...as(x.guild), place: x.hideLocation ? "location hidden" : x.sealed ? "in a Sealed Chamber" : this.placeFor(viewer, x.areaId, facts), appearance: x.appearance, isPlayer: true })),
     ].filter((x) => !query || x.name.toLowerCase().includes(query));
-    return { guilds, people: list };
+    return { guilds, people: list, warRooms };
   }
 
   private card(viewer: SimPlayer, id: string): Card | null {
@@ -2466,6 +2701,7 @@ export class RealmSim {
       ...(kind === "hall" && this.guildOf(gid)?.slack ? { slack: this.guildOf(gid)!.slack } : {}),
       hunt: kind === "forest" ? this.huntInfo(gid) : null,
       ...(kind === "hall" ? { trophies: [...(this.guildOf(gid)?.trophies ?? [])] } : {}),
+      ...(kind === "warroom" && this.allianceOf(gid) ? { warRoom: this.warRoomInfo(p, this.allianceOf(gid)!) } : {}),
       realmId: this.world.realmId,
     };
   }

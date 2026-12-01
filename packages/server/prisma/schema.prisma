@@ -51,6 +51,7 @@ model Realm {
   chat     ChatMessage[]
   notices  NoticePost[]
   calendar CalendarEvent[]
+  alliances Alliance[]
 }
 
 model OrgMember {
@@ -351,4 +352,26 @@ model CalendarEvent {
 
   @@index([realmId, ownerId, start])
   @@index([realmId, guildSlug, start])
+}
+
+/// A manual Alliance between two Guilds (Requirement 31): proposed by a Guildmaster of `guildA`,
+/// active once a Guildmaster of `guildB` accepts within 7 days, with a War_Room while active.
+/// A declined proposal is closed as `dissolved`. It never grants repository access.
+model Alliance {
+  id         String    @id @default(cuid())
+  realmId    String
+  /// Guild slugs: the proposing Guild, then the Guild asked.
+  guildA     String
+  guildB     String
+  name       String
+  /// The issue label its War_Room's Bounty_Board follows.
+  label      String?
+  status     String    @default("proposed") // "proposed" | "active" | "dissolved"
+  /// The Player who proposed it.
+  proposedBy String
+  createdAt  DateTime  @default(now())
+  decidedAt  DateTime?
+  realm      Realm     @relation(fields: [realmId], references: [id], onDelete: Cascade)
+
+  @@index([realmId, status])
 }

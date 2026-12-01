@@ -332,21 +332,80 @@ export function CardPanel({ personId }: { personId: string }) {
 
 /* ---------------- Waystone Directory ---------------- */
 
+/** A Guildmaster's proposal of a manual Alliance (Requirement 31.1): a name and an optional issue label. */
+function ProposeAllianceForm({ guildName, onSend, onCancel }: { guildName: string; onSend: (name: string, label: string) => void; onCancel: () => void }) {
+  const [name, setName] = useState("");
+  const [label, setLabel] = useState("");
+  const ok = name.trim().length > 0;
+  const field = "w-full border-[3px] border-ink bg-parch-50 px-2 py-1.5 font-ui text-[15px] text-ink outline-none placeholder:text-parch-500 focus:border-gold-500";
+  return (
+    <form
+      className="-mt-1 mb-2 bg-parch-100 px-2 py-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (ok) onSend(name.trim(), label.trim());
+      }}
+    >
+      <div className="mb-1 text-[13px] text-parch-700">A shared War Room with the {guildName} Guild. Their Guildmasters have 7 days to accept. It never grants access to anyone's Crypts.</div>
+      <div className="flex flex-wrap gap-2">
+        <input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="Alliance name" aria-label="Alliance name" className={`${field} min-w-[180px] flex-[2]`} />
+        <input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={50} placeholder="Issue label (optional)" aria-label="Issue label for the War Room's Bounty Board" className={`${field} min-w-[150px] flex-1`} />
+        <Btn tone="crimson" disabled={!ok}>
+          Send proposal
+        </Btn>
+        <Btn type="button" onClick={onCancel}>
+          Cancel
+        </Btn>
+      </div>
+    </form>
+  );
+}
+
 export function DirectoryPanel() {
   const [q, setQ] = useState("");
-  const [dir] = useRequest<Directory>(() => game.request({ kind: "directory", q }), [q]);
-  const travel = (to: { kind: "hall" | "tavern"; id: string }, visitor?: boolean) => {
+  const [dir, , reload] = useRequest<Directory>(() => game.request({ kind: "directory", q }), [q]);
+  const [proposeTo, setProposeTo] = useState<string | null>(null);
+  const [dissolving, setDissolving] = useState<string | null>(null);
+  const travel = (to: { kind: "hall" | "tavern" | "warroom"; id: string }, visitor?: boolean) => {
     close();
     game.act({ type: "travel", to, visitor });
   };
+  const later = () => window.setTimeout(reload, 400);
   return (
     <Modal wide>
       <Panel title="Waystone Directory" onClose={close} icon="waystone">
         <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search Guilds and people…" className="mb-3 w-full border-[3px] border-ink bg-parch-50 px-3 py-2 font-ui text-[16px] text-ink outline-none placeholder:text-parch-500 focus:border-gold-500" aria-label="Search the Waystone Directory" />
         <div className="max-h-[52vh] overflow-auto pr-1 scrollbar-pixel">
           {!dir && <div className="px-2 py-3 text-[14px]">Consulting the Waystone…</div>}
+          {!!dir?.warRooms?.length && <Label>Your War Rooms</Label>}
+          {dir?.warRooms?.map((w) => (
+            <div key={w.id} className="mb-2 flex items-center gap-3 bg-parch-50 px-2 py-2">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center border-[3px] border-ink bg-[#3a2416]">
+                <Icon name="flag" size={24} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-[17px] font-semibold">{w.name} War Room</div>
+                <div className="text-[13px] text-parch-700">
+                  {w.guilds.map((g) => (g.name ? `${g.name} Guild` : "a hidden Guild")).join(" + ")} · {w.online} here · {w.label ? `board: issues labelled "${w.label}"` : "board: both Guilds' open labels"}
+                </div>
+              </div>
+              {w.canDissolve &&
+                (dissolving === w.id ? (
+                  <Btn onClick={() => (game.act({ type: "alliance:dissolve", allianceId: w.id }), setDissolving(null), later())}>Really dissolve?</Btn>
+                ) : (
+                  <Btn onClick={() => setDissolving(w.id)} title="Close the War Room for both Guilds">
+                    Dissolve
+                  </Btn>
+                ))}
+              <Btn tone="crimson" onClick={() => travel({ kind: "warroom", id: w.id })}>
+                Travel
+              </Btn>
+            </div>
+          ))}
+          {!!dir?.warRooms?.length && <Label>Guilds</Label>}
           {dir?.guilds.map((g) => (
-            <div key={g.id} className="mb-2 flex items-center gap-3 bg-parch-50 px-2 py-2">
+            <div key={g.id}>
+            <div className="mb-2 flex items-center gap-3 bg-parch-50 px-2 py-2">
               <div className="h-10 w-10 shrink-0 border-[3px] border-ink" style={{ background: g.color }} />
               <div className="min-w-0 flex-1">
                 <div className="text-[17px] font-semibold">
@@ -368,6 +427,13 @@ export function DirectoryPanel() {
               ) : (
                 <Btn onClick={() => travel({ kind: "hall", id: g.id }, true)}>Knock</Btn>
               )}
+              {g.canPropose && (
+                <Btn onClick={() => setProposeTo(proposeTo === g.id ? null : g.id)} aria-expanded={proposeTo === g.id} title="Propose a manual Alliance with a shared War Room">
+                  Propose Alliance
+                </Btn>
+              )}
+            </div>
+            {proposeTo === g.id && <ProposeAllianceForm guildName={g.name} onSend={(name, label) => (game.act({ type: "alliance:propose", guildId: g.id, name, ...(label ? { label } : {}) }), setProposeTo(null), later())} onCancel={() => setProposeTo(null)} />}
             </div>
           ))}
           {dir?.people.map((p) => (
@@ -406,6 +472,7 @@ export function DirectoryPanel() {
 export function BountyPanel() {
   const dice = useUi((s) => s.dice);
   const guildName = useUi((s) => s.guildName);
+  const warRoom = useUi((s) => (s.areaKind === "warroom" ? s.warRoom : null));
   const [size, setSize] = useState<"any" | "S" | "M" | "L">("any");
   const [rolling, setRolling] = useState(false);
   const [pool, , reload] = useRequest<PoolItem[]>(() => game.request({ kind: "board" }), []);
@@ -439,7 +506,11 @@ export function BountyPanel() {
   return (
     <Modal wide>
       <Panel style="wood" title="Bounty Board" onClose={close} icon="bounty">
-        <div className="mb-3 text-[14px] text-parch-100">Small bugs the {guildName || "your"} Guild opened up to anyone, plus unclaimed Ghosts. Only from Crypts you can read.</div>
+        <div className="mb-3 text-[14px] text-parch-100">
+          {warRoom
+            ? `The ${warRoom.name} War Room's board: open issues ${warRoom.label ? `labelled "${warRoom.label}"` : "with either Guild's open labels"} in both allied Guilds' Crypts. Only from Crypts you can read.`
+            : `Small bugs the ${guildName || "your"} Guild opened up to anyone, plus unclaimed Ghosts. Only from Crypts you can read.`}
+        </div>
         <div className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
           {items.slice(0, 6).map((p, k) => (
             <div key={p.itemKey} className="frame frame-parchment min-h-[120px] p-0 text-[14px]" style={{ borderWidth: "calc(5 * var(--px))", transform: `rotate(${[-1.5, 1, -0.6, 1.4, -1, 0.6][k % 6]}deg)` }}>

@@ -67,6 +67,29 @@ export interface Knock {
   guildName: string;
 }
 
+/** A manual Alliance proposed to a Guild, shown to that Guild's Guildmasters (Requirement 31.1). */
+export interface AllianceProposal {
+  id: string;
+  /** The proposing Guild and the Guild asked. */
+  fromGuild: { id: string; name: string };
+  toGuild: { id: string; name: string };
+  /** The Guildmaster who proposed it. */
+  fromId: string;
+  fromName: string;
+  name: string;
+  label?: string;
+  /** When it lapses (epoch ms, 7 days after it was made); absent in the Demo_Realm. */
+  expiresAt?: number;
+}
+
+/** The War_Room an Area snapshot is of. Guild names are blank where the viewer can't see the Guild. */
+export interface WarRoomInfo {
+  id: string;
+  name: string;
+  label?: string;
+  guilds: { id: string; name: string }[];
+}
+
 export interface Hunt {
   guildId: string;
   guildName: string;
@@ -106,6 +129,8 @@ export interface AreaSnapshot {
   hunt?: Hunt | null;
   /** The Hall's trophy wall. */
   trophies?: string[];
+  /** The War_Room's Alliance, in a `warroom` Area. */
+  warRoom?: WarRoomInfo;
   realmId: string;
 }
 
@@ -154,6 +179,8 @@ export type Notify =
   | { kind: "invite"; invite: Invite | null }
   | { kind: "flare"; flare: Invite | null }
   | { kind: "knock"; knock: Knock | null }
+  /** An Alliance proposal for a Guild this Player leads, or null when none is open (Requirement 31.1). */
+  | { kind: "alliance"; proposal: AllianceProposal | null }
   | { kind: "topic"; zoneId: string; topic: string }
   | { kind: "hunt"; hunt: Hunt | null }
   | { kind: "counts"; counts: Counts }
@@ -197,6 +224,10 @@ export type ClientAction =
   | { type: "flare" }
   | { type: "flare:go"; flareId: string }
   | { type: "knock:answer"; knockId: string; accept: boolean }
+  /** Manual Alliances (Requirement 31): Guildmasters only; the host checks again. */
+  | { type: "alliance:propose"; guildId: string; name: string; label?: string }
+  | { type: "alliance:answer"; allianceId: string; accept: boolean }
+  | { type: "alliance:dissolve"; allianceId: string }
   | { type: "hunt:start"; minutes: number }
   | { type: "hunt:end" }
   | { type: "demo"; step: number }
@@ -235,7 +266,17 @@ export interface DirectoryGuild {
   liches: number;
   trophies: number;
   mine: boolean;
+  /** Shares a repository with one of the viewer's Guilds, or has a manual Alliance with one. */
   ally: boolean;
+  /** The viewer is a Guildmaster who may propose a manual Alliance to this Guild (Requirement 31.1). */
+  canPropose: boolean;
+}
+
+/** A War_Room the viewer may enter (Requirement 31.2). */
+export interface DirectoryWarRoom extends WarRoomInfo {
+  online: number;
+  /** The viewer leads one of its two Guilds. */
+  canDissolve: boolean;
 }
 
 export interface DirectoryPerson {
@@ -253,6 +294,8 @@ export interface DirectoryPerson {
 export interface Directory {
   guilds: DirectoryGuild[];
   people: DirectoryPerson[];
+  /** The War_Rooms of the viewer's Guilds. */
+  warRooms: DirectoryWarRoom[];
 }
 
 export interface Card {

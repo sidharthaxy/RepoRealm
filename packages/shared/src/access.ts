@@ -17,6 +17,16 @@ export interface AccessFacts {
   readableRepos: ReadonlySet<string>;
   foyer: Readonly<Record<string, FoyerSetting>>;
   admittedByKnock: ReadonlySet<string>;
+  /**
+   * War_Rooms this Player may enter: ids of the manual Alliances of their Guilds (see
+   * `warRoomsOf`; Requirement 31.2). It opens only `warroom` Areas, never a Crypt or a Hall.
+   */
+  warRooms?: ReadonlySet<string>;
+}
+
+/** The manual Alliances (War_Rooms) of a Player's Guilds: those with one of them as a side. */
+export function warRoomsOf(guildsOf: ReadonlySet<string>, alliances: readonly { id: string; guilds: readonly [string, string] }[]): Set<string> {
+  return new Set(alliances.filter((a) => guildsOf.has(a.guilds[0]) || guildsOf.has(a.guilds[1])).map((a) => a.id));
 }
 
 /** An Area as access sees it. A Hall reference with `foyer: true` is a visit to its Foyer only. */
@@ -34,6 +44,9 @@ export function canEnter(f: AccessFacts, area: AccessTarget): boolean {
       return f.readableRepos.has(area.id);
     case "forest":
       return f.guildsOf.has(area.id);
+    case "warroom":
+      // Members of the Alliance's two Guilds (GitHub teams) only.
+      return f.warRooms?.has(area.id) ?? false;
     case "hall": {
       if (f.guildsOf.has(area.id)) return true;
       if (!area.foyer) return false;

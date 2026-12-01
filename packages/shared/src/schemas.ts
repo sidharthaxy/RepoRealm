@@ -19,9 +19,22 @@ export const BUSY_UNTIL_MAX = Date.UTC(2100, 0, 1);
 const busy = z.object({ until: z.number().int().min(BUSY_UNTIL_MIN).max(BUSY_UNTIL_MAX) }).strict();
 
 export const AreaRefSchema = z.object({
-  kind: z.enum(["hall", "crypt", "tavern", "forest"]),
+  kind: z.enum(["hall", "crypt", "tavern", "forest", "warroom"]),
   id: id,
 });
+
+/** No control characters in names shown to other people. */
+const printable = (max: number) =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(max)
+    .regex(/^[^\p{Cc}]+$/u, "must not contain control characters");
+
+/** A manual Alliance's name, and its issue label (GitHub labels are at most 50 characters). */
+export const AllianceNameSchema = printable(40);
+export const AllianceLabelSchema = printable(50);
 
 export const InputSchema = z.object({
   seq: z.number().int().nonnegative(),
@@ -62,6 +75,9 @@ export const ClientActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("flare") }),
   z.object({ type: z.literal("flare:go"), flareId: id }),
   z.object({ type: z.literal("knock:answer"), knockId: id, accept: z.boolean() }),
+  z.object({ type: z.literal("alliance:propose"), guildId: id, name: AllianceNameSchema, label: AllianceLabelSchema.optional() }),
+  z.object({ type: z.literal("alliance:answer"), allianceId: id, accept: z.boolean() }),
+  z.object({ type: z.literal("alliance:dissolve"), allianceId: id }),
   z.object({ type: z.literal("hunt:start"), minutes: z.number().int().min(5).max(240) }),
   z.object({ type: z.literal("hunt:end") }),
   z.object({ type: z.literal("demo"), step: z.number().int().min(0).max(6) }),

@@ -8,17 +8,25 @@ export interface HallInput {
   color: string;
   /** Repositories this Guild can open, one Portal each. */
   crypts: { repo: string; color: string }[];
+  /** The War_Rooms of this Guild's manual Alliances (Requirement 31.2): one door each. */
+  warRooms?: { id: string; name: string }[];
 }
+
+/** Where War_Room door `k` starts on the top-left wall, below the Forest gate. */
+const warDoorAt = (k: number) => 12 + 3 * k;
 
 /**
  * A Guild Hall. Portals to the Guild's Crypts line the top-right wall (sorted by repo
  * name), then the trophy wall and the wall calendar; the Tavern door and the Forest gate
- * are on the top-left wall; the Foyer for visitors is the front corner behind a velvet rope.
+ * are on the top-left wall, then a door per War_Room (sorted by name) in place of the window,
+ * the Hall growing deeper for more than one; the Foyer for visitors is the front corner
+ * behind a velvet rope.
  */
 export function generateHallLayout(input: HallInput): AreaLayout {
   const crypts = [...input.crypts].sort((a, b) => a.repo.localeCompare(b.repo));
+  const wars = [...(input.warRooms ?? [])].sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const W = Math.max(18, 6 + crypts.length * 4 + 6);
-  const H = 16;
+  const H = Math.max(16, warDoorAt(wars.length) + 1);
   const b = new LayoutBuilder(W, H, "hallwood");
   b.fillFloor(W - 8, 11, 8, 5, "stone");
 
@@ -56,12 +64,13 @@ export function generateHallLayout(input: HallInput): AreaLayout {
       { kind: "door", at: 3, width: 2, z0: 0, z1: 46, label: "Tavern" },
       { kind: "banner", at: 6.6, width: 0.9, z0: 26, z1: 66, color: input.color, variant: 2 },
       { kind: "gate", at: 9, width: 2, z0: 0, z1: 46, label: "Forest" },
-      { kind: "window", at: 13, width: 1.6, z0: 16, z1: 62 },
+      // War_Room doors take the window's place.
+      ...(wars.length ? wars.map((w, k): WallDecor => ({ kind: "door", at: warDoorAt(k), width: 2, z0: 0, z1: 46, label: `War Room: ${w.name}` })) : [{ kind: "window", at: 13, width: 1.6, z0: 16, z1: 62 } satisfies WallDecor]),
       { kind: "garland", at: 0, width: H, z0: 58, z1: 70 },
     ],
   });
 
-  // Jack-o'-lanterns flank the Tavern door, the Forest gate, and every Portal.
+  // Jack-o'-lanterns flank the Tavern door, the Forest gate, every War_Room door, and every Portal.
   for (const j of [2, 5, 8, 11]) b.prop({ kind: "pumpkin", i: 0, j, variant: j % 2 === 0 ? 3 : 4 }, { solid: true });
   crypts.forEach((_, k) => {
     const i = 2 + k * 4 + 2;
@@ -70,6 +79,10 @@ export function generateHallLayout(input: HallInput): AreaLayout {
 
   b.zone({ id: "hall-tavern-door", kind: "door", i: 0, j: 3, w: 1, d: 2, label: "The Haunted Tavern", target: { kind: "tavern", id: "realm" } });
   b.zone({ id: "hall-forest-gate", kind: "door", i: 0, j: 9, w: 1, d: 2, label: "The Haunted Forest", target: { kind: "forest", id: input.guildId } });
+  wars.forEach((w, k) => {
+    b.prop({ kind: "pumpkin", i: 0, j: warDoorAt(k) + 2, variant: k % 2 === 0 ? 4 : 3 }, { solid: true });
+    b.zone({ id: `hall-warroom-${w.id}`, kind: "door", i: 0, j: warDoorAt(k), w: 1, d: 2, label: `War Room: ${w.name}`, target: { kind: "warroom", id: w.id } });
+  });
 
   // Centre: rug runner, Waystone, Bounty Board.
   const cx = Math.floor(W / 2) - 1;
@@ -86,7 +99,8 @@ export function generateHallLayout(input: HallInput): AreaLayout {
   // Candelabras, benches, plants.
   b.prop({ kind: "candelabra", i: 1, j: 1 });
   b.prop({ kind: "candelabra", i: W - 2, j: 1 });
-  b.prop({ kind: "candelabra", i: 1, j: 13 });
+  // Out of the first War_Room door's way when there is one.
+  b.prop({ kind: "candelabra", i: 1, j: wars.length ? H - 1 : 13 });
   b.prop({ kind: "bench", i: 3, j: 11, w: 2, d: 1 });
   b.prop({ kind: "bench", i: cx - 1, j: 11, w: 2, d: 1 });
   b.prop({ kind: "plant", i: W - 1, j: 5 });
@@ -97,7 +111,7 @@ export function generateHallLayout(input: HallInput): AreaLayout {
   const fi = W - 8;
   for (let i = fi; i < W; i++) b.prop({ kind: "rope", i, j: 11, facing: "+j" }, { solid: false });
   for (let j = 11; j < H; j++) b.prop({ kind: "rope", i: fi, j, facing: "+i" }, { solid: false });
-  b.zone({ id: "hall-foyer", kind: "foyer", i: fi, j: 11, w: 8, d: 5, label: "Foyer" });
+  b.zone({ id: "hall-foyer", kind: "foyer", i: fi, j: 11, w: 8, d: H - 11, label: "Foyer" });
   b.prop({ kind: "pumpkin", i: W - 1, j: H - 1, variant: 5 }, { solid: true });
 
   const arrivals: Record<string, { x: number; y: number }> = {
@@ -108,6 +122,9 @@ export function generateHallLayout(input: HallInput): AreaLayout {
   };
   crypts.forEach((c, k) => {
     arrivals[`from:crypt:${c.repo}`] = { x: 2 + k * 4 + 1, y: 1.5 };
+  });
+  wars.forEach((w, k) => {
+    arrivals[`from:warroom:${w.id}`] = { x: 1.5, y: warDoorAt(k) + 1 };
   });
 
   return b.build({

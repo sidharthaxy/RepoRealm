@@ -9,6 +9,8 @@ import { canEnter, canSeeGuild, type AccessFacts, type AccessTarget, type FoyerS
 
 const GUILD_IDS = ["frontend", "backend", "infra", "design", "secret-team"];
 const REPOS = ["web", "api", "infra", "shared-lib", "private-ops"];
+/** Manual Alliances (War_Rooms, Requirement 31). */
+const WAR_ROOMS = ["pumpkin-spice", "night-shift", "launch"];
 
 const subset = <T>(xs: T[]) => fc.subarray(xs).map((s) => new Set(s) as ReadonlySet<T>);
 const foyer = fc.dictionary(fc.constantFrom(...GUILD_IDS), fc.constantFrom<FoyerSetting>("open", "knock", "hidden"));
@@ -21,12 +23,14 @@ const facts: fc.Arbitrary<AccessFacts> = fc.record({
   readableRepos: subset(REPOS),
   foyer,
   admittedByKnock: subset(GUILD_IDS),
+  warRooms: subset(WAR_ROOMS),
 });
 
 const target: fc.Arbitrary<AccessTarget> = fc.oneof(
   fc.record({ kind: fc.constant("tavern" as const), id: fc.constant("realm") }),
   fc.record({ kind: fc.constant("crypt" as const), id: fc.constantFrom(...REPOS) }),
   fc.record({ kind: fc.constant("forest" as const), id: fc.constantFrom(...GUILD_IDS) }),
+  fc.record({ kind: fc.constant("warroom" as const), id: fc.constantFrom(...WAR_ROOMS, "unknown") }),
   fc.record({ kind: fc.constant("hall" as const), id: fc.constantFrom(...GUILD_IDS), foyer: fc.boolean() }),
 );
 
@@ -37,6 +41,7 @@ function oracle(f: AccessFacts, t: AccessTarget): boolean {
   if (t.kind === "tavern") return true;
   if (t.kind === "crypt") return f.readableRepos.has(t.id);
   if (t.kind === "forest") return f.guildsOf.has(t.id);
+  if (t.kind === "warroom") return !!f.warRooms?.has(t.id);
   if (f.guildsOf.has(t.id)) return true;
   if (!t.foyer) return false;
   const s = f.foyer[t.id] ?? "hidden";
@@ -52,10 +57,10 @@ describe("Property 9: access", () => {
 
   it("no Alliance, knock, Foyer setting, or Guild membership ever opens a Crypt", () => {
     fc.assert(
-      fc.property(facts, fc.constantFrom(...REPOS), foyer, subset(GUILD_IDS), subset(GUILD_IDS), (f, repo, otherFoyer, knocks, guilds) => {
+      fc.property(facts, fc.constantFrom(...REPOS), foyer, subset(GUILD_IDS), subset(GUILD_IDS), subset(WAR_ROOMS), (f, repo, otherFoyer, knocks, guilds, wars) => {
         const crypt: AccessTarget = { kind: "crypt", id: repo };
         // Changing everything except GitHub read access (as an Alliance or a knock would) changes nothing.
-        const g: AccessFacts = { ...f, foyer: otherFoyer, admittedByKnock: knocks, guildsOf: guilds };
+        const g: AccessFacts = { ...f, foyer: otherFoyer, admittedByKnock: knocks, guildsOf: guilds, warRooms: wars };
         expect(canEnter(g, crypt)).toBe(canEnter(f, crypt));
         if (!f.readableRepos.has(repo)) expect(canEnter(g, crypt)).toBe(false);
       }),

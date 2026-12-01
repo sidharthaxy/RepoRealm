@@ -1,6 +1,6 @@
 import type { Entry } from "../net/connect.ts";
 import type { Me } from "../net/account.ts";
-import type { Hunt, Invite, Knock } from "@reporealm/shared";
+import type { AllianceProposal, Hunt, Invite, Knock, WarRoomInfo } from "@reporealm/shared";
 import type { Appearance, AreaKind, ClassName } from "@reporealm/shared";
 import { create } from "zustand";
 import { loadAudioPrefs, saveAudioPrefs } from "../audio/prefs.ts";
@@ -146,6 +146,10 @@ interface UiState {
   invite: Invite | null;
   flare: Invite | null;
   knock: Knock | null;
+  /** An Alliance proposal for a Guild this Player leads (Requirement 31.1). */
+  alliance: AllianceProposal | null;
+  /** The War_Room the Player stands in, if any. */
+  warRoom: WarRoomInfo | null;
   /** A Blood_Moon_Hunt in this Area's Guild; `endsAt` in game seconds. */
   hunt: (Hunt & { endsAtLocal: number }) | null;
   /** The Hall's Slack link, if its Guild set one. */
@@ -181,6 +185,8 @@ export const useUi = create<UiState>((set) => ({
   invite: null,
   flare: null,
   knock: null,
+  alliance: null,
+  warRoom: null,
   hunt: null,
   slack: "",
   guildmasterOf: [],

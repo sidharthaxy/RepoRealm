@@ -149,7 +149,7 @@ export function foundationColor(theme: Theme, s: FaceSample, depth: number): C {
 
 /* ---------------- Walls ---------------- */
 
-export type WallStyle = "tavern" | "hall" | "crypt";
+export type WallStyle = "tavern" | "hall" | "crypt" | "warroom";
 
 /**
  * Colour of a wall face pixel. `u` runs along the wall in tiles, `z` is height in pixels.
@@ -171,6 +171,28 @@ export function wallFaceColor(style: WallStyle, u: number, z: number, height: nu
     if (edge & EDGE.UNDER_TOP) idx += 1;
     if (z < 6 && fbm(u * 3, z * 0.3, 79) > 0.55) return pick(P.moss, 1 + (hash3(px, py, 80) > 0.5 ? 1 : 0));
     return pick(P.coldStone, idx);
+  }
+  if (style === "warroom") {
+    // A map room: a cold stone plinth, dark oak panelling, and a carved rail near the top.
+    if (z < 8) {
+      const row = Math.floor(z / 4);
+      const bu = (u + (row & 1 ? 0.3 : 0)) / 0.6;
+      let idx = 2.4 + lo + (hash3(Math.floor(bu), row, 91) < 0.3 ? -0.8 : 0);
+      if (z % 4 < 1 || frac(bu) < 0.1) idx = 1 + lo;
+      return pick(P.coldStone, idx);
+    }
+    const pl = frac(u * 1.5);
+    let idx = 2 + lo;
+    if (pl < 0.07) idx = 0.6 + lo;
+    else if (pl < 0.14) idx += 1;
+    else if (pl > 0.93) idx -= 0.6;
+    if (z < 10) idx = 3 + lo;
+    if (z > height - 14 && z < height - 10) idx = 3.4 + lo;
+    if (z > height - 3) idx = 2.6 + lo;
+    if (vnoise(u * 14, z * 0.15, 92) > 0.72) idx -= 0.5;
+    if (hash3(px, py, 93) < 0.04) idx -= 1;
+    if (edge & EDGE.CORNER) idx += 1;
+    return pick(P.darkWood, idx);
   }
   if (style === "hall") {
     if (z < 18) {
@@ -251,6 +273,12 @@ export function wallTopColor(style: WallStyle, i: number, j: number, px: number,
     if (edge & EDGE.TOP_SIL) idx = 2.6;
     return pick(P.coldStone, idx);
   }
+  if (style === "warroom") {
+    let idx = 2.4;
+    if (edge & EDGE.TOP_FRONT) idx = 3.6;
+    if (hash3(px, py, 64) < 0.07) idx -= 1;
+    return pick(P.darkWood, idx);
+  }
   if (style === "hall") {
     let idx = 2.2;
     if (edge & EDGE.TOP_FRONT) idx = 4;
@@ -263,7 +291,7 @@ export function wallTopColor(style: WallStyle, i: number, j: number, px: number,
 }
 
 export function themeWallStyle(theme: Theme): WallStyle {
-  return theme === "crypt" ? "crypt" : theme === "hall" ? "hall" : "tavern";
+  return theme === "crypt" ? "crypt" : theme === "hall" ? "hall" : theme === "warroom" ? "warroom" : "tavern";
 }
 
 export { mix };

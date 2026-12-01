@@ -1,10 +1,11 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { GUILDS, REPOS } from "../src/demo/data.ts";
+import { DEMO_ALLIANCES, GUILDS, REPOS } from "../src/demo/data.ts";
 import { generateCryptLayout } from "../src/layout/crypt.ts";
 import { generateForestLayout } from "../src/layout/forest.ts";
 import { generateHallLayout } from "../src/layout/hall.ts";
 import { generateTavernLayout } from "../src/layout/tavern.ts";
+import { generateWarRoomLayout } from "../src/layout/warroom.ts";
 import { isSolidTile } from "../src/physics/movement.ts";
 import { findPath } from "../src/physics/path.ts";
 import type { AreaLayout, Zone } from "../src/types.ts";
@@ -12,7 +13,7 @@ import { tileFree } from "./helpers.ts";
 
 /**
  * Property 12: Every Area is navigable.
- * Validates: Requirements 3.2–3.5, 12.1, 14.6
+ * Validates: Requirements 3.2–3.5, 12.1, 14.6, 31.2
  */
 
 const CHECKED: Zone["kind"][] = ["door", "portal", "exit", "waystone", "board", "table"];
@@ -68,6 +69,51 @@ describe("Property 12: every Area is navigable", () => {
     );
   });
 
+  it("Halls with any number of Crypts and War_Room doors", () => {
+    const war = fc.record({ id: fc.stringMatching(/^[a-z0-9]{1,24}$/), name: fc.string({ minLength: 1, maxLength: 40 }) });
+    fc.assert(
+      fc.property(guildId, colour, fc.uniqueArray(fc.stringMatching(/^[a-z][a-z0-9-]{0,12}$/), { maxLength: 6 }), fc.uniqueArray(war, { maxLength: 4, selector: (w) => w.id }), (id, color, repos, warRooms) => {
+        const l = generateHallLayout({ guildId: id, guildName: id, color, crypts: repos.map((repo) => ({ repo, color })), warRooms });
+        assertNavigable(l);
+        // One door per War_Room, leading there, with an arrival beside it.
+        for (const w of warRooms) {
+          expect(l.zones.filter((z) => z.target?.kind === "warroom" && z.target.id === w.id)).toHaveLength(1);
+          expect(l.arrivals[`from:warroom:${w.id}`]).toBeDefined();
+        }
+        // No two wall decorations overlap on the top-left wall (the garland runs behind them all).
+        const decor = l.backWalls.find((w) => w.side === "i0")!.decor.filter((d) => d.kind !== "garland").sort((a, b) => a.at - b.at);
+        for (let k = 1; k < decor.length; k++) expect(decor[k]!.at, `${decor[k - 1]!.kind} and ${decor[k]!.kind} overlap`).toBeGreaterThanOrEqual(decor[k - 1]!.at + decor[k - 1]!.width);
+        for (const d of decor) expect(d.at + d.width).toBeLessThanOrEqual(l.h);
+        // The same input gives the same Hall (architecture rule 12).
+        expect(generateHallLayout({ guildId: id, guildName: id, color, crypts: repos.map((repo) => ({ repo, color })), warRooms: [...warRooms].reverse() })).toEqual(l);
+      }),
+      { numRuns: 40 },
+    );
+  });
+
+  it("the War_Room of any Alliance", () => {
+    const side = fc.record({ id: guildId, name: fc.string({ minLength: 1, maxLength: 30 }), color: colour });
+    fc.assert(
+      fc.property(fc.stringMatching(/^[a-z0-9]{1,24}$/), fc.string({ minLength: 1, maxLength: 40 }), fc.option(fc.string({ minLength: 1, maxLength: 50 }), { nil: undefined }), side, side, (allianceId, name, label, a, b) => {
+        fc.pre(a.id !== b.id);
+        const input = { allianceId, name, ...(label ? { label } : {}), guilds: [a, b] as [typeof a, typeof b] };
+        const l = generateWarRoomLayout(input);
+        assertNavigable(l);
+        expect(l.kind).toBe("warroom");
+        // A door back to each Guild_Hall, a war table with seats, a board, and a Waystone.
+        for (const g of [a, b]) {
+          expect(l.zones.filter((z) => z.kind === "exit" && z.target?.kind === "hall" && z.target.id === g.id)).toHaveLength(1);
+          expect(l.arrivals[`from:hall:${g.id}`]).toBeDefined();
+        }
+        expect(l.zones.find((z) => z.kind === "table")?.seats?.length).toBeGreaterThanOrEqual(8);
+        expect(l.zones.some((z) => z.kind === "board")).toBe(true);
+        expect(l.zones.some((z) => z.kind === "waystone")).toBe(true);
+        expect(generateWarRoomLayout(input)).toEqual(l);
+      }),
+      { numRuns: 40 },
+    );
+  });
+
   it("the Tavern of any Realm", () => {
     fc.assert(
       fc.property(guildId, (realm) => {
@@ -88,8 +134,16 @@ describe("Property 12: every Area is navigable", () => {
 
   it("every Area of the Demo_Realm", () => {
     for (const g of GUILDS) {
-      assertNavigable(generateHallLayout({ guildId: g.id, guildName: g.name, color: g.color, crypts: g.repos.map((repo) => ({ repo, color: g.color })) }));
+      const warRooms = DEMO_ALLIANCES.filter((a) => a.guilds.includes(g.id)).map((a) => ({ id: a.id, name: a.name }));
+      assertNavigable(generateHallLayout({ guildId: g.id, guildName: g.name, color: g.color, crypts: g.repos.map((repo) => ({ repo, color: g.color })), warRooms }));
       assertNavigable(generateForestLayout(g.id));
+    }
+    for (const a of DEMO_ALLIANCES) {
+      const side = (id: string) => {
+        const g = GUILDS.find((x) => x.id === id)!;
+        return { id: g.id, name: g.name, color: g.color };
+      };
+      assertNavigable(generateWarRoomLayout({ allianceId: a.id, name: a.name, ...(a.label ? { label: a.label } : {}), guilds: [side(a.guilds[0]), side(a.guilds[1])] }));
     }
     for (const [repo, files] of Object.entries(REPOS)) assertNavigable(generateCryptLayout({ repo, files, at: Date.UTC(2026, 10, 1) }));
     assertNavigable(generateTavernLayout("demo"));

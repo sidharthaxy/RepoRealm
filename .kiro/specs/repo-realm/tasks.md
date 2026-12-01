@@ -278,12 +278,12 @@ Conventions:
     - **Property 16: Loot is granted once per green commit**
     - **Validates: Requirements 30.1, 30.3**
 
-- [ ] 45. Manual Alliances and War_Rooms [P1]
-  - [ ] 45.1 `Alliance` model, propose, accept, dissolve with Guildmaster checks; `WorldDef.alliances`; proposal prompts
+- [x] 45. Manual Alliances and War_Rooms [P1]
+  - [x] 45.1 `Alliance` model, propose, accept, dissolve with Guildmaster checks; `WorldDef.alliances`; proposal prompts
     - _Requirements: 31.1, 31.5_
-  - [ ] 45.2 `warroom` Area kind: layout generator, Hall doors, access facts, travel and Directory entries, chat channel, filtered Bounty_Board and Roll_the_Dice; client theme, lights, and HUD; the demo Alliance
+  - [x] 45.2 `warroom` Area kind: layout generator, Hall doors, access facts, travel and Directory entries, chat channel, filtered Bounty_Board and Roll_the_Dice; client theme, lights, and HUD; the demo Alliance
     - _Requirements: 31.2, 31.3, 31.6_
-  - [ ] 45.3 Write the property test for War_Rooms
+  - [x] 45.3 Write the property test for War_Rooms
     - **Property 15: War_Rooms and their boards follow GitHub access**
     - **Validates: Requirements 31.2, 31.3, 31.4**
 
@@ -319,7 +319,7 @@ Conventions:
   - Sprite Forge snapshot hashes (7.6) and unit tests for encounter pairs, card redaction, and the high-five window (24.3)
   - _Requirements: 22.1, 12.2–12.8_
 
-- [ ] 53. The Almanac and Google Calendar [P1]
+- [x] 53. The Almanac and Google Calendar [P1]
   - [x] 53.1 First version: read-only Google agenda (Google Identity Services token client, token in memory), demo calendar, K key and HUD button
     - _Requirements: 36.1, 36.8, 36.10_
   - [x] 53.2 Reminder toasts; opt-in Sealed_Chamber during Focus time
@@ -328,9 +328,9 @@ Conventions:
     - _Requirements: 36.1, 36.9_
   - [x] 53.4 Server: `CalendarEvent` model, REST API with access rules and caps, the feed with claim, milestone, and hunt items, issue assignees and milestones kept from GitHub, Guild change notifications
     - _Requirements: 36.2–36.4, 36.6_
-  - [ ] 53.5 Client: the full Almanac (month, week, agenda, add and edit form) in the world's art style; REST and local stores; deadline and reminder toasts
+  - [x] 53.5 Client: the full Almanac (month, week, agenda, add and edit form) in the world's art style; REST and local stores; deadline and reminder toasts
     - _Requirements: 36.1, 36.2, 36.5, 36.10_
-  - [ ] 53.6 Google sync: incremental `calendar.app.created` consent, the "RepoRealm" calendar, idempotent upserts and deletes, disconnect and revoke
+  - [x] 53.6 Google sync: incremental `calendar.app.created` consent, the "RepoRealm" calendar, idempotent upserts and deletes, disconnect and revoke
     - _Requirements: 36.7, 36.8_
 
 - [ ] 51. Steering refresh: `tech.md` describes the PixiJS client, audio, xterm, and the diff panel as built [P2]

@@ -29,6 +29,8 @@ export const AMBIENT: Record<Theme, number> = {
   hall: 0x8a8296,
   crypt: 0x5a6890,
   forest: 0x68788a,
+  // A War_Room has no windows: dim and warm, lit by its lanterns and candles.
+  warroom: 0x7a6a78,
 };
 
 const at = (i: number, j: number, z: number) => ({ px: isoX(i, j), py: isoY(i, j, z) });
@@ -58,6 +60,7 @@ const AMBIENT_BY_PHASE: Record<Theme, PhaseColors> = {
   hall: { night: 0x8a8296, dawn: 0xccb2ba, day: 0xf6f0e6, dusk: 0xc0989a },
   crypt: { night: 0x5a6890, dawn: 0x5a6890, day: 0x5a6890, dusk: 0x5a6890 },
   forest: { night: 0x5c6c86, dawn: 0xe8b8b8, day: 0xfff8ea, dusk: 0xe09a7c },
+  warroom: { night: 0x7a6a78, dawn: 0x7a6a78, day: 0x7a6a78, dusk: 0x7a6a78 },
 };
 
 /** Light falling through windows: moonlight at night, warm sun by day. */
@@ -116,6 +119,13 @@ export function layoutLights(layout: AreaLayout): LightDef[] {
   // Broad fills so no corner falls to pure ambient.
   if (layout.theme === "tavern" || layout.theme === "hall") {
     add({ ...at(layout.w / 2, layout.h / 2, 0), radius: Math.max(layout.w, layout.h) * 13, color: 0xffd2a0, alpha: 0.32, kind: "fill" });
+  }
+  if (layout.theme === "warroom") {
+    // Lantern light pooled over the war table, dimmer at the walls.
+    const table = layout.zones.find((z) => z.kind === "table");
+    const [ci, cj] = table ? [table.i + table.w / 2, table.j + table.d / 2] : [layout.w / 2, layout.h / 2];
+    add({ ...at(ci, cj, 0), radius: Math.max(layout.w, layout.h) * 9, color: 0xffc078, alpha: 0.42, kind: "fill" });
+    add({ ...at(layout.w / 2, layout.h / 2, 0), radius: Math.max(layout.w, layout.h) * 13, color: 0xffd2a0, alpha: 0.18, kind: "fill" });
   }
   if (layout.theme === "crypt") {
     for (const r of layout.rooms)

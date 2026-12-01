@@ -204,7 +204,13 @@ export const ISSUES: DemoIssue[] = [
   { repo: "hollowmere-api", number: 57, title: "Retry webhook deliveries", labels: ["help wanted", "size:L"], room: "src/routes" },
   { repo: "hollowmere-api", number: 61, title: "Orders endpoint returns stale totals", labels: ["bug"], room: "src/routes" },
   { repo: "hollowmere-infra", number: 8, title: "Rotate the TLS wards", labels: ["good first issue", "size:S"], room: "terraform" },
+  // The Pumpkin Spice Checkout War_Room's board (label `war-room`, Requirement 31.6).
+  { repo: "hollowmere-web", number: 47, title: "Spice discount shows before tax", labels: ["war-room", "size:S"], room: "src/routes" },
+  { repo: "hollowmere-api", number: 64, title: "Checkout totals ignore pumpkin coupons", labels: ["war-room", "bug", "size:M"], room: "src/routes" },
 ];
+
+/** The Demo_Realm's manual Alliance between Frontend and Backend, with its War_Room (Requirement 31.6). */
+export const DEMO_ALLIANCES: readonly { id: string; name: string; guilds: readonly [string, string]; label?: string }[] = [{ id: "pumpkin-spice", name: "Pumpkin Spice Checkout", guilds: ["frontend", "backend"], label: "war-room" }];
 
 export const LINT: { repo: string; file: string; errors: number; room: string }[] = [
   { repo: "hollowmere-web", file: "src/components/Cauldron.tsx", errors: 3, room: "src/components" },
@@ -244,5 +250,5 @@ export const RESIDENTS: Record<string, string> = {
 
 /** Every Area of the Demo_Realm, for tests and tools. */
 export function demoAreaIds(): string[] {
-  return ["tavern:demo", ...GUILDS.flatMap((g) => [`hall:${g.id}`, `forest:${g.id}`]), ...Object.keys(REPOS).map((r) => `crypt:${r}`)];
+  return ["tavern:demo", ...GUILDS.flatMap((g) => [`hall:${g.id}`, `forest:${g.id}`]), ...Object.keys(REPOS).map((r) => `crypt:${r}`), ...DEMO_ALLIANCES.map((a) => `warroom:${a.id}`)];
 }

@@ -1,5 +1,6 @@
 import type { FoyerSetting } from "../access.ts";
-import { DEMO_NOW, GUILDS, PEOPLE, REPO_COLORS, REPOS, type DemoPerson } from "../demo/data.ts";
+import { DEMO_ALLIANCES, DEMO_NOW, GUILDS, PEOPLE, REPO_COLORS, REPOS, type DemoPerson } from "../demo/data.ts";
+import type { WorldAlliance } from "../domain/alliance.ts";
 import { hashString } from "../hash.ts";
 import type { RepoFile } from "../types.ts";
 
@@ -45,6 +46,15 @@ export interface WorldDef {
   repos: Record<string, WorldRepo>;
   /** Colleagues who live in the world without a browser: the Demo_Realm's cast. */
   people: DemoPerson[];
+  /** Active manual Alliances, each with a War_Room (Requirement 31). None when absent. */
+  alliances?: WorldAlliance[];
+}
+
+/** Foyer settings by Guild as access sees them: a secret GitHub team stays hidden whatever its setting (Requirement 2.5). */
+export function foyerSettings(guilds: readonly WorldGuild[]): Record<string, FoyerSetting> {
+  const foyer: Record<string, FoyerSetting> = {};
+  for (const g of guilds) foyer[g.id] = g.secret ? "hidden" : g.foyer;
+  return foyer;
 }
 
 const PALETTE = ["#4aa0ff", "#b06bff", "#ff8a3d", "#3ddc97", "#ff5c8a", "#e8c547", "#5ce1e6", "#a3e635"];
@@ -64,5 +74,6 @@ export function demoWorld(): WorldDef {
     guilds: GUILDS.map((g) => ({ ...g, repos: [...g.repos], trophies: [...g.trophies] })),
     repos,
     people: PEOPLE,
+    alliances: DEMO_ALLIANCES.map((a) => ({ ...a, guilds: [...a.guilds] })),
   };
 }

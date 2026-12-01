@@ -7,8 +7,9 @@
  * except heights, which are given in art pixels.
  */
 
-export type AreaKind = "hall" | "crypt" | "tavern" | "forest";
-export type Theme = "tavern" | "hall" | "crypt" | "forest";
+/** `warroom`: a manual Alliance's War_Room (Requirement 31), `warroom:<allianceId>`. */
+export type AreaKind = "hall" | "crypt" | "tavern" | "forest" | "warroom";
+export type Theme = "tavern" | "hall" | "crypt" | "forest" | "warroom";
 
 export type ClassName = "ghost-hunter" | "illusionist" | "warlock" | "artificer" | "bard" | "oracle";
 

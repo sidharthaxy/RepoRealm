@@ -136,12 +136,15 @@ export function RoomLabel() {
   const name = useUi((s) => s.areaName);
   const room = useUi((s) => s.roomName);
   const c = useUi((s) => s.connection);
+  const war = useUi((s) => (s.areaKind === "warroom" ? s.warRoom : null));
+  const allies = war?.guilds.map((g) => g.name || "A hidden Guild").join(" + ");
   // Shown when the world is local-only or the link to the Server dropped.
   const notice = c === "offline" ? "OFFLINE DEMO · ONLY YOU ARE HERE" : c === "reconnecting" ? "RECONNECTING TO THE REALM…" : null;
   return (
     <div className="pointer-events-none absolute left-1/2 top-4 -translate-x-1/2 text-center">
       <div className="ink-text text-[18px] font-bold text-parch-100">{name}</div>
       {room && <div className="ink-text-sm font-pixel text-[12px] text-ghost">ROOM {room}</div>}
+      {allies && <div className="ink-text-sm font-pixel text-[12px] text-parch-300">ALLIANCE · {allies.toUpperCase()}</div>}
       {notice && (
         <div role="status" className={`ink-text-sm mt-1 font-pixel text-[11px] ${c === "offline" ? "text-parch-300" : "animate-pulse text-warn"}`}>
           {notice}

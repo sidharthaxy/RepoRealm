@@ -1,4 +1,4 @@
-import { colorFor, hashString, type RepoFile, type WorldDef, type WorldGuild, type WorldRepo } from "@reporealm/shared";
+import { colorFor, hashString, type RepoFile, type WorldAlliance, type WorldDef, type WorldGuild, type WorldRepo } from "@reporealm/shared";
 import type { Db } from "../db.ts";
 import { READ_LEVELS, type GhPermission, type GitHubApi } from "../github/api.ts";
 
@@ -6,7 +6,12 @@ import { READ_LEVELS, type GhPermission, type GitHubApi } from "../github/api.ts
 export async function buildWorld(db: Db, realmId: string): Promise<WorldDef | null> {
   const realm = await db.realm.findUnique({
     where: { id: realmId },
-    include: { guilds: { include: { repos: { include: { repo: true } } }, orderBy: { slug: "asc" } }, repos: { orderBy: { name: "asc" } }, trophies: { orderBy: { createdAt: "asc" } } },
+    include: {
+      guilds: { include: { repos: { include: { repo: true } } }, orderBy: { slug: "asc" } },
+      repos: { orderBy: { name: "asc" } },
+      trophies: { orderBy: { createdAt: "asc" } },
+      alliances: { where: { status: "active" }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
+    },
   });
   if (!realm) return null;
   const repos: Record<string, WorldRepo> = {};
@@ -29,7 +34,12 @@ export async function buildWorld(db: Db, realmId: string): Promise<WorldDef | nu
     openLabels: g.openLabels,
     leaderboard: g.leaderboard,
   }));
-  return { realmId: realm.id, name: realm.name, isDemo: false, guilds, repos, people: [] };
+  // Active manual Alliances whose two Guilds are still GitHub teams here (Requirement 31).
+  const slugs = new Set(guilds.map((g) => g.id));
+  const alliances: WorldAlliance[] = realm.alliances
+    .filter((a) => a.guildA !== a.guildB && slugs.has(a.guildA) && slugs.has(a.guildB))
+    .map((a) => ({ id: a.id, name: a.name, guilds: [a.guildA, a.guildB], ...(a.label ? { label: a.label } : {}) }));
+  return { realmId: realm.id, name: realm.name, isDemo: false, guilds, repos, people: [], alliances };
 }
 
 export interface PlayerAccess {

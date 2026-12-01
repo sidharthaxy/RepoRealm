@@ -1,6 +1,12 @@
 import {
   acceptsPrRuns,
   activeLiches,
+  canSeeGuild,
+  checkProposal,
+  foyerSettings,
+  proposalOpen,
+  ALLIANCE_PROPOSAL_MS,
+  type AllianceProposal,
   applyCheckSuite,
   clampRunAt,
   applyFileDeleted,
@@ -213,6 +219,7 @@ export class RealmHost {
       for (const n of [...notices].reverse()) sim.pushNotice({ id: n.id, guildName: guildNames.get(n.guildSlug) ?? n.guildSlug, text: n.text }, n.guildSlug);
       for (const [channel, list] of byChannel) sim.loadChat(channel, [...list].reverse().map((m) => ({ from: m.senderName, body: m.body, tone: "person" as const })));
     });
+    await this.publishProposals(true);
   }
 
   xpOf(playerId: string): number {
@@ -518,7 +525,109 @@ export class RealmHost {
         this.runtime.command((sim) => sim.addTrophy(e.guildId, e.title));
         return;
       }
+      case "alliance-propose":
+        await this.proposeAlliance(e.playerId, e.guildId, e.name, e.label);
+        return;
+      case "alliance-answer":
+        await this.answerAlliance(e.playerId, e.allianceId, e.accept);
+        return;
+      case "alliance-dissolve":
+        await this.dissolveAlliance(e.playerId, e.allianceId);
+        return;
     }
+  }
+
+  /* ================= Manual Alliances (Requirement 31) ================= */
+
+  private toast(playerId: string, text: string): void {
+    this.runtime.command((sim) => sim.notify(playerId, { kind: "toast", text, icon: "door" }));
+  }
+
+  /** Open proposals: not yet answered and made in the last 7 days. */
+  private async openProposals(): Promise<{ id: string; guildA: string; guildB: string; name: string; label: string | null; proposedBy: string; createdAt: Date }[]> {
+    return this.deps.db.alliance.findMany({ where: { realmId: this.realmId, status: "proposed", createdAt: { gt: new Date(this.now() - ALLIANCE_PROPOSAL_MS) } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
+  }
+
+  private proposalsShown = "";
+
+  /** Send the open proposals to the simulation, which shows each to the asked Guild's Guildmasters. */
+  private async publishProposals(force = false): Promise<void> {
+    const rows = await this.openProposals();
+    const key = rows.map((r) => r.id).join(",");
+    if (!force && key === this.proposalsShown) return;
+    this.proposalsShown = key;
+    const people = await this.deps.db.player.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.proposedBy))] } }, select: { id: true, name: true, login: true } });
+    const guildName = (slug: string) => this.runtime.sim.guildOf(slug)?.name ?? slug;
+    const list: AllianceProposal[] = rows.map((r) => {
+      const who = people.find((x) => x.id === r.proposedBy);
+      return {
+        id: r.id,
+        fromGuild: { id: r.guildA, name: guildName(r.guildA) },
+        toGuild: { id: r.guildB, name: guildName(r.guildB) },
+        fromId: r.proposedBy,
+        fromName: who?.name || who?.login || "A Guildmaster",
+        name: r.name,
+        ...(r.label ? { label: r.label } : {}),
+        expiresAt: r.createdAt.getTime() + ALLIANCE_PROPOSAL_MS,
+      };
+    });
+    this.runtime.command((sim) => sim.setProposals(list));
+  }
+
+  /** A Guildmaster proposes an Alliance to another Guild visible to them (Requirement 31.1). */
+  private async proposeAlliance(playerId: string, guildId: string, name: string, label?: string): Promise<void> {
+    const access = await this.access(playerId);
+    if (!access) return;
+    const world = this.runtime.sim.world;
+    const facts = { isGuest: false, realmIsDemo: false, realmMember: true, guildsOf: new Set(access.guilds), readableRepos: new Set(access.readable), foyer: foyerSettings(world.guilds), admittedByKnock: new Set<string>() };
+    const target = world.guilds.find((g) => g.id === guildId);
+    const active = await this.deps.db.alliance.findMany({ where: { realmId: this.realmId, status: "active" }, select: { guildA: true, guildB: true } });
+    const taken = [...active, ...(await this.openProposals())].map((a): [string, string] => [a.guildA, a.guildB]);
+    const check = checkProposal({ guildmasterOf: access.guildmasterOf, primary: access.guilds[0] ?? "", target: guildId, targetVisible: !!target && canSeeGuild(facts, guildId), taken });
+    if (!check.ok || !target) return this.toast(playerId, check.ok ? "There's no such Guild to ally with." : check.reason);
+    await this.deps.db.alliance.create({ data: { realmId: this.realmId, guildA: check.from, guildB: guildId, name, label: label ?? null, proposedBy: playerId } });
+    await this.publishProposals();
+    this.toast(playerId, `You proposed the Alliance "${name}" to the ${target.name} Guild. Its Guildmasters have 7 days to accept.`);
+  }
+
+  /** A Guildmaster of the asked Guild accepts or declines, within 7 days. */
+  private async answerAlliance(playerId: string, allianceId: string, accept: boolean): Promise<void> {
+    const { db } = this.deps;
+    const row = await db.alliance.findUnique({ where: { id: allianceId } });
+    if (!row || row.realmId !== this.realmId || row.status !== "proposed") return this.toast(playerId, "That Alliance proposal is no longer open.");
+    if (!proposalOpen(row.createdAt.getTime(), this.now())) {
+      await this.publishProposals();
+      return this.toast(playerId, "That proposal lapsed: an Alliance must be accepted within 7 days.");
+    }
+    const access = await this.access(playerId);
+    const guildB = this.runtime.sim.guildOf(row.guildB);
+    if (!access?.guildmasterOf.includes(row.guildB) || playerId === row.proposedBy || !guildB) return this.toast(playerId, `Only a Guildmaster of the ${guildB?.name ?? row.guildB} Guild can answer this proposal.`);
+    const done = await db.alliance.updateMany({ where: { id: row.id, status: "proposed" }, data: { status: accept ? "active" : "dissolved", decidedAt: new Date(this.now()) } });
+    if (done.count === 0) return this.toast(playerId, "That Alliance proposal is no longer open.");
+    if (accept) await this.reloadWorld();
+    await this.publishProposals();
+    const guildA = this.runtime.sim.guildOf(row.guildA)?.name ?? row.guildA;
+    const who = await db.player.findUnique({ where: { id: playerId }, select: { name: true, login: true } });
+    const by = who?.name || who?.login || "A Guildmaster";
+    this.runtime.command((sim) => {
+      if (accept) sim.allianceNews([row.guildA, row.guildB], `The ${guildA} and ${guildB.name} Guilds formed the Alliance "${row.name}". Its War Room door is in your Guild Hall.`);
+      else sim.notify(row.proposedBy, { kind: "toast", text: `${by} declined the Alliance "${row.name}" for the ${guildB.name} Guild.`, icon: "door" });
+    });
+  }
+
+  /** A Guildmaster of either Guild dissolves it; the War_Room closes and everyone in it goes home (Requirement 31.5). */
+  private async dissolveAlliance(playerId: string, allianceId: string): Promise<void> {
+    const { db } = this.deps;
+    const row = await db.alliance.findUnique({ where: { id: allianceId } });
+    if (!row || row.realmId !== this.realmId || row.status !== "active") return this.toast(playerId, "That Alliance isn't active.");
+    const access = await this.access(playerId);
+    if (!access || !(access.guildmasterOf.includes(row.guildA) || access.guildmasterOf.includes(row.guildB))) return this.toast(playerId, "Only a Guildmaster of one of its two Guilds can dissolve an Alliance.");
+    const done = await db.alliance.updateMany({ where: { id: row.id, status: "active" }, data: { status: "dissolved", decidedAt: new Date(this.now()) } });
+    if (done.count === 0) return;
+    await this.reloadWorld();
+    const who = await db.player.findUnique({ where: { id: playerId }, select: { name: true, login: true } });
+    const by = who?.name || who?.login || "A Guildmaster";
+    this.runtime.command((sim) => sim.allianceNews([row.guildA, row.guildB], `${by} dissolved the Alliance "${row.name}". Its War Room is closed.`));
   }
 
   /** Claims expire after 30 minutes without activity (Requirement 10.1). */
@@ -536,6 +645,8 @@ export class RealmHost {
           if (next !== i) await this.commitIssues(repo, next);
         }
       }
+      // Alliance proposals lapse after 7 days (Requirement 31.1).
+      await this.publishProposals();
     });
   }
 
