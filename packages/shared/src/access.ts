@@ -60,6 +60,41 @@ export function canSeeGuild(f: AccessFacts, guildId: string): boolean {
   return f.realmMember && (f.foyer[guildId] ?? "hidden") !== "hidden";
 }
 
+/** A RepoRealm calendar event as access sees it (Requirement 36.3). */
+export interface CalendarAccessTarget {
+  scope: "me" | "guild";
+  /** The Guild of a Guild event. */
+  guildId?: string | null;
+  /** The Player who created it. */
+  ownerId: string;
+}
+
+/**
+ * Whether a viewer sees a RepoRealm calendar event: a personal one only its owner, a Guild's
+ * only that Guild's members (GitHub team membership; Alliances and Foyers never count). Guests
+ * and the Demo_Realm keep their calendars in the browser, so they see none on the Server.
+ */
+export function canSeeCalendarEvent(f: AccessFacts, viewerId: string, e: CalendarAccessTarget): boolean {
+  if (f.isGuest || f.realmIsDemo || !f.realmMember) return false;
+  if (e.scope === "me") return e.ownerId === viewerId;
+  return !!e.guildId && f.guildsOf.has(e.guildId);
+}
+
+/** Whether a viewer may add an event: a personal one always, a Guild's only as its member. */
+export function canAddCalendarEvent(f: AccessFacts, e: { scope: "me" | "guild"; guildId?: string | null }): boolean {
+  if (f.isGuest || f.realmIsDemo || !f.realmMember) return false;
+  return e.scope === "me" || (!!e.guildId && f.guildsOf.has(e.guildId));
+}
+
+/**
+ * Whether a viewer may change or delete a calendar event: one they can see, as its creator or
+ * as a Guildmaster of its Guild (`guildmasterOf`: the Guilds whose GitHub team they maintain).
+ */
+export function canEditCalendarEvent(f: AccessFacts, viewerId: string, guildmasterOf: ReadonlySet<string>, e: CalendarAccessTarget): boolean {
+  if (!canSeeCalendarEvent(f, viewerId, e)) return false;
+  return e.ownerId === viewerId || (e.scope === "guild" && !!e.guildId && guildmasterOf.has(e.guildId));
+}
+
 /**
  * Whether every member of the Realm may see a Guild, so it can be named on shared world
  * state (entities aren't per viewer): exactly when a member of no Guild could see it.

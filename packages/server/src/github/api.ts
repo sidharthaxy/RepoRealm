@@ -50,6 +50,10 @@ export interface GhIssue {
   updatedAt: number;
   closedBy?: string;
   closedAt?: number;
+  /** GitHub logins it is assigned to. */
+  assignees: string[];
+  /** Its milestone; `dueOn` in epoch ms, null when the milestone has no due date. */
+  milestone: { title: string; dueOn: number | null } | null;
 }
 
 export interface GhPull {

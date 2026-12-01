@@ -4,6 +4,13 @@
  * GitHub's `updated_at`, so reordered or repeated webhooks end in the same state.
  */
 
+/** An issue's GitHub milestone. */
+export interface IssueMilestone {
+  title: string;
+  /** Epoch ms of its due date; null when it has none. */
+  dueOn: number | null;
+}
+
 export interface IssueRec {
   number: number;
   title: string;
@@ -16,6 +23,10 @@ export interface IssueRec {
   updatedAt: number;
   /** A canonical form of the applied event, so equal `updated_at` values still order deterministically. */
   version: string;
+  /** GitHub logins it is assigned to, sorted (Almanac milestone items, Requirement 36.4); absent when none. */
+  assignees?: string[];
+  /** Absent when the issue has no milestone. */
+  milestone?: IssueMilestone;
   /** GitHub login of whoever closed it (for XP). */
   closedBy?: string;
   closedAt?: number;
@@ -37,6 +48,9 @@ export interface IssueEvent {
   updatedAt: number;
   closedBy?: string;
   closedAt?: number;
+  /** GitHub logins it is assigned to. */
+  assignees?: string[];
+  milestone?: IssueMilestone | null;
 }
 
 export interface GremlinChanges {
@@ -64,8 +78,16 @@ function clean(p: string): string {
   return p.trim().replace(/^\.?\/+/, "").replace(/\/+$/, "").slice(0, 300);
 }
 
+const assigneesOf = (e: IssueEvent): string[] => [...new Set(e.assignees ?? [])].sort();
+
 function versionOf(e: IssueEvent): string {
-  return JSON.stringify([e.state, e.title, [...e.labels].sort(), e.body, e.url, e.closedBy ?? "", e.closedAt ?? 0]);
+  const base = JSON.stringify([e.state, e.title, [...e.labels].sort(), e.body, e.url, e.closedBy ?? "", e.closedAt ?? 0]);
+  // Assignees and a milestone extend the form only when present: an issue without them keeps the
+  // version it always had, and one with them sorts after its stored version from before they
+  // were kept, so the next import with the same `updated_at` fills them in.
+  const assignees = assigneesOf(e);
+  if (!assignees.length && !e.milestone) return base;
+  return `${base}|${JSON.stringify([assignees, e.milestone ? [e.milestone.title, e.milestone.dueOn] : null])}`;
 }
 
 /** Whether event `e` replaces stored `r`: later `updated_at`, or the same with a greater canonical form. */
@@ -81,6 +103,7 @@ export function applyIssueEvent(state: GremlinState, e: IssueEvent): { state: Gr
   const version = versionOf(e);
   if (!newer(e.updatedAt, version, prev)) return { state, changes };
   const labels = [...new Set(e.labels)].sort();
+  const assignees = assigneesOf(e);
   const rec: IssueRec = {
     number: e.number,
     title: e.title.slice(0, 300),
@@ -90,6 +113,8 @@ export function applyIssueEvent(state: GremlinState, e: IssueEvent): { state: Gr
     url: e.url,
     updatedAt: e.updatedAt,
     version,
+    ...(assignees.length ? { assignees } : {}),
+    ...(e.milestone ? { milestone: { title: e.milestone.title.slice(0, 300), dueOn: e.milestone.dueOn } } : {}),
     ...(e.state === "closed" && e.closedBy ? { closedBy: e.closedBy } : {}),
     ...(e.state === "closed" && e.closedAt !== undefined ? { closedAt: e.closedAt } : {}),
     // A Claim survives edits while the issue stays open.

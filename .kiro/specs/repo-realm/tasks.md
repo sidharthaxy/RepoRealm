@@ -264,7 +264,7 @@ Conventions:
     - _Requirements: 28.1–28.3, 28.6_
   - [x] 33.2 Sound effects synthesized in code (Ghost rise, Lich hit, spikes, flare, Familiar, chat, encounter, hearth crackle that stops when the fire is out); music and effects volume and mute in Settings, kept on the device
     - _Requirements: 28.4, 28.5_
-  - [ ] 33.3 Add the music files and `assets/LICENSES.md` entries (you + Kiro)
+  - [x] 33.3 Add the music files and `assets/LICENSES.md` entries (you + Kiro)
     - _Requirements: 28.7_
   - [ ] 33.4 Performance pass to 60 FPS with 20 characters
     - _Requirements: 23.6, 27.2_
@@ -326,7 +326,7 @@ Conventions:
     - _Requirements: 36.5, 36.9_
   - [x] 53.3 Opt-in busy sharing: `settings { busy }`, busy marker on the character, "In a meeting until …" on the Adventurer_Card, never persisted; the Hall wall calendar
     - _Requirements: 36.1, 36.9_
-  - [ ] 53.4 Server: `CalendarEvent` model, REST API with access rules and caps, the feed with claim, milestone, and hunt items, issue assignees and milestones kept from GitHub, Guild change notifications
+  - [x] 53.4 Server: `CalendarEvent` model, REST API with access rules and caps, the feed with claim, milestone, and hunt items, issue assignees and milestones kept from GitHub, Guild change notifications
     - _Requirements: 36.2–36.4, 36.6_
   - [ ] 53.5 Client: the full Almanac (month, week, agenda, add and edit form) in the world's art style; REST and local stores; deadline and reminder toasts
     - _Requirements: 36.1, 36.2, 36.5, 36.10_

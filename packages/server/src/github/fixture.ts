@@ -29,7 +29,7 @@ const files = (demo: string) => (REPOS[demo] ?? []).map((f) => ({ path: f.path, 
 
 export function fixtureOrg(): FixtureOrg {
   const at = Date.UTC(2026, 10, 20);
-  const issue = (repo: string, number: number, title: string, labels: string[], body = ""): GhIssue => ({ number, title, state: "open", labels, body, url: `https://github.com/crypt-keepers/${repo}/issues/${number}`, updatedAt: at + number });
+  const issue = (repo: string, number: number, title: string, labels: string[], body = "", more: Partial<Pick<GhIssue, "assignees" | "milestone">> = {}): GhIssue => ({ number, title, state: "open", labels, body, url: `https://github.com/crypt-keepers/${repo}/issues/${number}`, updatedAt: at + number, assignees: [], milestone: null, ...more });
   const repo = (id: number, name: string, demo: string, issues: GhIssue[] = []) => ({ id, name, fullName: `crypt-keepers/${name}`, defaultBranch: "main", private: true, files: files(demo), issues, pulls: [] as (GhPull & { author?: string })[], checks: {} as Record<number, number>, commits: {} as Record<string, FixtureCommit> });
   return {
     installationId: 4242,
@@ -42,10 +42,12 @@ export function fixtureOrg(): FixtureOrg {
     ],
     repos: [
       repo(7001, "spellbook-web", "hollowmere-web", [
-        issue("spellbook-web", 12, "Lantern flickers in Safari", ["bug", "area:src/components"]),
+        // Mira's deadline in the Almanac (Requirement 36.4): assigned to her, in a milestone with a due date.
+        issue("spellbook-web", 12, "Lantern flickers in Safari", ["bug", "area:src/components"], "", { assignees: ["mira"], milestone: { title: "Kiroween launch", dueOn: Date.UTC(2026, 11, 4, 22) } }),
         issue("spellbook-web", 15, "Cauldron button has no focus ring", ["good first issue", "size:S"], "The button in src/components/Cauldron.tsx loses its outline."),
       ]),
-      repo(7002, "grimoire-api", "hollowmere-api", [issue("grimoire-api", 4, "Rate limit returns 500", ["help wanted", "size:M"])]),
+      // Also assigned to Mira, who can't read grimoire-api: only Wren gets this deadline.
+      repo(7002, "grimoire-api", "hollowmere-api", [issue("grimoire-api", 4, "Rate limit returns 500", ["help wanted", "size:M"], "", { assignees: ["wren", "mira"], milestone: { title: "API v2", dueOn: Date.UTC(2026, 11, 10, 17) } })]),
       repo(7003, "shared-runes", "hollowmere-infra"),
       repo(7004, "warden", "hollowmere-infra"),
     ],
@@ -161,7 +163,9 @@ export class FixtureGitHub implements GitHubApi {
   }
 
   async openIssues(installationId: number, repo: GhRepo): Promise<GhIssue[]> {
-    return this.repoOf(installationId, repo).issues.filter((i) => i.state === "open").map((i) => ({ ...i, labels: [...i.labels] }));
+    return this.repoOf(installationId, repo)
+      .issues.filter((i) => i.state === "open")
+      .map((i) => ({ ...i, labels: [...i.labels], assignees: [...i.assignees], milestone: i.milestone ? { ...i.milestone } : null }));
   }
 
   async openPulls(installationId: number, repo: GhRepo): Promise<GhPull[]> {

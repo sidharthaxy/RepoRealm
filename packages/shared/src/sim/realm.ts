@@ -1608,6 +1608,11 @@ export class RealmSim {
     for (const q of this.players.values()) if (q.guilds.includes(guildId)) this.notify(q.id, { kind: "toast", text: `${p.name} called a Blood Moon Hunt for ${minutes} minutes! Every open bug roams the Haunted Forest.`, icon: "moon" });
   }
 
+  /** Running Blood_Moon_Hunts and when each ends (simulation seconds), for the host's Almanac items (Requirement 36.4). */
+  runningHunts(): { guildId: string; endsAt: number }[] {
+    return [...this.hunts].map(([guildId, h]) => ({ guildId, endsAt: h.endsAt }));
+  }
+
   endHunt(guildId: string): void {
     const h = this.hunts.get(guildId);
     if (!h) return;

@@ -143,6 +143,9 @@ export const GitHubWebhookSchema = z.object({
       updated_at: ghDate,
       closed_at: ghDate.nullable().optional(),
       closed_by: z.object({ login: z.string().max(100) }).nullable().optional(),
+      // For the Almanac's milestone items (Requirement 36.4). GitHub allows 10 assignees; the bounds are generous.
+      assignees: z.array(z.object({ login: z.string().min(1).max(100) })).max(100).nullable().optional(),
+      milestone: z.object({ title: z.string().max(1000), due_on: ghDate.nullable().optional() }).nullable().optional(),
       pull_request: z.unknown().optional(),
     })
     .optional(),

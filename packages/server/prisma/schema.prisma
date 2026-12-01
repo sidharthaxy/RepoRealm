@@ -28,6 +28,7 @@ model Player {
   guilds      GuildMember[]
   access      RepoAccess[]
   tokens      RepoToken[]
+  calendar    CalendarEvent[]
 }
 
 /// One GitHub organization (or personal account) with the App installed.
@@ -49,6 +50,7 @@ model Realm {
   trophies Trophy[]
   chat     ChatMessage[]
   notices  NoticePost[]
+  calendar CalendarEvent[]
 }
 
 model OrgMember {
@@ -212,6 +214,10 @@ model Issue {
   closedAt   BigInt?
   claimantId String?
   claimedAt  DateTime?
+  /// GitHub logins it is assigned to, and its milestone (due date in epoch ms), for the Almanac (Requirement 36.4).
+  assignees      String[] @default([])
+  milestoneTitle String?
+  milestoneDueOn BigInt?
   repo       Repo      @relation(fields: [repoId], references: [id], onDelete: Cascade)
 
   @@id([repoId, number])
@@ -318,4 +324,31 @@ model LootGrant {
   repo       Repo     @relation(fields: [repoId], references: [id], onDelete: Cascade)
 
   @@id([repoId, commitSha])
+}
+
+/// An event a Player added to the Almanac (Requirement 36): personal (`scope` "me", seen only by
+/// its owner) or a Guild's (seen by that Guild's members). Google events never reach the Server.
+model CalendarEvent {
+  id            String   @id @default(cuid())
+  realmId       String
+  scope         String // "me" | "guild"
+  /// The Guild of a Guild event (its slug, as trophies and notices keep it).
+  guildSlug     String?
+  ownerId       String
+  kind          String // "event" | "deadline" | "reminder"
+  title         String
+  notes         String?
+  /// Epoch ms; only events have an end.
+  start         BigInt
+  end           BigInt?
+  allDay        Boolean
+  link          String?
+  remindMinutes Int?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  realm         Realm    @relation(fields: [realmId], references: [id], onDelete: Cascade)
+  owner         Player   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([realmId, ownerId, start])
+  @@index([realmId, guildSlug, start])
 }

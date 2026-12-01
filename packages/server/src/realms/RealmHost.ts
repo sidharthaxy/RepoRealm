@@ -30,6 +30,7 @@ import {
   releaseIssue,
   totals,
   touchClaims,
+  type CalendarItem,
   type FinishedWork,
   type GhostChanges,
   type GhostState,
@@ -42,6 +43,7 @@ import {
   type LichChanges,
   type LichState,
   type LootState,
+  type Notify,
   type PrEvent,
   type PrRec,
   type SpikeState,
@@ -54,6 +56,7 @@ import { GITHUB_TIMEOUT_MS, timedGitHub, type GhIssue, type GhPull, type GitHubA
 import { refreshTree, syncRealm } from "../github/sync.ts";
 import { EventQueue } from "../runtime/EventQueue.ts";
 import { RealmRuntime, realScheduler, type Scheduler } from "../runtime/RealmRuntime.ts";
+import { almanacItems, type AlmanacViewer } from "./almanac.ts";
 import { Familiars } from "./familiars.ts";
 import { buildWorld, playerAccess, type PlayerAccess } from "./world.ts";
 
@@ -420,7 +423,7 @@ export class RealmHost {
       // Open here but not on GitHub any more: closed while we weren't listening.
       const openNow = new Set(issues.map((i) => i.number));
       for (const r of openIssues(this.gremlins.get(repo.id) ?? EMPTY_GREMLINS))
-        if (!openNow.has(r.number)) await this.applyIssue(repo, { number: r.number, title: r.title, state: "closed", labels: r.labels, body: "", url: r.url, updatedAt: r.updatedAt + 1 });
+        if (!openNow.has(r.number)) await this.applyIssue(repo, { number: r.number, title: r.title, state: "closed", labels: r.labels, body: "", url: r.url, updatedAt: r.updatedAt + 1, assignees: r.assignees ?? [], milestone: r.milestone ?? null });
       const pulls = await this.gh.openPulls(realm.installationId, repo);
       for (const p of pulls) await this.lichEvent(repo, (s) => applyPrEvent(s, prEventOf(repo, p)));
       const openPrs = new Set(pulls.map((p) => p.number));
@@ -589,6 +592,29 @@ export class RealmHost {
     return (await this.requireReader(playerId, repoName)).name;
   }
 
+  /* ================= The Almanac (Requirement 36) ================= */
+
+  /**
+   * A Player's read-only Almanac items due in [from, to), from the Realm's state now: their
+   * Claims, milestone due dates of open issues assigned to them, and their Guilds' running
+   * Blood_Moon_Hunts (Requirement 36.4). Reads only; nothing is queued or stored.
+   */
+  calendarItems(viewer: AlmanacViewer, range: { from: number; to: number }): CalendarItem[] {
+    const sim = this.runtime.sim;
+    const now = this.now();
+    // A hunt ends in simulation seconds: on the wall clock that is now plus what is left, to the second.
+    const hunts = sim.runningHunts().map((h) => ({ guildId: h.guildId, guildName: sim.guildOf(h.guildId)?.name ?? h.guildId, endsAt: Math.round(now / 1000 + h.endsAt - sim.time) * 1000 }));
+    const repos = [...this.repos.values()].map((r) => ({ name: r.name, ghosts: this.ghosts.get(r.id) ?? EMPTY_GHOSTS, issues: this.gremlins.get(r.id) ?? EMPTY_GREMLINS }));
+    return almanacItems({ repos, hunts }, viewer, range, CONFIG.claimTimeoutMs);
+  }
+
+  /** Tell a Guild's online members something, through the Game_Loop (a Guild calendar change, Requirement 36.6). */
+  notifyGuild(guildId: string, notify: Notify): void {
+    this.runtime.command((sim) => {
+      for (const p of sim.players.values()) if (!p.isGuest && p.guilds.includes(guildId)) sim.notify(p.id, notify);
+    });
+  }
+
   /* ================= Guild settings (Requirement 13.4) ================= */
 
   updateGuildSettings(playerId: string, slug: string, s: GuildSettings): Promise<void> {
@@ -750,7 +776,19 @@ export function ghostStateOf(r: { testFiles: { testFile: string; lastRunAt: bigi
 }
 
 export function issueEventOf(gi: GhIssue): IssueEvent {
-  return { number: gi.number, title: gi.title, state: gi.state, labels: gi.labels, body: gi.body, url: gi.url, updatedAt: gi.updatedAt, ...(gi.closedBy ? { closedBy: gi.closedBy } : {}), ...(gi.closedAt !== undefined ? { closedAt: gi.closedAt } : {}) };
+  return {
+    number: gi.number,
+    title: gi.title,
+    state: gi.state,
+    labels: gi.labels,
+    body: gi.body,
+    url: gi.url,
+    updatedAt: gi.updatedAt,
+    ...(gi.closedBy ? { closedBy: gi.closedBy } : {}),
+    ...(gi.closedAt !== undefined ? { closedAt: gi.closedAt } : {}),
+    ...(gi.assignees.length ? { assignees: gi.assignees } : {}),
+    ...(gi.milestone ? { milestone: gi.milestone } : {}),
+  };
 }
 
 export function prEventOf(repo: { defaultBranch: string }, p: GhPull): PrEvent {
@@ -793,6 +831,9 @@ export async function writeIssues(tx: Tx, repoId: number, before: GremlinState, 
       closedAt: r.closedAt !== undefined ? BigInt(r.closedAt) : null,
       claimantId: r.claimantId ?? null,
       claimedAt: r.claimedAt !== undefined ? new Date(r.claimedAt) : null,
+      assignees: r.assignees ?? [],
+      milestoneTitle: r.milestone?.title ?? null,
+      milestoneDueOn: r.milestone && r.milestone.dueOn !== null ? BigInt(r.milestone.dueOn) : null,
     };
     await tx.issue.upsert({ where: { repoId_number: { repoId, number: r.number } }, create: { repoId, number: r.number, ...data }, update: data });
   }
@@ -826,7 +867,24 @@ function optedInOf(settings: unknown): boolean {
   return !!settings && typeof settings === "object" && (settings as { leaderboard?: unknown }).leaderboard === true;
 }
 
-export function issueRow(x: { number: number; title: string; state: string; labels: string[]; roomHint: string; url: string; updatedAt: bigint; version: string; closedBy: string | null; closedAt: bigint | null; claimantId: string | null; claimedAt: Date | null }): IssueRec {
+export function issueRow(x: {
+  number: number;
+  title: string;
+  state: string;
+  labels: string[];
+  roomHint: string;
+  url: string;
+  updatedAt: bigint;
+  version: string;
+  closedBy: string | null;
+  closedAt: bigint | null;
+  claimantId: string | null;
+  claimedAt: Date | null;
+  assignees: string[] | null;
+  milestoneTitle: string | null;
+  milestoneDueOn: bigint | null;
+}): IssueRec {
+  // Same key order as applyIssueEvent builds, so an unchanged record compares equal (writeIssues).
   return {
     number: x.number,
     title: x.title,
@@ -836,6 +894,8 @@ export function issueRow(x: { number: number; title: string; state: string; labe
     url: x.url,
     updatedAt: Number(x.updatedAt),
     version: x.version,
+    ...(x.assignees?.length ? { assignees: x.assignees } : {}),
+    ...(x.milestoneTitle !== null ? { milestone: { title: x.milestoneTitle, dueOn: x.milestoneDueOn !== null ? Number(x.milestoneDueOn) : null } } : {}),
     ...(x.closedBy ? { closedBy: x.closedBy } : {}),
     ...(x.closedAt !== null ? { closedAt: Number(x.closedAt) } : {}),
     ...(x.claimantId ? { claimantId: x.claimantId, claimedAt: x.claimedAt?.getTime() ?? 0 } : {}),

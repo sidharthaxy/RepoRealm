@@ -179,7 +179,20 @@ export class AppGitHub implements GitHubApi {
 
 const GREEN_CONCLUSIONS = new Set(["success", "neutral", "skipped"]);
 
-export function issueFrom(i: { number: number; title: string; state: string; labels: (string | { name?: string })[]; body?: string | null; html_url: string; updated_at: string; closed_at?: string | null; closed_by?: { login: string } | null }): GhIssue {
+export function issueFrom(i: {
+  number: number;
+  title: string;
+  state: string;
+  labels: (string | { name?: string })[];
+  body?: string | null;
+  html_url: string;
+  updated_at: string;
+  closed_at?: string | null;
+  closed_by?: { login: string } | null;
+  assignees?: ({ login: string } | null)[] | null;
+  milestone?: { title: string; due_on?: string | null } | null;
+}): GhIssue {
+  const due = i.milestone?.due_on ? Date.parse(i.milestone.due_on) : Number.NaN;
   return {
     number: i.number,
     title: i.title,
@@ -190,6 +203,8 @@ export function issueFrom(i: { number: number; title: string; state: string; lab
     updatedAt: Date.parse(i.updated_at),
     ...(i.closed_by ? { closedBy: i.closed_by.login } : {}),
     ...(i.closed_at ? { closedAt: Date.parse(i.closed_at) } : {}),
+    assignees: (i.assignees ?? []).flatMap((a) => (a?.login ? [a.login] : [])).slice(0, 100),
+    milestone: i.milestone ? { title: i.milestone.title.slice(0, 200), dueOn: Number.isFinite(due) ? due : null } : null,
   };
 }
 
