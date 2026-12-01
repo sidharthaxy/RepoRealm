@@ -24,6 +24,7 @@ import {
   type WalkGrid,
 } from "@reporealm/shared";
 import { audio } from "../audio/index.ts";
+import { calendarNotified } from "../calendar/store.ts";
 import { connectWorld, sameEntry, type Entry } from "../net/connect.ts";
 import type { SourceStatus, WorldSource } from "../net/source.ts";
 import { useUi } from "../store/ui.ts";
@@ -317,6 +318,9 @@ export class Game {
         break;
       case "channel":
         s.set({ channel: n.channel });
+        break;
+      case "calendar":
+        calendarNotified(n);
         break;
       case "history": {
         // Joining a channel shows its last messages; system notes stay.

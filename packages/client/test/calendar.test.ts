@@ -214,10 +214,10 @@ describe("the Hollowmere demo calendar", () => {
 });
 
 describe("calendar settings", () => {
-  it("defaults to reminders on, sealing and sharing off, and reads only its three switches", () => {
-    expect(DEFAULT_CALENDAR).toEqual({ calendarReminders: true, focusSeal: false, shareBusy: false });
+  it("defaults to reminders on, sealing, sharing, and Google sync off, and reads only its four switches", () => {
+    expect(DEFAULT_CALENDAR).toEqual({ calendarReminders: true, focusSeal: false, shareBusy: false, googleSync: false });
     expect(parseCalendarPrefs(null)).toEqual(DEFAULT_CALENDAR);
     expect(parseCalendarPrefs("{oops")).toEqual(DEFAULT_CALENDAR);
-    expect(parseCalendarPrefs(JSON.stringify({ calendarReminders: false, focusSeal: true, shareBusy: "yes", token: "secret" }))).toEqual({ calendarReminders: false, focusSeal: true, shareBusy: false });
+    expect(parseCalendarPrefs(JSON.stringify({ calendarReminders: false, focusSeal: true, shareBusy: "yes", googleSync: true, token: "secret" }))).toEqual({ calendarReminders: false, focusSeal: true, shareBusy: false, googleSync: true });
   });
 });

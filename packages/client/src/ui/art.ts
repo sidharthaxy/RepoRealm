@@ -1,9 +1,20 @@
-import { button9, frame9, heart, icon, pip, portrait, scrollPieces, type IconName } from "../forge/ui.ts";
+import { button9, frame9, heart, icon, moonPhaseIcon, pip, portrait, scrollPieces, type IconName } from "../forge/ui.ts";
 import type { Look } from "../forge/characters.ts";
 
 let installed = false;
 const iconCache = new Map<string, string>();
 const portraitCache = new Map<string, string>();
+const moonCache = new Map<number, string>();
+
+/** The Almanac's moon for each week row (phase 0–7). */
+export function moonUrl(phase: number): string {
+  let u = moonCache.get(phase);
+  if (!u) {
+    u = moonPhaseIcon(phase).toDataURL();
+    moonCache.set(phase, u);
+  }
+  return u;
+}
 
 /** Generate the UI kit once and expose it to CSS as custom properties. */
 export function installUiArt(): void {

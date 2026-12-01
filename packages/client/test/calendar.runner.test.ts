@@ -25,18 +25,27 @@ interface TokenConfig {
 }
 
 let config: TokenConfig | null;
-let asked: ({ prompt?: string } | undefined)[];
+let asked: ({ prompt?: string; scope?: string; include_granted_scopes?: boolean } | undefined)[];
 let revoked: string[];
 let stored: string[];
-let fetched: { url: string; auth: string | null }[];
+let fetched: { url: string; auth: string | null; method?: string }[];
+/** Requests to the RepoRealm server (the Almanac's feed), kept apart from Google's. */
+let server: { url: string; auth: string | null; body: string }[];
 let status: number;
 let createElement: ReturnType<typeof vi.fn>;
+/** What browser storage holds (local and session alike, as in the page). */
+let kept: Map<string, string>;
+/** RepoRealm events the REST API returns. */
+let feedEvents: unknown[];
+const google = () => fetched.filter((f) => f.url.startsWith("https://www.googleapis.com/"));
+const SYNC = "https://www.googleapis.com/auth/calendar.app.created";
 
 async function load() {
   const store = await import("../src/store/ui.ts");
   const calendar = await import("../src/calendar/index.ts");
   const google = await import("../src/calendar/google.ts");
-  return { useUi: store.useUi, ...calendar, ...google };
+  const almanac = await import("../src/calendar/store.ts");
+  return { useUi: store.useUi, useAlmanac: almanac.useAlmanac, refreshFeed: almanac.refreshFeed, ...calendar, ...google };
 }
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -49,13 +58,17 @@ beforeEach(() => {
   revoked = [];
   stored = [];
   fetched = [];
+  server = [];
   status = 200;
   createElement = vi.fn(() => {
     throw new Error("no script tags in this test");
   });
   vi.stubEnv("VITE_GOOGLE_CLIENT_ID", "test-client.apps.googleusercontent.com");
+  vi.stubEnv("VITE_SERVER_URL", "http://rr.test");
   vi.stubGlobal("document", { visibilityState: "visible", addEventListener: vi.fn(), removeEventListener: vi.fn(), createElement, head: { appendChild: vi.fn() } });
-  const storage = { getItem: () => null, setItem: (k: string, v: string) => stored.push(`${k}=${v}`), removeItem: vi.fn() };
+  kept = new Map();
+  feedEvents = [];
+  const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => (stored.push(`${k}=${v}`), kept.set(k, v)), removeItem: vi.fn() };
   vi.stubGlobal("localStorage", storage);
   vi.stubGlobal("sessionStorage", storage);
   vi.stubGlobal("google", {
@@ -76,7 +89,17 @@ beforeEach(() => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init: RequestInit) => {
-      fetched.push({ url, auth: new Headers(init.headers).get("authorization") });
+      const auth = new Headers(init.headers).get("authorization");
+      if (!url.startsWith("https://www.googleapis.com/")) {
+        // The RepoRealm REST API: the Almanac's feed (`feedEvents`), and the RepoRealm calendar's id.
+        server.push({ url, auth, body: typeof init.body === "string" ? init.body : "" });
+        if (init.method === "PUT") return new Response(JSON.stringify({ ok: true }), { status: 200 });
+        return new Response(JSON.stringify({ from: 0, to: 0, events: feedEvents, items: [], googleCalendarId: null }), { status: 200 });
+      }
+      fetched.push({ url, auth, method: init.method ?? "GET" });
+      // The RepoRealm calendar's own endpoints (sync), then the primary calendar's events.
+      if (init.method === "POST" && url === "https://www.googleapis.com/calendar/v3/calendars") return new Response(JSON.stringify({ id: "c_sync@group.calendar.google.com" }), { status: 200 });
+      if (url.includes("/calendars/c_sync%40group.calendar.google.com/events")) return new Response(JSON.stringify(init.method === "GET" ? { items: [] } : {}), { status: 200 });
       return new Response(status === 200 ? fixture : null, { status });
     }),
   );
@@ -96,8 +119,9 @@ describe("a GitHub Player's Google Calendar", () => {
 
     c.connectCalendar();
     expect(c.useUi.getState().calendar.status).toBe("connecting");
-    expect(config).toMatchObject({ client_id: "test-client.apps.googleusercontent.com", scope: SCOPE, include_granted_scopes: false });
-    expect(asked).toEqual([{}]);
+    // Incremental authorization: the read scope alone, keeping whatever the Player allowed before.
+    expect(config).toMatchObject({ client_id: "test-client.apps.googleusercontent.com", scope: SCOPE, include_granted_scopes: true });
+    expect(asked).toEqual([{ scope: SCOPE, include_granted_scopes: true }]);
     config!.callback({ access_token: "ya29.first", expires_in: 3599, scope: SCOPE, token_type: "Bearer" });
     await vi.waitFor(() => expect(c.useUi.getState().calendar.lastUpdated).not.toBeNull());
     const cal = c.useUi.getState().calendar;
@@ -119,7 +143,10 @@ describe("a GitHub Player's Google Calendar", () => {
     expect(c.useUi.getState().calendar.events.length).toBeGreaterThan(0);
     c.openAlmanac();
     expect(c.useUi.getState().panel).toEqual({ kind: "almanac" });
-    expect(asked).toEqual([{}, { prompt: "" }]);
+    expect(asked).toEqual([
+      { scope: SCOPE, include_granted_scopes: true },
+      { scope: SCOPE, include_granted_scopes: true, prompt: "" },
+    ]);
     status = 200;
     config!.callback({ access_token: "ya29.second", expires_in: 3599, scope: SCOPE });
     await vi.waitFor(() => expect(fetched.at(-1)?.auth).toBe("Bearer ya29.second"));
@@ -131,9 +158,10 @@ describe("a GitHub Player's Google Calendar", () => {
     expect(c.useUi.getState().calendar).toMatchObject({ status: "disconnected", source: "demo" });
     expect(c.useUi.getState().calendar.events.every((e) => e.id.startsWith("demo-"))).toBe(true);
 
-    // Nothing about Google was stored, and nothing reached the RepoRealm host.
+    // Nothing about Google was stored, and nothing about it reached the RepoRealm server or host.
     expect(stored.join("\n")).not.toMatch(/ya29|Stand-up|googleapis/);
-    expect(fetched.every((f) => f.url.startsWith("https://www.googleapis.com/"))).toBe(true);
+    expect(google()).toHaveLength(fetched.length);
+    expect(server.map((s) => `${s.url} ${s.auth} ${s.body}`).join("\n")).not.toMatch(/ya29|Stand-up|standup|googleapis/);
     expect(act).not.toHaveBeenCalled();
   });
 
@@ -283,7 +311,7 @@ describe("busy sharing on the timer", () => {
 
     // Nothing about the events themselves went to the host, and the switch stays on this device.
     expect(JSON.stringify(act.mock.calls)).not.toMatch(/Rowan|retro|meet\.google|title/);
-    expect(stored.at(-1)).toBe('rr.calendar={"calendarReminders":true,"focusSeal":false,"shareBusy":false}');
+    expect(stored.filter((s) => s.startsWith("rr.calendar=")).at(-1)).toBe('rr.calendar={"calendarReminders":true,"focusSeal":false,"shareBusy":false,"googleSync":false}');
     stop();
   });
 

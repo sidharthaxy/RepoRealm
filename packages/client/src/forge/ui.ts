@@ -191,7 +191,18 @@ export type IconName =
   | "pumpkin"
   | "speaker"
   | "muted"
-  | "calendar";
+  | "calendar"
+  /** Almanac kinds (Requirement 36.1). */
+  | "event"
+  | "deadline"
+  | "reminder"
+  | "claim"
+  | "milestone"
+  | "hunt"
+  | "google";
+
+/** A Google event's badge: a pixel "G" on a white tile (a plain letter, not Google's logo). */
+const G_ROWS = ["..XXXX..", ".XX..XX.", "XX......", "XX......", "XX..XXXX", "XX....XX", ".XX..XX.", "..XXXX.."];
 
 /** 16 × 16 icons, drawn small and scaled by CSS. */
 export function icon(name: IconName): PixelBuffer {
@@ -407,7 +418,106 @@ export function icon(name: IconName): PixelBuffer {
       for (const x of [4, 10]) b.rect(x, 1, 2, 3, P.iron[4]!);
       b.outline(P.ink);
       break;
+    case "event":
+      // A lit candle in a brass dish.
+      b.rect(6, 6, 4, 8, P.bone[3]!);
+      b.vline(6, 6, 13, P.bone[4]!);
+      b.put(9, 7, P.bone[4]!);
+      b.put(9, 8, P.bone[4]!);
+      b.rect(3, 13, 10, 2, P.brass[3]!);
+      b.hline(3, 12, 13, P.brass[4]!);
+      b.put(7, 5, P.ink);
+      b.poly([[7.5, 0], [10, 3.5], [7.5, 5.5], [5, 3.5]], P.fire[3]!);
+      b.rect(7, 3, 2, 2, P.fire[5]!);
+      b.outline(P.ink);
+      break;
+    case "deadline":
+      // An hourglass running out.
+      b.rect(3, 1, 10, 2, P.wood[4]!);
+      b.rect(3, 13, 10, 2, P.wood[4]!);
+      b.vline(3, 3, 12, P.wood[2]!);
+      b.vline(12, 3, 12, P.wood[2]!);
+      b.poly([[4, 3], [12, 3], [8, 8]], P.glass[4]!);
+      b.poly([[4, 13], [12, 13], [8, 8]], P.glass[4]!);
+      b.poly([[6, 4], [10, 4], [8, 6.5]], P.gold[4]!);
+      b.vline(8, 7, 11, P.gold[4]!);
+      b.poly([[5, 13], [11, 13], [8, 10]], P.gold[3]!);
+      b.outline(P.ink);
+      break;
+    case "reminder":
+      // A brass bell.
+      b.rect(7, 0, 2, 2, P.brass[2]!);
+      b.ellipse(4, 1, 8, 8, P.gold[3]!);
+      b.rect(4, 5, 8, 6, P.gold[3]!);
+      b.rect(2, 10, 12, 2, P.gold[3]!);
+      b.vline(5, 3, 10, P.gold[5]!);
+      b.hline(3, 12, 11, P.gold[2]!);
+      b.rect(7, 12, 2, 2, P.brass[2]!);
+      b.outline(P.ink);
+      break;
+    case "claim":
+      // A short sword: this fight is yours.
+      b.line(5, 10, 13, 2, P.iron[5]!);
+      b.line(6, 10, 13, 3, P.iron[4]!);
+      b.line(5, 11, 13, 3, P.iron[3]!);
+      b.line(2, 9, 6, 13, P.gold[3]!);
+      b.line(2, 13, 4, 11, P.wood[3]!);
+      b.rect(1, 14, 2, 2, P.gold[4]!);
+      b.outline(P.ink);
+      break;
+    case "milestone":
+      // A swallow-tailed gold banner on a pole.
+      b.vline(4, 1, 14, P.wood[2]!);
+      b.poly([[5, 2], [14, 2], [11, 5.5], [14, 9], [5, 9]], P.gold[3]!);
+      b.hline(5, 12, 2, P.gold[5]!);
+      b.rect(7, 4, 2, 2, P.crimson[3]!);
+      b.rect(2, 14, 6, 2, P.moss[3]!);
+      b.outline(P.ink);
+      break;
+    case "hunt":
+      // The blood moon of a Blood_Moon_Hunt.
+      b.ellipse(1, 1, 14, 14, P.crimson[3]!);
+      b.ellipse(4, 4, 3, 3, P.crimson[2]!);
+      b.ellipse(9, 7, 4, 3, P.crimson[2]!);
+      b.ellipse(5, 10, 2, 2, P.crimson[2]!);
+      for (const [x, y] of [
+        [4, 2],
+        [3, 3],
+        [2, 4],
+        [2, 5],
+      ] as [number, number][])
+        b.put(x, y, P.crimson[4]!);
+      b.outline(P.ink);
+      break;
+    case "google":
+      b.rect(1, 1, 14, 14, P.snow[2]!);
+      b.hline(1, 14, 14, P.snow[0]!);
+      G_ROWS.forEach((row, y) => {
+        for (let x = 0; x < row.length; x++) if (row[x] === "X") b.put(4 + x, 4 + y, P.blue[3]!);
+      });
+      b.outline(P.ink);
+      break;
   }
+  return b;
+}
+
+/** A 14 × 14 moon in one of eight phases (0 new, 2 first quarter, 4 full, 6 last quarter). */
+export function moonPhaseIcon(phase: number): PixelBuffer {
+  const b = new PixelBuffer(14, 14);
+  const r = 5.5;
+  const theta = ((((phase % 8) + 8) % 8) / 8) * Math.PI * 2;
+  for (let y = 0; y < 14; y++)
+    for (let x = 0; x < 14; x++) {
+      const dx = x + 0.5 - 7;
+      const dy = y + 0.5 - 7;
+      if (dx * dx + dy * dy > r * r) continue;
+      const u = dx / r;
+      const edge = Math.sqrt(Math.max(0, 1 - (dy / r) ** 2));
+      // Waxing: lit right of the terminator; waning: lit left of it.
+      const lit = theta <= Math.PI ? u > Math.cos(theta) * edge : u < -Math.cos(theta) * edge;
+      b.put(x, y, lit ? (hash3(x, y, 11) > 0.85 ? P.snow[1]! : P.snow[2]!) : P.iron[1]!);
+    }
+  b.outline(P.ink);
   return b;
 }
 

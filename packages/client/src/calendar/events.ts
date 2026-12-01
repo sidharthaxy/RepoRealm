@@ -50,15 +50,21 @@ export function agendaWindow(now: number): { from: number; to: number } {
   return { from, to: addLocalDays(from, AGENDA_DAYS) };
 }
 
-/** `events.list` on the primary calendar for the Almanac's week, recurring events expanded. */
-export function eventsUrl(now: number): string {
-  const { from, to } = agendaWindow(now);
+/** A window longer than a week (the Almanac's month) may hold this many events. */
+export const MAX_RANGE_EVENTS = 250;
+
+/**
+ * `events.list` on the primary calendar, recurring events expanded: the week from `now`, or
+ * `range` (the period the Almanac shows).
+ */
+export function eventsUrl(now: number, range?: { from: number; to: number }): string {
+  const { from, to } = range ?? agendaWindow(now);
   const q = new URLSearchParams({
     timeMin: new Date(from).toISOString(),
     timeMax: new Date(to).toISOString(),
     singleEvents: "true",
     orderBy: "startTime",
-    maxResults: String(MAX_EVENTS),
+    maxResults: String(range ? MAX_RANGE_EVENTS : MAX_EVENTS),
     // With more attendees than this, Google returns only the Player's own entry.
     maxAttendees: "1",
     fields: FIELDS,
@@ -70,11 +76,11 @@ export const refreshDue = (lastAttempt: number | null, now: number) => lastAttem
 
 export type AgendaResult = { ok: true; events: CalendarEvent[] } | { ok: false; expired: boolean; message: string };
 
-/** Read the week from Google. A 401 means the token expired (or was revoked). */
-export async function fetchAgenda(token: string, now: number, get: (url: string, init: RequestInit) => Promise<Response> = (u, i) => fetch(u, i)): Promise<AgendaResult> {
+/** Read the week (or `range`) from Google. A 401 means the token expired (or was revoked). */
+export async function fetchAgenda(token: string, now: number, get: (url: string, init: RequestInit) => Promise<Response> = (u, i) => fetch(u, i), range?: { from: number; to: number }): Promise<AgendaResult> {
   let res: Response;
   try {
-    res = await get(eventsUrl(now), { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+    res = await get(eventsUrl(now, range), { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
   } catch {
     return { ok: false, expired: false, message: "Google Calendar isn't reachable right now." };
   }
@@ -84,7 +90,7 @@ export async function fetchAgenda(token: string, now: number, get: (url: string,
   }
   const json: unknown = await res.json().catch(() => null);
   if (json === null) return { ok: false, expired: false, message: "Google Calendar sent something unreadable." };
-  return { ok: true, events: normalizeEvents(json) };
+  return { ok: true, events: normalizeEvents(json, range ? MAX_RANGE_EVENTS : MAX_EVENTS) };
 }
 
 type Obj = Record<string, unknown>;
@@ -155,8 +161,8 @@ export function normalizeEvent(raw: unknown): CalendarEvent | null {
 /** Earliest first; on the same start, all-day events before timed ones. */
 export const byStart = (a: CalendarEvent, b: CalendarEvent) => a.start - b.start || Number(b.allDay) - Number(a.allDay) || a.end - b.end || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
-/** An `events.list` response body as the Almanac's events (at most 100, each id once). */
-export function normalizeEvents(json: unknown): CalendarEvent[] {
+/** An `events.list` response body as the Almanac's events (at most `max`, each id once). */
+export function normalizeEvents(json: unknown, max = MAX_EVENTS): CalendarEvent[] {
   const items = isObj(json) && Array.isArray(json.items) ? json.items : [];
   const seen = new Set<string>();
   const out: CalendarEvent[] = [];
@@ -165,7 +171,14 @@ export function normalizeEvents(json: unknown): CalendarEvent[] {
     if (!e || seen.has(e.id)) continue;
     seen.add(e.id);
     out.push(e);
-    if (out.length === MAX_EVENTS) break;
+    if (out.length === max) break;
   }
   return out.sort(byStart);
+}
+
+/** Events from several reads, each id once, in order. */
+export function mergeEvents(lists: readonly (readonly CalendarEvent[])[]): CalendarEvent[] {
+  const byId = new Map<string, CalendarEvent>();
+  for (const list of lists) for (const e of list) if (!byId.has(e.id)) byId.set(e.id, e);
+  return [...byId.values()].sort(byStart);
 }

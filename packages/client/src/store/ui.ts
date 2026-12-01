@@ -25,8 +25,10 @@ export type Panel =
 export interface Toast {
   id: number;
   text: string;
-  icon: "ghost" | "gremlin" | "lich" | "spike" | "xp" | "familiar" | "flag" | "star" | "door" | "waystone" | "chat" | "dice" | "sun" | "moon" | "calendar";
+  icon: "ghost" | "gremlin" | "lich" | "spike" | "xp" | "familiar" | "flag" | "star" | "door" | "waystone" | "chat" | "dice" | "sun" | "moon" | "calendar" | "reminder" | "deadline";
   at: number;
+  /** An Almanac entry the toast opens when clicked (calendar reminders). */
+  open?: string;
 }
 
 export type CalendarStatus = "unconfigured" | "disconnected" | "connecting" | "connected" | "expired" | "error";
@@ -84,12 +86,14 @@ export interface Settings {
   musicVolume: number;
   effectsVolume: number;
   muted: boolean;
-  /** A toast 5 minutes before calendar events. The three calendar switches are kept in localStorage (`rr.calendar`). */
+  /** Reminder and deadline toasts. The four calendar switches are kept in localStorage (`rr.calendar`). */
   calendarReminders: boolean;
   /** Enter the Sealed_Chamber while a Focus time event runs. */
   focusSeal: boolean;
   /** Share "busy until <time>" while a meeting runs, so others see "In a meeting until …" (Requirement 36.5; off by default). */
   shareBusy: boolean;
+  /** Copy RepoRealm events and deadlines into the "RepoRealm" Google calendar (Requirement 36.7; off by default). */
+  googleSync: boolean;
 }
 
 export interface DiceResult {
@@ -163,7 +167,7 @@ interface UiState {
   replaying: boolean;
   calendar: CalendarState;
   set: (p: Partial<UiState>) => void;
-  toast: (text: string, icon: Toast["icon"]) => void;
+  toast: (text: string, icon: Toast["icon"], open?: string) => void;
   say: (m: Omit<ChatMessage, "id">) => void;
   setSettings: (p: Partial<Settings>) => void;
 }
@@ -220,14 +224,14 @@ export const useUi = create<UiState>((set) => ({
   claimed: [],
   demoStep: 0,
   set: (p) => set(p),
-  toast: (text, icon) =>
-    set((s) => ({ toasts: [...s.toasts.slice(-3), { id: toastId++, text, icon, at: performance.now() }] })),
+  toast: (text, icon, open) =>
+    set((s) => ({ toasts: [...s.toasts.slice(-3), { id: toastId++, text, icon, at: performance.now(), ...(open ? { open } : {}) }] })),
   say: (m) => set((s) => ({ chat: [...s.chat.slice(-60), { ...m, id: chatId++ }] })),
   setSettings: (p) =>
     set((s) => {
       const settings = { ...s.settings, ...p };
       if ("musicVolume" in p || "effectsVolume" in p || "muted" in p) saveAudioPrefs(settings);
-      if ("calendarReminders" in p || "focusSeal" in p || "shareBusy" in p) saveCalendarPrefs(settings);
+      if ("calendarReminders" in p || "focusSeal" in p || "shareBusy" in p || "googleSync" in p) saveCalendarPrefs(settings);
       return { settings };
     }),
 }));

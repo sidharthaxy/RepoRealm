@@ -50,10 +50,12 @@ function BusyLine({ until, self }: { until: number; self: boolean }) {
   );
 }
 
-export function Modal({ children, wide = false }: { children: React.ReactNode; wide?: boolean }) {
+export function Modal({ children, wide = false, width }: { children: React.ReactNode; wide?: boolean; /** A CSS width, for panels wider than `wide`. */ width?: string }) {
   return (
     <div className="pointer-events-auto absolute inset-0 flex items-center justify-center bg-ink/35" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className={wide ? "w-[min(760px,92vw)]" : "w-[min(480px,92vw)]"}>{children}</div>
+      <div className={width ? undefined : wide ? "w-[min(760px,92vw)]" : "w-[min(480px,92vw)]"} style={width ? { width } : undefined}>
+        {children}
+      </div>
     </div>
   );
 }

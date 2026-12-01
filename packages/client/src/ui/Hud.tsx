@@ -170,15 +170,23 @@ export function Toasts() {
     const t = window.setInterval(() => setNow(performance.now()), 500);
     return () => window.clearInterval(t);
   }, []);
-  const live = toasts.filter((t) => now - t.at < 5200);
+  // Calendar reminders stay a little longer: they're worth reading.
+  const live = toasts.filter((t) => now - t.at < (t.open ? 9000 : 5200));
   return (
     <div className="pointer-events-none absolute left-1/2 top-[70px] flex -translate-x-1/2 flex-col items-center gap-2" aria-live="polite">
-      {live.map((t) => (
-        <div key={t.id} className="toast-anim frame frame-parchment flex items-center gap-2 px-1 py-0 text-[15px] font-semibold" style={{ borderWidth: "calc(5 * var(--px))" }}>
-          <Icon name={t.icon === "dice" ? "dice" : t.icon === "chat" ? "chat" : t.icon} size={20} />
-          <span>{t.text}</span>
-        </div>
-      ))}
+      {live.map((t) =>
+        t.open ? (
+          <button key={t.id} onClick={() => openAlmanac(t.open)} className="toast-anim frame frame-parchment pointer-events-auto flex cursor-pointer items-center gap-2 px-1 py-0 text-left font-ui text-[15px] font-semibold text-ink hover:brightness-105 focus-visible:outline-2 focus-visible:outline-gold-300" style={{ borderWidth: "calc(5 * var(--px))" }}>
+            <Icon name={t.icon} size={20} />
+            <span>{t.text}</span>
+          </button>
+        ) : (
+          <div key={t.id} className="toast-anim frame frame-parchment flex items-center gap-2 px-1 py-0 text-[15px] font-semibold" style={{ borderWidth: "calc(5 * var(--px))" }}>
+            <Icon name={t.icon === "dice" ? "dice" : t.icon === "chat" ? "chat" : t.icon} size={20} />
+            <span>{t.text}</span>
+          </div>
+        ),
+      )}
     </div>
   );
 }
