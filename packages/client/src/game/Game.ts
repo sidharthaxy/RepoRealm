@@ -427,7 +427,10 @@ export class Game {
       this.updateHud(false);
       checkLiveOffers(s, this.me);
     }
-    s.fx = s.fx.filter((f) => s.time - f.at < 3);
+    // Drop effects older than 3 s, in place.
+    let live = 0;
+    for (const f of s.fx) if (s.time - f.at < 3) s.fx[live++] = f;
+    s.fx.length = live;
   }
 
   fx(f: Omit<FxEvent, "at">): void {
@@ -544,7 +547,8 @@ export class Game {
       }
       out.set(id, v);
     }
-    for (const id of [...this.display.keys()]) if (!m.entities.has(id)) this.display.delete(id);
+    // Deleting the current key while iterating a Map is safe.
+    for (const id of this.display.keys()) if (!m.entities.has(id)) this.display.delete(id);
   }
 
   private updatePrompt(): void {
@@ -556,10 +560,14 @@ export class Game {
     if ((prev?.label ?? null) !== (next?.label ?? null)) ui().set({ prompt: next ? { label: next.label, key: "E" } : null });
   }
 
+  /** Enemies per Room, refilled each frame. */
+  private hauntCounts = new Map<string, number>();
+
   private animateHaunt(dt: number, st: WorldState = this.state): void {
     const layout = st.layout;
     if (layout.kind !== "crypt") return;
-    const counts = new Map<string, number>();
+    const counts = this.hauntCounts;
+    counts.clear();
     for (const r of layout.rooms) counts.set(r.id, 0);
     for (const e of st.entities.values()) if ((e.kind === "ghost" || e.kind === "gremlin" || e.kind === "spike") && counts.has(e.room)) counts.set(e.room, counts.get(e.room)! + 1);
     const k = Math.min(1, (dt / 1.5) * 3);

@@ -22,7 +22,7 @@ export { applyPrEvent, applyPrRun, applyCheckSuite, activeLiches, acceptsPrRuns,
 export { awardFor, recordAwards, totals, levelOf, LEVEL_XP, EMPTY_LEDGER, type FinishedWork, type XpAward, type Ledger } from "./domain/progress.ts";
 export { applyGreenPush, busiestRoom, lootChestId, rankLeaderboard, EMPTY_LOOT, type LootGrant, type LootState, type GreenPushEvent, type LeaderboardEntry } from "./domain/loot.ts";
 export { ALLIANCE_PROPOSAL_MS, checkProposal, pairTaken, proposalOpen, warRoomPool, type ProposalFacts, type WarRoomPoolFacts, type WorldAlliance } from "./domain/alliance.ts";
-export { openPool, forestCreatures, sizeFromLabels, FOREST_EPOCH_MS, type PoolFacts } from "./domain/forest.ts";
+export { openPool, forestCreatures, sizeFromLabels, type PoolFacts } from "./domain/forest.ts";
 export { applyLintRun, spikyFiles, trapsFor, MAX_TRAPS_PER_FILE, EMPTY_SPIKES, type LintFileRec, type SpikeState, type SpikeChanges, type LintRunEvent } from "./domain/spikes.ts";
 export { daylightAt, lightIsBurning, skyAlphas, formatHour, describeSky, normalizeHour, PHASE_LABEL, type Daylight, type DayPhase } from "./domain/daylight.ts";
 export { demoWorld, colorFor, foyerSettings, type WorldDef, type WorldGuild, type WorldRepo } from "./sim/world.ts";

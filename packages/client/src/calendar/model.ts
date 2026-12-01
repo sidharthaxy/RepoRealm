@@ -133,11 +133,6 @@ export function entriesOnDay(entries: readonly Entry[], day: number): Entry[] {
   return entries.filter((e) => onDay(e, day, next));
 }
 
-/** Entries between two instants (for the agenda), in order. */
-export function entriesBetween(entries: readonly Entry[], from: number, to: number): Entry[] {
-  return entries.filter((e) => (e.moment ? e.start >= from && e.start < to : e.start < to && e.end > from));
-}
-
 export interface Placed {
   entry: Entry;
   /** Minutes after local midnight (wall clock). */

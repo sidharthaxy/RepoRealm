@@ -127,9 +127,38 @@ export function propArt(p: Prop, layout: AreaLayout, state: { lit?: boolean; ope
   }
 }
 
-/** Texture cache for everything the Sprite Forge makes. */
+/** Index of a small (frame, flip) pair in a fast-path array. */
+const fi = (frame: number, flip: boolean) => frame * 2 + (flip ? 1 : 0);
+
+/**
+ * Texture cache for everything the Sprite Forge makes. The renderer asks for animated art
+ * every frame, so those lookups go through small arrays and maps first; only a miss builds
+ * the string key (and draws).
+ */
 export class Forge {
   private cache = new Map<string, SpriteArt>();
+  private fast = {
+    ch: new Map<string, Map<Pose, SpriteArt[]>>(),
+    ghost: [] as SpriteArt[],
+    gremlin: [] as SpriteArt[],
+    lich: [] as SpriteArt[],
+    fam: new Map<FamiliarPose, SpriteArt[]>(),
+    cr: new Map<CreatureSize, SpriteArt[]>(),
+    flame: new Map<FlameSize, SpriteArt[]>(),
+    spike: [] as SpriteArt[],
+    bubble: new Map<BubbleKind, SpriteArt>(),
+    voice: new Map<string, SpriteArt>(),
+    ring: [] as SpriteArt[],
+    witch: [] as SpriteArt[],
+    bat: [] as SpriteArt[],
+    text: new Map<C, Map<string, SpriteArt>>(),
+  };
+
+  private list<K>(m: Map<K, SpriteArt[]>, k: K): SpriteArt[] {
+    let a = m.get(k);
+    if (!a) m.set(k, (a = []));
+    return a;
+  }
 
   private art(key: string, make: () => { buf: PixelBuffer; ax: number; ay: number }): SpriteArt {
     const hit = this.cache.get(key);
@@ -145,51 +174,57 @@ export class Forge {
   }
 
   character(id: string, look: Look, view: View, pose: Pose, frame: number, flip: boolean): SpriteArt {
-    return this.art(`ch:${id}:${view}:${pose}:${frame}:${flip ? 1 : 0}`, () => {
+    let byPose = this.fast.ch.get(id);
+    if (!byPose) this.fast.ch.set(id, (byPose = new Map()));
+    const list = this.list(byPose, pose);
+    const k = fi(frame, flip) * 2 + (view === "back" ? 1 : 0);
+    return (list[k] ??= this.art(`ch:${id}:${view}:${pose}:${frame}:${flip ? 1 : 0}`, () => {
       const b = drawCharacter(look, view, pose, frame);
       return { buf: flip ? b.flipX() : b, ax: flip ? b.w - 1 - CHAR_AX : CHAR_AX, ay: CHAR_AY };
-    });
+    }));
   }
 
   ghost(frame: number): SpriteArt {
-    return this.art(`ghost:${frame}`, () => ghost(frame));
+    return (this.fast.ghost[frame] ??= this.art(`ghost:${frame}`, () => ghost(frame)));
   }
 
   gremlin(frame: number, flip: boolean): SpriteArt {
-    return this.art(`gremlin:${frame}:${flip}`, () => {
+    return (this.fast.gremlin[fi(frame, flip)] ??= this.art(`gremlin:${frame}:${flip}`, () => {
       const a = gremlin(frame);
       return flip ? { buf: a.buf.flipX(), ax: a.buf.w - 1 - a.ax, ay: a.ay } : a;
-    });
+    }));
   }
 
   lich(frame: number): SpriteArt {
-    return this.art(`lich:${frame}`, () => lich(frame));
+    return (this.fast.lich[frame] ??= this.art(`lich:${frame}`, () => lich(frame)));
   }
 
   familiar(frame: number, pose: FamiliarPose, flip: boolean): SpriteArt {
-    return this.art(`fam:${frame}:${pose}:${flip}`, () => {
+    return (this.list(this.fast.fam, pose)[fi(frame, flip)] ??= this.art(`fam:${frame}:${pose}:${flip}`, () => {
       const a = familiar(frame, pose);
       return flip ? { buf: a.buf.flipX(), ax: a.buf.w - 1 - a.ax, ay: a.ay } : a;
-    });
+    }));
   }
 
   creature(size: CreatureSize, frame: number, flip: boolean): SpriteArt {
-    return this.art(`cr:${size}:${frame}:${flip}`, () => {
+    return (this.list(this.fast.cr, size)[fi(frame, flip)] ??= this.art(`cr:${size}:${frame}:${flip}`, () => {
       const a = creature(size, frame);
       return flip ? { buf: a.buf.flipX(), ax: a.buf.w - 1 - a.ax, ay: a.ay } : a;
-    });
+    }));
   }
 
   flame(size: FlameSize, frame: number): SpriteArt {
-    return this.art(`flame:${size}:${frame}`, () => flame(size, frame));
+    return (this.list(this.fast.flame, size)[frame] ??= this.art(`flame:${size}:${frame}`, () => flame(size, frame)));
   }
 
   spike(stage: number): SpriteArt {
-    return this.art(`spike:${stage}`, () => spikeTrap(stage));
+    return (this.fast.spike[stage] ??= this.art(`spike:${stage}`, () => spikeTrap(stage)));
   }
 
   bubble(kind: BubbleKind): SpriteArt {
-    return this.art(`bubble:${kind}`, () => bubble(kind));
+    let a = this.fast.bubble.get(kind);
+    if (!a) this.fast.bubble.set(kind, (a = this.art(`bubble:${kind}`, () => bubble(kind))));
+    return a;
   }
 
   busyBadge(): SpriteArt {
@@ -201,6 +236,12 @@ export class Forge {
    * waves while they speak, or crossed out in red while muted. Anchored at its bottom centre.
    */
   voiceBadge(kind: "speaking" | "muted"): SpriteArt {
+    let a = this.fast.voice.get(kind);
+    if (!a) this.fast.voice.set(kind, (a = this.drawVoiceBadge(kind)));
+    return a;
+  }
+
+  private drawVoiceBadge(kind: "speaking" | "muted"): SpriteArt {
     return this.art(`voice:${kind}`, () => {
       const b = new PixelBuffer(13, 10);
       b.rect(5, 1, 3, 5, P.iron[5]!);
@@ -237,18 +278,18 @@ export class Forge {
   }
 
   ring(frame: number): SpriteArt {
-    return this.art(`ring:${frame}`, () => ring(frame));
+    return (this.fast.ring[frame] ??= this.art(`ring:${frame}`, () => ring(frame)));
   }
 
   witchFlying(frame: number, flip: boolean): SpriteArt {
-    return this.art(`witchfly:${frame}:${flip}`, () => {
+    return (this.fast.witch[fi(frame, flip)] ??= this.art(`witchfly:${frame}:${flip}`, () => {
       const a = witchFlying(frame);
       return flip ? { buf: a.buf.flipX(), ax: a.buf.w - 1 - a.ax, ay: a.ay } : a;
-    });
+    }));
   }
 
   bat(frame: number): SpriteArt {
-    return this.art(`bat:${frame}`, () => bat(frame));
+    return (this.fast.bat[frame] ??= this.art(`bat:${frame}`, () => bat(frame)));
   }
 
   heroArrow(): SpriteArt {
@@ -260,10 +301,18 @@ export class Forge {
   }
 
   text(str: string, color: C = P.glint): SpriteArt {
-    return this.art(`txt:${color}:${str}`, () => {
-      const b = pixelText(str, color);
-      return { buf: b, ax: Math.floor(b.w / 2), ay: b.h };
-    });
+    let byStr = this.fast.text.get(color);
+    if (!byStr) this.fast.text.set(color, (byStr = new Map()));
+    let a = byStr.get(str);
+    if (!a)
+      byStr.set(
+        str,
+        (a = this.art(`txt:${color}:${str}`, () => {
+          const b = pixelText(str, color);
+          return { buf: b, ax: Math.floor(b.w / 2), ay: b.h };
+        })),
+      );
+    return a;
   }
 
   prop(key: string, make: () => Art | null): SpriteArt | null {

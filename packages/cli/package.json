@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "rr: report test and lint runs to RepoRealm",
+  "description": "rr: report test and lint runs to RepoRealm, run a Kiro Familiar (rr familiar), and stream a terminal (rr stream)",
   "bin": {
     "rr": "./bin/rr.mjs"
   },

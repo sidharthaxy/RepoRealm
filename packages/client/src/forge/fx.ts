@@ -220,10 +220,3 @@ export function fogTexture(size = 64): HTMLCanvasElement {
   ctx.fillRect(0, 0, size, size);
   return c;
 }
-
-/** One pixel of white for particles and bars. */
-export function dot(): PixelBuffer {
-  const b = new PixelBuffer(1, 1);
-  b.set(0, 0, P.glint);
-  return b;
-}

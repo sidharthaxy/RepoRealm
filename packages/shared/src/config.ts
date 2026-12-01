@@ -65,7 +65,6 @@ export const CONFIG = {
   openLabels: ["good first issue", "help wanted"],
 
   permissionTimeoutMs: 120_000,
-  familiarIdleMs: 10 * 60_000,
 
   cycleSecondsPerDay: 240,
 

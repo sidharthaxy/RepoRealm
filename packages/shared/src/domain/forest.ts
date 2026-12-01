@@ -47,11 +47,9 @@ export function openPool(f: PoolFacts): PoolItem[] {
   return out.sort((a, b) => (a.itemKey < b.itemKey ? -1 : a.itemKey > b.itemKey ? 1 : 0));
 }
 
-export const FOREST_EPOCH_MS = 10 * 60_000;
-
 /**
  * Which pool items roam the Forest now: at most `max`, chosen by a hash of the Guild, the
- * 10-minute epoch, and the item, so everyone sees the same Creatures and they change
+ * epoch (`CONFIG.forestEpochMs`, 10 minutes), and the item, so everyone sees the same Creatures and they change
  * slowly. During a Blood_Moon_Hunt every item appears (`all`).
  */
 export function forestCreatures(pool: readonly PoolItem[], guildId: string, epoch: number, max: number, all = false): PoolItem[] {

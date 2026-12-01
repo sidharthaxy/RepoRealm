@@ -1,4 +1,4 @@
-import { JACK_VARIANTS, REPO_COLORS, type AreaLayout, type DayPhase, type Prop, type Theme } from "@reporealm/shared";
+import { JACK_VARIANTS, type AreaLayout, type DayPhase, type Prop, type Theme } from "@reporealm/shared";
 import { isoX, isoY } from "../forge/iso.ts";
 import { surfaceHeight } from "../forge/index.ts";
 
@@ -39,12 +39,15 @@ const at = (i: number, j: number, z: number) => ({ px: isoX(i, j), py: isoY(i, j
 
 export type PhaseColors = Record<DayPhase, number>;
 
+/** The sky phases in blend order (blended every frame, so not a fresh array each call). */
+const PHASES: readonly DayPhase[] = ["night", "dawn", "day", "dusk"];
+
 /** Blend per-phase colours by the sky weights (which sum to 1). */
 export function blendColor(w: Record<DayPhase, number>, c: PhaseColors): number {
   let r = 0;
   let g = 0;
   let b = 0;
-  for (const p of ["night", "dawn", "day", "dusk"] as DayPhase[]) {
+  for (const p of PHASES) {
     const k = w[p];
     if (!k) continue;
     r += ((c[p] >> 16) & 255) * k;
@@ -85,7 +88,7 @@ export function ambientFor(theme: Theme, daylit: boolean, w: Record<DayPhase, nu
 
 export function forestVoid(w: Record<DayPhase, number>): [number, number, number, number] {
   const out: [number, number, number, number] = [0, 0, 0, 1];
-  for (const p of ["night", "dawn", "day", "dusk"] as DayPhase[]) for (let k = 0; k < 3; k++) out[k] += FOREST_VOID[p][k]! * w[p];
+  for (const p of PHASES) for (let k = 0; k < 3; k++) out[k] += FOREST_VOID[p][k]! * w[p];
   return out;
 }
 
@@ -201,8 +204,4 @@ function lightsForProp(layout: AreaLayout, p: Prop, add: (l: Omit<LightDef, "see
 
 function fxAt(i: number, j: number, z: number): { fx: number; fy: number } {
   return { fx: isoX(i, j), fy: isoY(i, j, z) };
-}
-
-export function repoColor(repo: string): number {
-  return parseInt((REPO_COLORS[repo] ?? "#4aa0ff").slice(1), 16);
 }

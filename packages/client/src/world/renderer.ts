@@ -1,4 +1,4 @@
-import type { AreaLayout, DayPhase, Prop } from "@reporealm/shared";
+import type { Appearance, AreaLayout, DayPhase, Prop } from "@reporealm/shared";
 import { daylightAt, hashString, JACK_VARIANTS, lightIsBurning, skyAlphas } from "@reporealm/shared";
 import type { SkyKind } from "../forge/decals.ts";
 import { Application, ColorMatrixFilter, Container, Graphics, Rectangle, RenderTexture, Sprite, Texture } from "pixi.js";
@@ -7,9 +7,9 @@ import { Forge, fogTexture, lightTexture, propArt, toTexture, type SpriteArt } f
 import { HH, HW, isoX, isoY } from "../forge/iso.ts";
 import { P } from "../forge/palette.ts";
 import { hex } from "../forge/color.ts";
-import { ambientFor, AMBIENT, blendColor, FLAME_KINDS, forestVoid, hasDaylight, layoutLights, WINDOW_LIGHT, type LightDef } from "./lights.ts";
+import { ambientFor, AMBIENT, blendColor, FLAME_KINDS, forestVoid, hasDaylight, layoutLights, WINDOW_LIGHT, type LightDef, type PhaseColors } from "./lights.ts";
 import type { Entity, FxEvent, WorldState } from "./model.ts";
-import { lookFor, POSE_FRAMES } from "../forge/characters.ts";
+import { lookFor, POSE_FRAMES, type Look } from "../forge/characters.ts";
 import type { FamiliarPose } from "../forge/monsters.ts";
 
 const NATIVE_W = 480;
@@ -41,7 +41,18 @@ interface EntityView {
   voiceKind?: string;
   ring?: Sprite;
   seed: number;
+  /** The frame this view was last drawn in (views not drawn this frame are removed). */
+  stamp: number;
+  nameColor?: number;
 }
+
+/** A name tag in `declutterNames`. */
+type Tag = Sprite & { wx?: number; wy?: number; dy?: number };
+const byDepth = (a: Tag, b: Tag) => b.wy! - a.wy!;
+
+/** Clear colour of the scene pass outside the forest. */
+const SCENE_CLEAR: [number, number, number, number] = [0.043, 0.039, 0.063, 1];
+const LIGHT_CLEAR: [number, number, number, number] = [0, 0, 0, 1];
 
 interface Particle {
   s: Sprite;
@@ -108,6 +119,8 @@ export class IsoRenderer {
   private layout: AreaLayout | null = null;
   private props: PropView[] = [];
   private occluders: Occluder[] = [];
+  /** Wall blocks and props: they never move, so the ones off screen are skipped each frame. */
+  private statics: Sprite[] = [];
   private lights: LightDef[] = [];
   private lightSprites: Sprite[] = [];
   private glowSprites: Sprite[] = [];
@@ -117,6 +130,7 @@ export class IsoRenderer {
   private fog: { s: Sprite; x: number; y: number; room?: string; drift: number; base: number }[] = [];
   private entities = new Map<string, EntityView>();
   private particles: Particle[] = [];
+  private particlePool: Sprite[] = [];
   private floaters: Floater[] = [];
   private seenFx = new WeakSet<FxEvent>();
   /** Props whose art changes when their light goes on or off (torches, lanterns, hut windows, jack-o'-lanterns). */
@@ -234,6 +248,7 @@ export class IsoRenderer {
     this.glowSprites = [];
     this.props = [];
     this.occluders = [];
+    this.statics = [];
     this.flames = [];
     this.overlays = [];
     this.staticLabels = [];
@@ -280,6 +295,7 @@ export class IsoRenderer {
         s.position.set(Math.round(isoX(i, j) - a.ax), Math.round(isoY(i, j) - a.ay));
         s.zIndex = z;
         this.objects.addChild(s);
+        this.statics.push(s);
         if (layout.wallH[j * layout.w + i]! > 20) this.occluders.push({ s, z, rect: { x: s.x, y: s.y, w: a.buf.w, h: a.buf.h } });
       }
 
@@ -421,6 +437,7 @@ export class IsoRenderer {
     const tall = ["tree", "pine", "deadtree", "pillar", "hut", "board", "waystone", "candelabra", "lantern"].includes(p.kind);
     const view: PropView = { sprites, prop: p, tall, z };
     this.props.push(view);
+    for (const s of sprites) this.statics.push(s);
     if (tall) for (const s of sprites) this.occluders.push({ s, z, rect: { x: s.x, y: s.y, w: art.w, h: art.h } });
     if (this.isSwitchable(p)) this.switchProps.set(p.id, { view, lit });
     if (p.kind === "vault") this.vaultViews.push(view);
@@ -433,20 +450,46 @@ export class IsoRenderer {
   /** Crypt torches follow Room health; everything else burns unless daylight has put it out. */
   private propLit(p: Prop, state: WorldState): boolean {
     if (p.kind === "torch") return (state.haunt.get(p.room ?? "") ?? 0) < 0.5;
-    return lightIsBurning(this.sun, p.id);
+    return this.burning(p.id);
   }
 
   /** Whether a static light is shining right now. */
   private lightOn(l: LightDef, state: WorldState): boolean {
     if (l.kind === "torch" && l.room !== undefined) return (state.haunt.get(l.room) ?? 0) < 0.5;
     if (!FLAME_KINDS.has(l.kind)) return true;
-    return lightIsBurning(this.sun, l.propId ?? `light:${l.seed}`);
+    return this.burning(l.propId ?? (this.seedKeys[l.seed] ??= `light:${l.seed}`));
+  }
+
+  private seedKeys: string[] = [];
+
+  /** `lightIsBurning` for the current sun, remembered per key until the sun moves (it hashes the key). */
+  private burnSun = -1;
+  private burnCache = new Map<string, boolean>();
+
+  private burning(key: string): boolean {
+    if (this.sun !== this.burnSun) {
+      this.burnSun = this.sun;
+      this.burnCache.clear();
+    }
+    let on = this.burnCache.get(key);
+    if (on === undefined) this.burnCache.set(key, (on = lightIsBurning(this.sun, key)));
+    return on;
+  }
+
+  /** The daylight palette of an untethered fill light, made once per colour. */
+  private fillPalettes = new Map<number, PhaseColors>();
+
+  private daylitFill(color: number): PhaseColors {
+    let p = this.fillPalettes.get(color);
+    if (!p) this.fillPalettes.set(color, (p = { night: color, dawn: 0xffd8c0, day: 0xfff4e4, dusk: 0xffb890 }));
+    return p;
   }
 
   private refreshProp(view: PropView, state: WorldState): void {
     for (const s of view.sprites) s.destroy();
     this.props = this.props.filter((v) => v !== view);
     this.occluders = this.occluders.filter((o) => !view.sprites.includes(o.s));
+    this.statics = this.statics.filter((s) => !view.sprites.includes(s));
     this.addProp(view.prop, state);
   }
 
@@ -463,7 +506,7 @@ export class IsoRenderer {
     const body = new Sprite(Texture.EMPTY);
     root.addChild(shadow, body);
     this.objects.addChild(root);
-    v = { root, body, shadow, seed: hashString(e.id) % 1000 };
+    v = { root, body, shadow, seed: hashString(e.id) % 1000, stamp: 0 };
     this.entities.set(e.id, v);
     return v;
   }
@@ -473,16 +516,26 @@ export class IsoRenderer {
     v.body.position.set(-art.ax, -art.ay + Math.round(dy));
   }
 
+  /** Looks by Appearance object: appearances are replaced, never edited, so this skips `lookFor`'s string key every frame. */
+  private looks = new WeakMap<Appearance, Look>();
+  private frameNo = 0;
+
+  private lookOf(a: Appearance): Look {
+    let look = this.looks.get(a);
+    if (!look) this.looks.set(a, (look = lookFor(a)));
+    return look;
+  }
+
   private syncEntities(state: WorldState): void {
     const t = state.time;
     // Busy times are wall-clock epoch ms, so they are read against this viewer's own clock.
     const wall = Date.now();
-    const seen = new Set<string>();
+    const frameNo = ++this.frameNo;
     const me = state.entities.get(state.selfId);
     const near = (e: Entity, r: number) => !!me && Math.hypot(e.x - me.x, e.y - me.y) < r;
     for (const e of state.entities.values()) {
-      seen.add(e.id);
       const v = this.entityView(e);
+      v.stamp = frameNo;
       const px = Math.round(isoX(e.x, e.y));
       const py = Math.round(isoY(e.x, e.y));
       v.root.position.set(px, py);
@@ -497,7 +550,7 @@ export class IsoRenderer {
           const frames = POSE_FRAMES[e.pose];
           const fps = e.pose === "walk" ? 8 : e.pose === "idle" ? 1.6 : e.pose === "sit" ? 1.2 : 6;
           const frame = Math.floor(t * fps + v.seed) % frames;
-          this.setBody(v, this.forge.character(e.id, lookFor(e.appearance), e.view, e.pose, frame, e.flip));
+          this.setBody(v, this.forge.character(e.id, this.lookOf(e.appearance), e.view, e.pose, frame, e.flip));
           label = this.showNames && e.kind === "npc" && (near(e, 2.8) || state.highlight === e.id) ? e.name : undefined;
           labelColor = P.glint;
           v.shadow.visible = e.pose !== "sit";
@@ -603,7 +656,7 @@ export class IsoRenderer {
       }
     }
     for (const [id, v] of this.entities) {
-      if (seen.has(id)) continue;
+      if (v.stamp === frameNo) continue;
       v.root.destroy({ children: true });
       v.name?.destroy();
       v.bubble?.destroy();
@@ -674,12 +727,13 @@ export class IsoRenderer {
       if (v.name) v.name.visible = false;
       return;
     }
-    if (!v.name || v.nameText !== `${color}:${text}`) {
+    if (!v.name || v.nameText !== text || v.nameColor !== color) {
       v.name?.destroy();
       const art = this.forge.text(text, color);
       v.name = new Sprite(art.tex);
       v.name.anchor.set(0.5, 1);
-      v.nameText = `${color}:${text}`;
+      v.nameText = text;
+      v.nameColor = color;
       this.labelLayer.addChild(v.name);
     }
     v.name.visible = true;
@@ -728,10 +782,12 @@ export class IsoRenderer {
   private spawnParticle(x: number, y: number, vx: number, vy: number, life: number, color: number, size = 1, opts: { layer?: Container; gravity?: number } = {}): void {
     if (this.reducedEffects && this.particles.length > 40) return;
     if (this.particles.length > 260) return;
-    const s = new Sprite(Texture.WHITE);
+    // Spent particle sprites are kept for reuse rather than destroyed and made again.
+    const s = this.particlePool.pop() ?? new Sprite(Texture.WHITE);
     s.width = size;
     s.height = size;
     s.tint = color;
+    s.alpha = 1;
     (opts.layer ?? this.glowLayer).addChild(s);
     this.particles.push({ s, x, y, vx, vy, life, max: life, fade: true, g: opts.gravity ?? 6 });
   }
@@ -805,7 +861,7 @@ export class IsoRenderer {
     // Time of day: only Areas that daylight reaches follow the sun; elsewhere it stays night.
     const dl = daylightAt(state.hour);
     this.sun = this.daylit ? dl.sun : 0;
-    for (const [, sv] of this.switchProps) {
+    for (const sv of this.switchProps.values()) {
       const lit = this.propLit(sv.view.prop, state);
       if (lit !== sv.lit) this.refreshProp(sv.view, state);
     }
@@ -839,6 +895,15 @@ export class IsoRenderer {
     const zoom = this.zoom;
     this.view.position.set(Math.round((-fx - 1) * zoom * this.dpr) / this.dpr, Math.round((-fy - 1) * zoom * this.dpr) / this.dpr);
 
+    // Skip static sprites wholly outside the scene texture (they would draw no pixels).
+    const rtW = this.viewW + 2;
+    const rtH = this.viewH + 2;
+    for (const s of this.statics) {
+      const x = s.x + ox;
+      const y = s.y + oy;
+      s.renderable = x < rtW && y < rtH && x + s.texture.width > 0 && y + s.texture.height > 0;
+    }
+
     // Occluders in front of the player fade out.
     if (self) {
       const sx = isoX(self.x, self.y);
@@ -861,8 +926,9 @@ export class IsoRenderer {
     }
 
     // Room health drives fills, torches, and fog.
-    const hauntOf = (room?: string) => (room === undefined ? 0 : state.haunt.get(room) ?? 0);
-    this.lights.forEach((l, k) => {
+    const haunt = state.haunt;
+    for (let k = 0; k < this.lights.length; k++) {
+      const l = this.lights[k]!;
       const ls = this.lightSprites[k]!;
       const gs = this.glowSprites[k]!;
       let alpha = l.alpha;
@@ -887,10 +953,10 @@ export class IsoRenderer {
         alpha *= 1 + dl.sun * 1.1;
         radius *= 1 + dl.sun * 0.45;
       } else if (l.kind === "fill" && l.room === undefined && this.daylit) {
-        tint = blendColor(dl.weights, { night: l.color, dawn: 0xffd8c0, day: 0xfff4e4, dusk: 0xffb890 });
+        tint = blendColor(dl.weights, this.daylitFill(l.color));
       }
       if (l.room !== undefined && l.kind === "fill") {
-        const h = hauntOf(l.room);
+        const h = haunt.get(l.room) ?? 0;
         alpha *= 1 - h * 0.85;
         if (h > 0.5) tint = 0x7ac0a0;
       }
@@ -904,12 +970,10 @@ export class IsoRenderer {
         gs.scale.set((radius * 0.7) / 128);
         gs.alpha = (l.glow ?? 0) * (0.85 + flick * 0.15) * (alpha / l.alpha);
       }
-    });
+    }
     for (const f of this.flames) {
       f.s.visible = this.lightOn(f.light, state);
-      const frame = Math.floor(t * 10 + f.light.seed) % 6;
-      const art = this.forge.flame(f.size, frame);
-      f.s.texture = art.tex;
+      f.s.texture = this.forge.flame(f.size, Math.floor(t * 10 + f.light.seed) % 6).tex;
     }
 
     // Embers rising from big fires; a thin curl of smoke from cold ones.
@@ -939,39 +1003,24 @@ export class IsoRenderer {
     }
 
     // Dynamic lights for magical entities.
-    const dyn: { x: number; y: number; r: number; c: number; a: number }[] = [];
+    let nDyn = 0;
     for (const e of state.entities.values()) {
       const x = isoX(e.x, e.y);
       const y = isoY(e.x, e.y);
-      if (e.kind === "ghost") dyn.push({ x, y: y - 10, r: 40, c: 0x9ad8e8, a: 0.55 });
-      else if (e.kind === "familiar") dyn.push({ x, y: y - 14, r: 56, c: 0x9046ff, a: 0.8 });
-      else if (e.kind === "lich") dyn.push({ x, y: y - 30, r: 90, c: 0xb050e0, a: 0.7 });
-      else if (e.kind === "creature" && e.size === "M") dyn.push({ x, y: y - 10, r: 34, c: 0xff8a30, a: 0.6 });
+      if (e.kind === "ghost") this.dynLight(nDyn++, x + ox, y - 10 + oy, 40, 0x9ad8e8, 0.55);
+      else if (e.kind === "familiar") this.dynLight(nDyn++, x + ox, y - 14 + oy, 56, 0x9046ff, 0.8);
+      else if (e.kind === "lich") this.dynLight(nDyn++, x + ox, y - 30 + oy, 90, 0xb050e0, 0.7);
+      else if (e.kind === "creature" && e.size === "M") this.dynLight(nDyn++, x + ox, y - 10 + oy, 34, 0xff8a30, 0.6);
       // A Loot_Buff's golden aura, gently pulsing (Requirement 30.2).
-      else if ((e.kind === "player" || e.kind === "npc") && e.buff === "loot" && (e.buffUntil ?? 0) > state.time) dyn.push({ x, y: y - 14, r: 54, c: 0xffc840, a: 0.6 + Math.sin(t * 3) * 0.15 });
-      else if (e.kind === "player") dyn.push({ x, y: y - 14, r: 46, c: 0xffe0b0, a: 0.28 });
+      else if ((e.kind === "player" || e.kind === "npc") && e.buff === "loot" && (e.buffUntil ?? 0) > state.time) this.dynLight(nDyn++, x + ox, y - 14 + oy, 54, 0xffc840, 0.6 + Math.sin(t * 3) * 0.15);
+      else if (e.kind === "player") this.dynLight(nDyn++, x + ox, y - 14 + oy, 46, 0xffe0b0, 0.28);
     }
-    while (this.dynSprites.length < dyn.length) {
-      const s = new Sprite(this.lightTex);
-      s.anchor.set(0.5);
-      s.blendMode = "add";
-      this.lightLayer.addChild(s);
-      this.dynSprites.push(s);
-    }
-    this.dynSprites.forEach((s, k) => {
-      const d = dyn[k];
-      s.visible = !!d;
-      if (!d) return;
-      s.position.set(Math.round(d.x + ox), Math.round(d.y + oy));
-      s.scale.set((d.r * 2) / 128);
-      s.tint = d.c;
-      s.alpha = d.a;
-    });
+    for (let k = nDyn; k < this.dynSprites.length; k++) this.dynSprites[k]!.visible = false;
 
     // Fog drift.
     for (const f of this.fog) {
       // Haunted Rooms fill with fog; the forest mist thins out in daylight.
-      const h = f.room !== undefined ? hauntOf(f.room) : 1 - this.sun * 0.75;
+      const h = f.room !== undefined ? haunt.get(f.room) ?? 0 : 1 - this.sun * 0.75;
       const target = this.reducedEffects ? 0 : f.base * h;
       f.s.alpha += (target - f.s.alpha) * Math.min(1, dt * 2);
       f.s.visible = f.s.alpha > 0.01;
@@ -979,30 +1028,43 @@ export class IsoRenderer {
     }
 
     // Particles and floating text.
-    this.particles = this.particles.filter((p) => {
+    // Compacted in place: no new arrays each frame.
+    const wx = this.world.x;
+    const wy = this.world.y;
+    const ps = this.particles;
+    let live = 0;
+    for (let k = 0; k < ps.length; k++) {
+      const p = ps[k]!;
       p.life -= dt;
       if (p.life <= 0) {
-        p.s.destroy();
-        return false;
+        p.s.removeFromParent();
+        if (this.particlePool.length < 300) this.particlePool.push(p.s);
+        else p.s.destroy();
+        continue;
       }
       p.vy += p.g * dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.s.position.set(Math.round(p.x + this.world.x), Math.round(p.y + this.world.y));
+      p.s.position.set(Math.round(p.x + wx), Math.round(p.y + wy));
       p.s.alpha = p.fade ? Math.min(1, p.life / p.max * 1.5) : 1;
-      return true;
-    });
-    this.floaters = this.floaters.filter((f) => {
+      ps[live++] = p;
+    }
+    ps.length = live;
+    const fl = this.floaters;
+    live = 0;
+    for (let k = 0; k < fl.length; k++) {
+      const f = fl[k]!;
       f.life -= dt;
       if (f.life <= 0) {
         f.s.destroy();
-        return false;
+        continue;
       }
       f.y -= dt * 14;
-      f.s.position.set(Math.round(f.x + this.world.x), Math.round(f.y + this.world.y));
+      f.s.position.set(Math.round(f.x + wx), Math.round(f.y + wy));
       f.s.alpha = Math.min(1, f.life * 1.5);
-      return true;
-    });
+      fl[live++] = f;
+    }
+    fl.length = live;
 
     // Labels follow the world offset.
     for (const l of this.staticLabels) {
@@ -1024,12 +1086,30 @@ export class IsoRenderer {
     this.ambient.width = this.viewW + 2;
     this.ambient.height = this.viewH + 2;
     this.ambient.tint = this.bloodMoon && layout.theme === "forest" ? 0x9a2a3a : ambientFor(layout.theme, this.daylit, dl.weights);
-    const clearColor = layout.theme === "forest" ? forestVoid(dl.weights) : ([0.043, 0.039, 0.063, 1] as [number, number, number, number]);
+    const clearColor = layout.theme === "forest" ? forestVoid(dl.weights) : SCENE_CLEAR;
     this.app.renderer.render({ container: this.world, target: this.sceneRT, clear: true, clearColor });
-    this.app.renderer.render({ container: this.lightLayer, target: this.lightRT, clear: true, clearColor: [0, 0, 0, 1] });
+    this.app.renderer.render({ container: this.lightLayer, target: this.lightRT, clear: true, clearColor: LIGHT_CLEAR });
   }
 
   private dynSprites: Sprite[] = [];
+
+  /** Light sprite k of this frame's dynamic lights, at lightmap pixel (x, y), made on first use. */
+  private dynLight(k: number, x: number, y: number, r: number, c: number, a: number): void {
+    let s = this.dynSprites[k];
+    if (!s) {
+      s = new Sprite(this.lightTex);
+      s.anchor.set(0.5);
+      s.blendMode = "add";
+      this.lightLayer.addChild(s);
+      this.dynSprites.push(s);
+    }
+    s.visible = true;
+    s.position.set(Math.round(x), Math.round(y));
+    s.scale.set((r * 2) / 128);
+    s.tint = c;
+    s.alpha = a;
+  }
+
   private flyers: { s: Sprite; kind: "witch" | "bat" | "shadow"; k: number }[] = [];
 
   /**
@@ -1094,15 +1174,20 @@ export class IsoRenderer {
    * Stop name tags from overlapping. The label nearest the camera keeps its place;
    * any label that collides with one already placed moves up a line.
    */
+  private tagBuf: Tag[] = [];
+  /** Placed tag boxes, four numbers each (x0, x1, y0, y1). */
+  private placedBuf: number[] = [];
+
   private declutterNames(): void {
-    type Tag = Sprite & { wx?: number; wy?: number; dy?: number };
-    const tags: Tag[] = [];
+    const tags = this.tagBuf;
+    tags.length = 0;
     for (const v of this.entities.values()) {
       const n = v.name as Tag | undefined;
       if (n && n.visible && n.wx !== undefined && n.wy !== undefined) tags.push(n);
     }
-    tags.sort((a, b) => b.wy! - a.wy!);
-    const placed: { x0: number; x1: number; y0: number; y1: number }[] = [];
+    tags.sort(byDepth);
+    const placed = this.placedBuf;
+    placed.length = 0;
     for (const tag of tags) {
       const w = tag.texture.width;
       const h = tag.texture.height;
@@ -1112,13 +1197,15 @@ export class IsoRenderer {
       for (let tries = 0; tries < 6; tries++) {
         const y0 = tag.wy! + dy - h;
         const y1 = tag.wy! + dy;
-        const hit = placed.some((p) => x0 < p.x1 && x1 > p.x0 && y0 < p.y1 && y1 > p.y0);
+        let hit = false;
+        for (let k = 0; k < placed.length && !hit; k += 4) hit = x0 < placed[k + 1]! && x1 > placed[k]! && y0 < placed[k + 3]! && y1 > placed[k + 2]!;
         if (!hit) break;
         dy -= h + 1;
       }
       tag.dy = dy;
-      placed.push({ x0, x1, y0: tag.wy! + dy - h, y1: tag.wy! + dy });
+      placed.push(x0, x1, tag.wy! + dy - h, tag.wy! + dy);
     }
+    tags.length = 0;
   }
 
   /** Convert a pointer position (CSS pixels in the host) to world tile coordinates. */

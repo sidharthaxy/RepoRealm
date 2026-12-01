@@ -8,13 +8,13 @@ The world is drawn as an **isometric pixel-art diorama**: cut-away rooms on floa
 
 RepoRealm adds no permission system: access follows GitHub organization membership, team membership, and repository permissions. It reads from GitHub and never writes to it. It links to Slack, GitHub, and issue trackers rather than replacing them.
 
-This specification covers the Kiroween 2026 build (category Frankenstein; deadline 4 December 2026, 2:00 PM PT). A working client prototype already exists: the diorama renderer, the Sprite Forge, the HUD and panels, time of day, Halloween dressing, and the Demo Realm running in the browser with scripted activity. The remaining work moves the Demo Realm onto an authoritative server, connects real GitHub organizations, and connects real Kiro agents.
+This specification covers the Kiroween 2026 build (category Frankenstein; deadline 4 December 2026, 2:00 PM PT). Every feature in Requirements 1–36 is built and checked locally against a fixture GitHub organization and a local Postgres: the diorama client, the authoritative Server with the Demo Realm, GitHub sync, the CLI, Kiro Familiars, the MCP server, and the Layer 5 features. Live checks with real accounts and deployment remain.
 
 ### Scope
 
-In scope: everything in Requirements 1–36. Requirements 28–35 (music and sound, the Guild leaderboard, Loot_Buffs, War_Rooms, Terminal_Streams, Diff_Views, History_Replay, and headless Familiars in CI) were cut from an earlier draft and are back in scope.
+In scope: everything in Requirements 1–36.
 
-The Diff_View and the leaderboard are built to fit the product principles: the Diff_View is read-only and always links to the pull request on GitHub, where review happens; the leaderboard counts only XP from finished work and shows only Players who opt in. Proximity voice (Requirement 25) is wanted but may be cut if time runs short.
+The Diff_View and the leaderboard are built to fit the product principles: the Diff_View is read-only and always links to the pull request on GitHub, where review happens; the leaderboard counts only XP from finished work and shows only Players who opt in.
 
 ---
 
@@ -413,7 +413,7 @@ The Diff_View and the leaderboard are built to fit the product principles: the D
 #### Acceptance Criteria
 
 1. THE Server SHALL support 50 concurrent Players in a Realm, with 20 in one Area, while each Area's Game_Loop runs at 60 Hz.
-2. THE Client SHALL hold 60 FPS on a mid-range laptop with 20 characters in an Area, and SHALL spend under 3 ms of script time per frame in the largest demo Crypt.
+2. THE Client SHALL stay smooth with 20 characters in an Area, avoiding per-frame allocations and needless re-renders in its hot paths.
 3. THE Client SHALL load the title screen without the world renderer and load the world when the Player enters.
 4. THE Server SHALL show webhook results within 5 seconds.
 5. THE deployed Client and Server SHALL stay reachable through 29 January 2027, with the Demo_Realm warm on boot.

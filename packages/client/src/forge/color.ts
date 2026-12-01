@@ -33,10 +33,6 @@ export function alpha(c: C, a: number): C {
   return ((c & 0x00ffffff) | (Math.round(a) << 24)) >>> 0;
 }
 
-export function toHex(c: C): string {
-  return `#${[R(c), G(c), B(c)].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
-}
-
 export type Ramp = C[];
 
 export function ramp(...hexes: string[]): Ramp {

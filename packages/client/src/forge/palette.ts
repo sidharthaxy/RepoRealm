@@ -41,5 +41,3 @@ export const P = {
   moss: ramp("#141e10", "#22341a", "#344a22", "#4a6230"),
   snow: ramp("#8a9ab8", "#c0cce0", "#eef2fa"),
 } as const;
-
-export type MaterialRamp = keyof typeof P;

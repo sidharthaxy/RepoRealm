@@ -1,4 +1,4 @@
-import { daylightAt, describeSky, RESIDENTS, type Zone } from "@reporealm/shared";
+import { daylightAt, describeSky, RESIDENTS, type Prop, type Zone } from "@reporealm/shared";
 import { openAlmanac } from "../calendar/index.ts";
 import { useUi } from "../store/ui.ts";
 import type { CharacterEntity, Entity } from "../world/model.ts";
@@ -65,37 +65,51 @@ function inZone(z: Zone, x: number, y: number, pad: number): boolean {
 /** The nearest thing the Player can act on, and what E does. Prompts are computed locally; effects go to the host. */
 export function describePrompt(game: Game, me: CharacterEntity): Interaction | null {
   const s = game.state;
-  let best: { d: number; it: Interaction } | null = null;
+  // This runs every frame: find the winner first, and make its Interaction only once.
+  let bestE: Entity | null = null;
+  let bestLabel = "";
+  let bestD = Infinity;
   for (const e of s.entities.values()) {
     if (e.id === me.id || e.kind === "familiar") continue;
     const reach = e.kind === "lich" ? 2.6 : 1.6;
     const d = Math.hypot(e.x - me.x, e.y - me.y);
     if (d > reach) continue;
+    if (bestE && d >= bestD) continue;
     const label = entityLabel(e);
     if (!label) continue;
-    if (!best || d < best.d) best = { d, it: { label, run: () => runEntity(game, e) } };
+    bestE = e;
+    bestLabel = label;
+    bestD = d;
   }
-  if (best) return best.it;
+  if (bestE) {
+    const e = bestE;
+    return { label: bestLabel, run: () => runEntity(game, e) };
+  }
   // Pillars (big files) and Gravestones (stale files) in a Crypt: E shows the file and its latest change (Requirement 33).
   if (game.areaId.startsWith("crypt:")) {
-    const repo = game.areaId.slice(6);
-    let near: { d: number; it: Interaction } | null = null;
+    let near: Prop | null = null;
+    let nearD = Infinity;
     for (const p of s.layout.props) {
       if ((p.kind !== "pillar" && p.kind !== "grave") || !p.path) continue;
       const d = Math.hypot(p.i + 0.5 - me.x, p.j + 0.5 - me.y);
-      if (d > 1.6 || (near && near.d <= d)) continue;
-      const path = p.path;
-      const prop = p.kind;
-      near = { d, it: { label: prop === "pillar" ? `Inspect the Pillar · ${p.label ?? path}` : `Read the Gravestone · ${p.label ?? path}`, run: () => ui().set({ panel: { kind: "file", repo, path, prop } }) } };
+      if (d > 1.6 || (near && nearD <= d)) continue;
+      near = p;
+      nearD = d;
     }
-    if (near) return near.it;
+    if (near) {
+      const repo = game.areaId.slice(6);
+      const path = near.path!;
+      const prop = near.kind as "pillar" | "grave";
+      return { label: prop === "pillar" ? `Inspect the Pillar · ${near.label ?? path}` : `Read the Gravestone · ${near.label ?? path}`, run: () => ui().set({ panel: { kind: "file", repo, path, prop } }) };
+    }
   }
   // Windows: walk up to one to see the time of day outside (the clock is the viewer's own).
   for (const wall of s.layout.backWalls)
     for (const d of wall.decor) {
       if (d.kind !== "window") continue;
       const mid = d.at + d.width / 2;
-      const [wx, wy] = wall.side === "j0" ? [mid, 0.6] : [0.6, mid];
+      const wx = wall.side === "j0" ? mid : 0.6;
+      const wy = wall.side === "j0" ? 0.6 : mid;
       if (Math.hypot(me.x - wx, me.y - wy) > 1.9) continue;
       return {
         label: "Look out of the window",
@@ -111,7 +125,8 @@ export function describePrompt(game: Game, me: CharacterEntity): Interaction | n
     for (const d of wall.decor) {
       if (d.kind !== "trophies") continue;
       const mid = d.at + d.width / 2;
-      const [wx, wy] = wall.side === "j0" ? [mid, 0.6] : [0.6, mid];
+      const wx = wall.side === "j0" ? mid : 0.6;
+      const wy = wall.side === "j0" ? 0.6 : mid;
       if (Math.hypot(me.x - wx, me.y - wy) > 2) continue;
       return { label: "Look at the trophy wall", run: () => ui().set({ panel: { kind: "trophies" } }) };
     }
@@ -130,7 +145,8 @@ export function describePrompt(game: Game, me: CharacterEntity): Interaction | n
     for (const d of wall.decor) {
       if (d.kind !== "calendar") continue;
       const mid = d.at + d.width / 2;
-      const [wx, wy] = wall.side === "j0" ? [mid, 0.6] : [0.6, mid];
+      const wx = wall.side === "j0" ? mid : 0.6;
+      const wy = wall.side === "j0" ? 0.6 : mid;
       if (Math.hypot(me.x - wx, me.y - wy) > 1.8) continue;
       return { label: "Read the Almanac", run: openAlmanac };
     }

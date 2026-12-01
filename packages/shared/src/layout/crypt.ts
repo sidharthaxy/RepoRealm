@@ -1,3 +1,4 @@
+import { CONFIG } from "../config.ts";
 import { hashString, hash3 } from "../hash.ts";
 import type { AreaLayout, RepoFile, RoomInfo } from "../types.ts";
 import { LayoutBuilder } from "./builder.ts";
@@ -9,7 +10,7 @@ export interface CryptConfig {
   lowWall: number;
 }
 
-export const DEFAULT_CRYPT_CONFIG: CryptConfig = { maxDepth: 3, staleDays: 90, tallWall: 34, lowWall: 10 };
+export const DEFAULT_CRYPT_CONFIG: CryptConfig = { maxDepth: CONFIG.maxDepth, staleDays: CONFIG.staleDays, tallWall: 34, lowWall: 10 };
 
 const IGNORED = new Set(["node_modules", "dist", "build", "coverage", ".git", ".next"]);
 

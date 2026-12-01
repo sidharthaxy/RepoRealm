@@ -4,7 +4,12 @@ import { PixelBuffer } from "./pixel.ts";
 
 const FONT = "8px Silkscreen";
 
-let measureCtx: CanvasRenderingContext2D | null = null;
+/**
+ * One canvas, kept in memory (`willReadFrequently`), for measuring and drawing every label.
+ * A new GPU canvas per label made `getImageData` a synchronous GPU readback: a frame hitch
+ * each time a name tag appeared.
+ */
+let textCtx: CanvasRenderingContext2D | null = null;
 
 /** Make sure the pixel font is loaded before any world text is drawn. */
 export async function loadPixelFont(): Promise<void> {
@@ -20,14 +25,14 @@ export async function loadPixelFont(): Promise<void> {
  * outline. Returns a buffer sized to the text.
  */
 export function pixelText(text: string, color: C = P.glint, outline: C | null = P.ink): PixelBuffer {
-  if (!measureCtx) measureCtx = document.createElement("canvas").getContext("2d")!;
-  measureCtx.font = FONT;
-  const w = Math.ceil(measureCtx.measureText(text).width) + 4;
+  if (!textCtx) textCtx = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+  const ctx = textCtx;
+  ctx.font = FONT;
+  const w = Math.ceil(ctx.measureText(text).width) + 4;
   const h = 12;
-  const c = document.createElement("canvas");
-  c.width = w;
-  c.height = h;
-  const ctx = c.getContext("2d")!;
+  // Resizing clears the canvas and resets its state.
+  ctx.canvas.width = w;
+  ctx.canvas.height = h;
   ctx.font = FONT;
   ctx.textBaseline = "top";
   ctx.fillStyle = "#fff";

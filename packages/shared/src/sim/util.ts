@@ -39,11 +39,6 @@ export function shortTest(testId: string): string {
   return testId.split(" > ").slice(1).join(" › ");
 }
 
-export function sizeOf(labels: string[]): "S" | "M" | "L" {
-  const s = labels.find((l) => l.startsWith("size:"));
-  return s === "size:L" ? "L" : s === "size:M" ? "M" : "S";
-}
-
 /** Nearest free tile centre to (x, y), searching outward. */
 export function nearestFree(grid: WalkGrid, x: number, y: number): { x: number; y: number } {
   const i0 = Math.floor(x);

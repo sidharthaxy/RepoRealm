@@ -235,17 +235,18 @@ export class PixelBuffer {
     return x1 < 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
   }
 
-  toCanvas(): HTMLCanvasElement {
+  /** `readback`: keep the canvas in memory, so encoding it (toDataURL) needs no GPU readback. */
+  toCanvas(readback = false): HTMLCanvasElement {
     const canvas = document.createElement("canvas");
     canvas.width = this.w;
     canvas.height = this.h;
-    const ctx = canvas.getContext("2d")!;
+    const ctx = canvas.getContext("2d", readback ? { willReadFrequently: true } : undefined)!;
     const bytes = new Uint8ClampedArray(this.data.buffer.slice(0) as ArrayBuffer);
     ctx.putImageData(new ImageData(bytes, this.w, this.h), 0, 0);
     return canvas;
   }
 
   toDataURL(): string {
-    return this.toCanvas().toDataURL("image/png");
+    return this.toCanvas(true).toDataURL("image/png");
   }
 }

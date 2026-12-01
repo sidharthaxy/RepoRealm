@@ -160,7 +160,7 @@ export class FixtureGitHub implements GitHubApi {
    */
   history(installationId: number, repo: GhRepo): HistoryCommit[] {
     const r = this.repoOf(installationId, repo);
-    return generateHistory({ repo: r.name, files: r.files, now: FIXTURE_NOW, count: 14, headSha: treeSha(r.files) });
+    return generateHistory({ repo: r.name, files: r.files, now: DEMO_NOW, count: 14, headSha: treeSha(r.files) });
   }
 
   async commits(installationId: number, repo: GhRepo, limit = 100): Promise<GhCommit[]> {
@@ -234,9 +234,6 @@ export class FixtureGitHub implements GitHubApi {
     return d ? { text: d.text, url: `https://github.com/${r.fullName}/commit/${d.sha}${anchor}`, truncated: d.truncated, binary: d.binary, head: d.sha } : null;
   }
 }
-
-/** The time the fixture's file trees were "read". */
-export const FIXTURE_NOW = DEMO_NOW;
 
 /** A fixture tree's commit SHA: changes whenever its files do. */
 function treeSha(files: GhTreeFile[]): string {

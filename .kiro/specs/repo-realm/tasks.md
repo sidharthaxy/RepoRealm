@@ -64,7 +64,7 @@ Conventions:
     - **Property 12: Every Area is navigable**
     - **Validates: Requirements 3.2–3.5, 12.1, 14.6**
   - [x]* 7.5 Unit tests: `moveCircle`, `findPath`, `screenInputToWorld`, `skyAlphas`, `describeSky`
-  - [ ]* 7.6 Sprite Forge snapshot hashes for every prop, Class, and monster pose
+  - [x]* 7.6 Sprite Forge snapshot hashes for every prop, Class, and monster pose (done in task 50: `client/test/forge.snapshot.test.ts`)
     - _Requirements: 22.1_
   - [x] 7.7 Playwright smoke test: every Area at 22:00 and 12:00 through `window.__step`, failing on page errors
     - _Requirements: 18.1, 20.3_
@@ -181,7 +181,7 @@ Conventions:
     - **Validates: Requirements 8.1, 8.2, 8.3, 8.5**
 
 - [x] 22. Progress [P0]
-  - [x] 22.1 XP_Ledger with event keys and insert-if-absent; damage attribution (agent commit claim → commit author); loot chests (for now damage goes to whoever submitted the run; agent commit claims arrive with the MCP server in Layer 4)
+  - [x] 22.1 XP_Ledger with event keys and insert-if-absent; damage attribution (the Player of an agent commit claim from MCP `apply_commit_damage`, else whoever submitted the run); loot chests
     - _Requirements: 10.2–10.5_
   - [x] 22.2 Write the property test for XP
     - **Property 5: XP is awarded at most once, and only for finished work**
@@ -199,7 +199,7 @@ Conventions:
     - _Requirements: 12.2–12.8_
   - [x] 24.2 Waystone_Directory with access filtering; Foyers with the velvet rope; knock flow; Guildmaster settings
     - _Requirements: 13.1–13.4_
-  - [ ]* 24.3 Unit tests: encounter pairs, redaction, high-five window (encounters and the joint high-five are covered by the Layer 3 integration test; redaction is not yet)
+  - [x]* 24.3 Unit tests: encounter pairs, redaction, high-five window (done in task 50: `shared/test/social.test.ts`)
 
 - [x] 25. Haunted Forest [P0]
   - [x] 25.1 `openPool` and `forestCreatures`; Forest manager; Vanquish; Roll_the_Dice on the Server
@@ -232,7 +232,7 @@ Conventions:
 - [x] 28. Familiar on the Server [P0]
   - [x] 28.1 `/familiar` namespace: registration, Familiar entity following its owner, waypoint movement to action Rooms, permission relay, summon routing with busy and absent refusals
     - _Requirements: 15.2, 15.6, 15.8_
-  - [x] 28.2 Replace the client `Director` with server-driven Familiar state (keep it in `LocalDemoSource`)
+  - [x] 28.2 Replace the client `Director` with server-driven Familiar state (the demo Familiar, `FamiliarBrain`, lives in the shared `RealmSim`, so `LocalSource` runs it offline)
     - _Requirements: 15.2–15.5_
 
 - [x] 29. MCP_Server [P0]
@@ -332,7 +332,7 @@ Conventions:
   - [x] 53.6 Google sync: incremental `calendar.app.created` consent, the "RepoRealm" calendar, idempotent upserts and deletes, disconnect and revoke
     - _Requirements: 36.7, 36.8_
 
-- [ ] 51. Steering refresh: `tech.md` describes the PixiJS client, audio, xterm, and the diff panel as built [P2]
+- [x] 51. Cleanup and steering refresh: remove obsolete files and dead code; steering and spec text describe the system as built (PixiJS client, audio, voice, xterm, the diff panel, the Almanac, the server runtime) [P2]
 
 - [ ] 52. Layer 5 integration test and checkpoint (local) [P0]
   - Two browsers: music follows the Area; a green push gives a buff and a chest; a War_Room proposed, accepted, entered by both Guilds, its board filtered; `rr stream` watched from the same Room; a PR diff opened for the Room; the History_Slider shows an older Crypt; the leaderboard shows only opted-in members; `rr familiar --headless` with the fake agent
@@ -390,7 +390,6 @@ Everything here needs your accounts or live third-party APIs. Nothing earlier de
 - **Features first, then live APIs and deploy:** Layers 1–5 are built and checked locally against the fixture GitHub organization and a local Postgres. Real accounts, live-API testing, Neon, and the only deploy (task 34) are all in Layer 6.
 - **Familiar testing:** automated tests use the fake agent (27.5); live Kiro sessions are for tasks 30 and 40 and the video.
 - **Properties:** 1 (16.2), 2 (21.2), 3 (22.3), 4 (20.2), 5 (22.2), 6 (29.2), 7 (7.2), 8 (9.7), 9 (8.3), 10 (25.2), 11 (7.3), 12 (7.4), 13 (46.3), 14 (48.3), 15 (45.3), 16 (44.3).
-- The previous spec (Three.js HD-2D design) is archived in `docs/archive/spec-v1/`.
 
 ## Task Dependency Graph
 

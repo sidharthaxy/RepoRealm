@@ -239,8 +239,6 @@ export const PRS: DemoPr[] = [
   },
 ];
 
-export const OPEN_LABELS = ["good first issue", "help wanted"];
-
 /** The Demo_Realm's resident characters, by entity id. */
 export const RESIDENTS: Record<string, string> = {
   moss: "Old Moss",

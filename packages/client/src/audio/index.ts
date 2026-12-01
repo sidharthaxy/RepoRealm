@@ -44,6 +44,8 @@ class GameAudio {
   private areaId = "";
   private ghosts = new Set<string>();
   private familiars = new Map<string, FamiliarAction>();
+  private spareGhosts = new Set<string>();
+  private spareFamiliars = new Map<string, FamiliarAction>();
   private hearths: Hearth[] = [];
   private daylit = false;
   private hearthAt = -1;
@@ -161,8 +163,11 @@ class GameAudio {
     }
     const me = state.entities.get(state.selfId);
     let rise: number | null = null;
-    const ghosts = new Set<string>();
-    const familiars = new Map<string, FamiliarAction>();
+    // Two sets and two maps, swapped each frame, so nothing new is made per frame.
+    const ghosts = this.spareGhosts;
+    const familiars = this.spareFamiliars;
+    ghosts.clear();
+    familiars.clear();
     for (const e of state.entities.values()) {
       if (e.kind === "ghost") {
         ghosts.add(e.id);
@@ -176,6 +181,8 @@ class GameAudio {
         familiars.set(e.id, e.action);
       }
     }
+    this.spareGhosts = this.ghosts;
+    this.spareFamiliars = this.familiars;
     this.ghosts = ghosts;
     this.familiars = familiars;
     if (rise !== null) sfx.play("ghost-rise", { gain: Math.max(0.35, 1 - rise / 14) });

@@ -3,7 +3,7 @@ import { CONFIG } from "../config.ts";
 import { DEMO_ALLIANCES, demoBusyUntil, GHOSTS, ISSUES, LINT, PRS, RESIDENTS, SCRIPTED_GHOST, type DemoGhost, type DemoIssue, type DemoPerson } from "../demo/data.ts";
 import { checkProposal, pairTaken, warRoomPool, type WorldAlliance } from "../domain/alliance.ts";
 import { applyTestRun, claimGhost, EMPTY_GHOSTS, releaseGhost, type GhostChanges, type GhostRec, type GhostState } from "../domain/ghosts.ts";
-import { FOREST_EPOCH_MS, forestCreatures, openPool } from "../domain/forest.ts";
+import { forestCreatures, openPool } from "../domain/forest.ts";
 import type { GremlinChanges, IssueRec } from "../domain/gremlins.ts";
 import type { LichChanges, PrRec } from "../domain/lich.ts";
 import { applyGreenPush, EMPTY_LOOT, rankLeaderboard, type LeaderboardEntry, type LootState } from "../domain/loot.ts";
@@ -367,7 +367,7 @@ export class RealmSim {
       this.lootChests.set(repo, keep);
       this.placeLootChests(repo);
     }
-    const epoch = Math.floor((t * 1000) / FOREST_EPOCH_MS);
+    const epoch = Math.floor((t * 1000) / CONFIG.forestEpochMs);
     if (epoch !== this.forestEpoch) {
       this.forestEpoch = epoch;
       this.syncForestAll();

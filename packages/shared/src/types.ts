@@ -199,8 +199,3 @@ export interface RepoFile {
   /** Epoch ms of the last commit touching the file. */
   lastModified: number;
 }
-
-export interface RepoTree {
-  repo: string;
-  files: RepoFile[];
-}

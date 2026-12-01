@@ -2,21 +2,11 @@
 
 ## Overview
 
-RepoRealm is a multiplayer isometric diorama built from a company's GitHub organization. The Client draws Areas (Guild Halls, Crypts, the Tavern, Haunted Forests) as pixel-art dioramas with PixiJS; every pixel of art is generated in code by the Sprite Forge. The Server is authoritative: it syncs organizations, teams, and permissions from a read-only GitHub App, turns test runs, lint runs, issues, and pull requests into enemies through pure reducers, and runs one fixed-step simulation per Area. Developers' Kiro agents join as Familiars through a bridge that speaks the Agent Client Protocol (ACP).
+RepoRealm is a multiplayer isometric diorama built from a company's GitHub organization. The Client draws Areas (Guild Halls, Crypts, the Tavern, Haunted Forests) as pixel-art dioramas with PixiJS; every pixel of art is generated in code by the Sprite Forge. The Server is authoritative: it syncs organizations, teams, and permissions from a read-only GitHub App, turns test runs, lint runs, issues, and pull requests into enemies through pure reducers, and runs one fixed-step simulation per Realm. Developers' Kiro agents join as Familiars through a bridge that speaks the Agent Client Protocol (ACP).
 
-This document describes the target system. The **client prototype is built** (see "Current state"); the server, CLI, Familiar_Bridge, and MCP_Server are to be built from this design.
+### Current state
 
-### Current state (30 November 2026)
-
-| Built | Where |
-|---|---|
-| Shared types, deterministic layout generators for all four Area kinds, tile-grid movement and A*, Room_Health, daylight | `packages/shared/src` |
-| Sprite Forge: pixel buffer, isometric box and cylinder rasterizer, materials, decals, props, characters, monsters, effects, UI kit | `packages/client/src/forge` |
-| Diorama_Renderer: scene and lightmap passes, flames, fog, particles, flyers, labels, occluder fade | `packages/client/src/world` |
-| React HUD and panels, settings, Demo guide | `packages/client/src/ui` |
-| The world simulation (`RealmSim`), built from a `WorldDef` (the Demo_Realm, or a GitHub Realm from the database); the demo Familiar and script; shared by the Server and the offline demo | `packages/shared/src/sim`, `packages/shared/src/demo` |
-
-Everything the prototype simulates locally is shaped so it can move to the Server without changing the renderer: the renderer draws a `WorldState` and never mutates it.
+Everything in this document is built and tested locally against the fixture GitHub organization and a local Postgres: the client (Sprite Forge, Diorama_Renderer, React UI), the shared `RealmSim` (run by the Server and by the offline demo), the Server, the `rr` CLI with the Familiar_Bridge, headless Familiars, and Terminal_Streams, the MCP_Server, and the Layer 5 features. Deployment and the checks with real accounts (Layer 6 in `tasks.md`) remain.
 
 ### Key decisions
 
@@ -31,7 +21,7 @@ Everything the prototype simulates locally is shaped so it can move to the Serve
 | D7 | **Lighting and time of day are client-side and pure** (`daylightAt(hour)`) | Each viewer sees their own sky; nothing to sync; deterministic for tests |
 | D8 | **Familiars over ACP from the developer's machine** | Uses the developer's own Kiro login; every real agent step is visible; permissions are answered in the world |
 | D9 | **The Client keeps a local Demo_Realm as an offline fallback** | Judges still get a playable world if the Server is asleep or unreachable |
-| D10 | **The world chunk loads lazily** | The title screen ships without PixiJS (a 325 KB main chunk instead of 664 KB, before gzip) |
+| D10 | **The world and its extras load lazily** | The title screen ships without PixiJS, the simulation, xterm, or howler: a 469 KB main chunk (152 KB gzip); the world view (453 KB), the offline demo (125 KB), the terminal panel (332 KB), and howler (36 KB) load on demand (before gzip) |
 
 ---
 
@@ -50,20 +40,18 @@ graph TD
   subgraph Server["Server (one Node process)"]
     REST["Express REST"]
     WH["/webhooks/github"]
-    IO["Socket.io: / and /familiar"]
+    IO["Socket.io: /, /familiar, /stream"]
     Sync["Realm sync (GitHub App)"]
-    subgraph RR["RealmRuntime (per Realm)"]
+    subgraph RH["RealmHost (per GitHub Realm)"]
       Q["Event_Queue (serial)"]
-      Mgr["Managers"]
-      subgraph AR["AreaRuntime (per Area)"]
+      Red["Pure reducers"]
+      subgraph RR["RealmRuntime"]
         Inbox["Command inbox"]
-        Loop["Game_Loop 60 Hz"]
+        Loop["Game_Loop 60 Hz<br/>(shared RealmSim, every Area)"]
         Bc["Broadcaster 20 Hz"]
       end
-      BW["Batch_Writer"]
     end
     Mirror["Repo mirror (blobless git)"]
-    Demo["Demo_Director"]
   end
   DB[("PostgreSQL (Neon)")]
   GH["GitHub"]
@@ -86,11 +74,10 @@ graph TD
   GH -- "webhooks" --> WH
   REST --> Q
   WH --> Q
-  IO --> Q
-  Demo --> Q
-  Q --> Mgr --> DB
-  Mgr --> Inbox --> Loop --> Bc --> IO
-  Loop --> BW --> DB
+  IO --> Inbox
+  Q --> Red --> DB
+  Red --> Inbox --> Loop --> Bc --> IO
+  Loop -- "HostEvents" --> Q
   Sync --> GH
   Mirror --> GH
 ```
@@ -99,17 +86,17 @@ graph TD
 
 | Package | Role |
 |---|---|
-| `shared` | Types, Zod schemas, socket protocol, config, access rules, pure reducers, layout generators, movement, daylight |
-| `client` | Sprite Forge, Diorama_Renderer, Game controller, React UI, WorldSource implementations |
-| `server` | Express, Socket.io, GitHub App and sync, RealmRuntime and AreaRuntime, managers, Prisma, Demo_Director |
-| `cli` | `rr login`, `rr test`, `rr lint`, `rr familiar` (the Familiar_Bridge) |
+| `shared` | Types, Zod schemas, socket protocol, config, access rules, pure reducers, layout generators, movement, daylight; the world simulation `RealmSim` (`sim/`) with the Demo_Director, and the Demo_Realm data (`demo/`) |
+| `client` | Sprite Forge, Diorama_Renderer, Game controller, React UI, WorldSource implementations, audio, voice, the Almanac |
+| `server` | Express, Socket.io, GitHub App and sync, `Realms` (the Demo_Realm and GitHub Realms), `RealmHost` (Event_Queue, reducers, persistence), `RealmRuntime` (command inbox, Game_Loop, Broadcaster), Prisma |
+| `cli` | `rr login`, `rr test`, `rr lint`, `rr stream`, `rr familiar` (the Familiar_Bridge, and `--headless` for CI) |
 | `mcp-server` | stdio MCP server forwarding to the Server's MCP endpoints |
 
 ---
 
 ## Components and Interfaces
 
-The system has three code areas, described below: the Client (rendering and input), Shared (domain, layout, physics, access, protocol), and the Server (runtime, managers, GitHub sync). Each interface between them is a Zod schema in `shared/src/schemas.ts`.
+The system has three code areas, described below: the Client (rendering and input), Shared (domain, layout, physics, access, protocol), and the Server (Realm hosts, runtime, GitHub sync). Each interface between them is a Zod schema in `shared/src/schemas.ts`.
 
 ---
 
@@ -199,7 +186,7 @@ interface WorldSource {
 
 ### UI (`client/src/ui`)
 
-React draws every panel over the canvas. Frames and buttons are nine-slice CSS `border-image`s from the Sprite Forge; icons and portraits are data URLs. `--px` scales UI pixels by viewport width (2, 2.5, or 3). Panels: inspect (Ghost, Gremlin, Merge_Lich, Spike_Trap, Creature), Adventurer_Card, Waystone_Directory, Bounty_Board with Roll_the_Dice, Permission_Request, Encounter, chat, emotes, settings (including the clock), Demo guide, toasts, and the area scroll banner. The world view is lazy-loaded.
+React draws every panel over the canvas. Frames and buttons are nine-slice CSS `border-image`s from the Sprite Forge; icons and portraits are data URLs. `--px` scales UI pixels by viewport width (2, 2.5, or 3). Panels: inspect (Ghost, Gremlin, Merge_Lich, Spike_Trap, Creature), Adventurer_Card, Waystone_Directory (with Alliance proposals), Bounty_Board with Roll_the_Dice, Permission_Request, Encounter, social prompts (invites, flares, knocks), Table topics, notices, trophies, the leaderboard, the Blood_Moon_Hunt banner, Guildmaster settings, chat, emotes, settings (including the clock, presence, audio, and voice), account and `rr login` approval, the Diff_View, the Terminal_Stream window, the History_Slider, the Almanac, Demo guide, toasts, and the area scroll banner. The world view is lazy-loaded.
 
 ---
 
@@ -235,7 +222,8 @@ All are pure and state-setting: `(state, event) → { state, changes }`; they ne
 | `gremlins` | per issue | Apply if `updated_at ≥ stored`; Gremlin exists iff open; Room from label, body path, or Lobby |
 | `lich` | per pull request | Only open PRs to the default branch; HP = failing count of the latest run; damage = previously failing now passing; defeat at 0; dismiss on close or merge |
 | `spikes` | per file | Exists iff error count > 0; ordered by run time |
-| `progress` | XP_Ledger | Insert-if-absent by event key: `ghost:<testId>:<runId>`, `lich:<pr>:<runId>:<player>`, `gremlin:<issue>:<closedAt>`, `chest:<id>:<player>`, `forest:<item>:<resolvingKey>` |
+| `progress` | XP_Ledger | Insert-if-absent by event key: `ghost:<repo>:<testId>:<runId>`, `lich:<repo>#<pr>:<runId>:<player>`, `gremlin:<repo>#<n>:<closedAt>`, `<chestId>:<player>` |
+| `loot` | per commit SHA | A green default-branch push grants one Loot_Buff and one Loot_Chest to the author, in the Room with the most changed files |
 | `forest` | — | `openPool(facts)` and `forestCreatures(pool, guildId, epoch, max)` |
 | `social` | — | Encounter pairs with cooldown, card redaction, Table membership |
 | `haunt` | — | `roomHaunt({ ghosts, gremlins, spikes }) = min(1, n / 4)` |
@@ -271,25 +259,27 @@ Visitors are confined to the Foyer by solid rope tiles that are free for members
 
 ### Process model
 
-- One Node process. A `RealmRuntime` per active Realm owns its **Event_Queue** (a promise chain handling one event at a time) and its `AreaRuntime`s, created on demand and unloaded after 10 idle minutes.
-- **Handling an event:** validate (Zod) → check access → load state → run the reducer → persist in one Prisma transaction → push `WorldCommand`s to the affected Areas' inboxes. Nothing reaches clients before it is persisted.
+- One Node process. `Realms` holds the Demo_Realm (a `RealmRuntime` that is always loaded, in memory) and loads a `RealmHost` per GitHub Realm on first use by a member; a GitHub Realm with no Players, no Familiar_Bridge, and nothing queued is unloaded after 15 minutes unused. Webhooks for an unloaded Realm are written straight to the database through a per-Realm queue, and a later load waits for them.
+- **RealmHost:** owns the Realm's **Event_Queue** (a promise chain handling one event at a time, at most 1,000 waiting), the in-memory reducer state, its `Familiars` and `Streams`, and a `RealmRuntime`.
+- **RealmRuntime:** one shared `RealmSim` holding every Area of the Realm (each built on first use; only occupied Areas tick), the **command inbox**, the Game_Loop, the Broadcaster, and the Players' connections.
+- **Handling an event:** validate (Zod) → check access → run the pure reducer → persist in one Prisma transaction (with any XP_Ledger rows) → `runtime.command(sim => …)` puts a `WorldCommand` in the inbox. Nothing reaches clients before it is persisted. World-side actions that need I/O (Claims, chests, chat, settings, summons, Alliances, Diff_Views, History_Replay) leave the simulation as `HostEvent`s and go through the same queue; read-only ones (Diff_View, History_Replay) run beside it.
 - **Game_Loop (60 Hz):** drain the inbox and advance the shared `RealmSim` in fixed steps (at most 0.25 s per pass): validate each reported position (clamped to `speed × elapsed × 1.25 + moveSlack`, then moved with the shared mover), advance Familiar waypoints, detect zone entry and Spike_Trap contact. It imports no I/O (a test checks this).
 - **Position fence:** whenever the host moves a Player itself (teleport, seat, respawn, Transition) it bumps the Player's `fence` and sends `snap { x, y, fence }`; reports carrying an older fence are ignored, so in-flight input can't drag a character back.
 - **Broadcaster (20 Hz):** `AreaDiffer` compares each occupied Area with what was last sent and emits one per-connection delta with `seq` and `ackInput`; changed entities are upserted in full, moving ones go as `[id, x, y, view, flip, pose]`. Before a snapshot is sent, pending changes for that Area are flushed to its other occupants so snapshot and baseline agree.
 - **Reconnect:** a Player whose last connection drops stays in the world for `graceMs` (30 s); reconnecting inside it resumes in place. A Client that sees a gap in `seq` sends `request_snapshot`.
-- **Batch_Writer (500 ms):** persists presence (last Area only) and Familiar state.
-- **Transitions:** `transfer(player, toArea, arrival)` moves a Player between AreaRuntimes in the same RealmRuntime and sends `area:enter` with a fresh snapshot.
+- **Nothing about presence is persisted:** positions, the current Area, and Familiar state live only in the simulation.
+- **Transitions:** moving a Player to another Area of the same `RealmSim` emits a `transfer`, and the runtime sends `area:enter` with a fresh snapshot.
 
 ### GitHub integration
 
 - **App permissions (read-only):** Contents, Metadata, Issues, Pull requests, Checks; Organization members.
 - **Events:** `installation`, `installation_repositories`, `organization`, `membership`, `team`, `team_add`, `member`, `issues`, `pull_request`, `check_suite`, `push`.
-- **Sync:** on installation, every 6 hours, and on membership webhooks: members, teams (with privacy), team members and roles, team repositories. Repo permission per Player via the collaborator-permission endpoint, cached 10 minutes.
+- **Sync:** on installation, on membership webhooks, and at sign-in when the last sync is more than 5 minutes old: members, teams (with privacy), team members and roles, team repositories. Repo permission per Player via the collaborator-permission endpoint, cached 10 minutes.
 - **Mirror:** a blobless bare clone per repository (`simple-git`, token passed as a one-off HTTP header, never stored) gives last-modified times from one `git log` pass; paths and sizes come from one recursive trees call. The tree is stored on `Repo.tree` so a restart doesn't re-clone; a push to the default branch refreshes it.
 - **`GitHubApi` port:** every GitHub read goes through one interface with two implementations: the App (`octokit`) and a fixture organization ("crypt-keepers": three teams, one secret, four repositories, one shared by two teams, a member in no team) used by tests and by `GITHUB_FIXTURE=1` for development without an App.
 - **Realms on the Server:** `Realms` holds the Demo_Realm and loads GitHub Realms on first use. Each `RealmHost` builds a `WorldDef` (Guilds, Crypts with file trees) from the database for the shared `RealmSim`, and owns the Realm's Event_Queue: Test_Runs, Lint_Runs, Claims, syncs, and pushes each run the pure reducer, persist in one transaction, then push a WorldCommand (`setRepoGhosts`, `setRepoSpikes`, `setWorld`, `setAccess`). In a persistent Realm the simulation never changes enemies itself: a Claim becomes a host event that goes through the queue.
 - **Layer 3 events through the same queue:** `issues` webhooks run the Gremlin reducer (a Gremlin's Room comes from an `area:<path>` label, else the first path in the body, else the Lobby); `pull_request` and `check_suite` webhooks and Test_Runs carrying `prNumber` run the Merge_Lich reducer. A Test_Run for a pull request feeds only its Lich, never main-branch Ghosts. Open issues and pull requests are imported when a Realm loads and after each sync; anything open locally but not on GitHub is closed then.
-- **XP_Ledger:** finished work becomes an award with an event key (`ghost:<repo>:<testId>:<runId>`, `lich:<repo>#<pr>:<runId>:<player>`, `gremlin:<repo>#<n>:<closedAt>`, `chest:<repo>:<player>`), written as an `XpEvent` row (unique per Realm and key) in the same transaction as the state change. A Player's XP is the sum of their rows.
+- **XP_Ledger:** finished work becomes an award with an event key (`ghost:<repo>:<testId>:<runId>`, `lich:<repo>#<pr>:<runId>:<player>`, `gremlin:<repo>#<n>:<closedAt>`, and `<chestId>:<player>` for chests, where the chest id is `chest:<repo>` for a Crypt's own chest and `chest:<repo>:<sha7>` for a Loot_Chest), written as an `XpEvent` row (unique per Realm and key) in the same transaction as the state change. A Player's XP is the sum of their rows.
 - **World-side changes in persistent Realms** (Claims, chests, chat, notices, trophies) leave the simulation as host events and come back as WorldCommands after they are stored. Chat channels: one per Crypt Room (`#repo/room`, switched as you walk), Hall, Tavern, and Table; the last 50 per channel are sent when you join it; 5 messages per 10 s per Player.
 - **Social state** (encounters, invites, Signal Flares, knocks, joint high-fives, Sealed Chamber, Table topics, Blood_Moon_Hunts) lives in the simulation only; their results (notices, trophies) are stored.
 - **Access:** a Player's Guilds come from team membership (a team they maintain comes first and is home); readable Crypts from the collaborator-permission endpoint, cached 10 minutes in `RepoAccess`. Membership webhooks re-sync (debounced 2 s), then every connected Player's access is recomputed; anyone who lost access to their Area is moved home with a notice, and anyone who left the organization is disconnected.
@@ -298,21 +288,20 @@ Visitors are confined to the Foyer by solid rope tiles that are free for members
 
 ### Socket protocol (`shared/src/protocol.ts`)
 
-Every payload is parsed with the Zod schemas in `shared/src/schemas.ts`; invalid input changes nothing and gets an `error` notify. Each connection has token buckets for `input`, `act`, and `req`.
+Every payload is parsed with the Zod schemas in `shared/src/schemas.ts`; invalid input changes nothing and gets an `error` notify. Each connection has token buckets for `input`, `act`, `req`, and `voice:signal`. Three namespaces: `/` for Players (below), `/familiar` for the Familiar_Bridge, and `/stream` for Terminal_Streams (both with Repo_Token auth).
 
 | Direction | Event | Payload |
 |---|---|---|
 | C→S | `input` | `{ seq, x, y, fence }`: the predicted position, at most every 50 ms while moving |
-| C→S | `act` | a `ClientAction`: `travel`, `claim` / `release`, `emote`, `highfive`, `sit` / `stand`, `chat`, `talk`, `chest`, `summon`, `decision`, `vanquish`, `encounter:done`, `settings`, `demo` (Guests only); `debug:*` only outside production |
-| C→S | `req` (with ack) | `board`, `dice`, `directory`, `card`; read-only, answered directly |
+| C→S | `act` | a `ClientAction`: `travel`, `claim` / `release`, `emote`, `highfive`, `sit` / `stand`, `chat`, `talk`, `chest`, `summon`, `decision`, `vanquish`, `encounter:done`, `settings`, `topic`, `invite` / `invite:answer`, `flare` / `flare:go`, `knock:answer`, `alliance:propose` / `alliance:answer` / `alliance:dissolve`, `hunt:start` / `hunt:end`, `replay:open` / `replay:pick` / `replay:close`, `stream:watch` / `stream:unwatch`, `diff:files` / `diff:open` / `diff:close`, `voice`, `demo` (Guests only); `debug:*` only outside production |
+| C→S | `req` (with ack) | `board`, `dice`, `directory`, `card`, `notices`, `leaderboard`; read-only, answered directly |
 | C→S | `request_snapshot` | `{}` |
+| C↔S | `voice:signal` | WebRTC offer, answer, or ICE candidate, relayed only between two current voice peers; never logged or stored |
 | S→C | `area:enter` | `{ areaId, areaKind, areaName, channel, seq, serverTime, self, entities[], vaultOpen, visitor, counts }` |
 | S→C | `delta` | `{ seq, serverTime, ackInput, upserts[], removes[], positions[], vaultOpen? }` |
-| S→C | `notify` | `toast`, `chat`, `permission`, `encounter`, `self`, `counts`, `fx`, `demoStep`, `snap`, `walkTo`, `panel`, `channel`, `error` |
+| S→C | `notify` | `toast`, `chat`, `permission`, `encounter`, `self`, `history`, `invite`, `flare`, `knock`, `alliance`, `topic`, `hunt`, `counts`, `fx`, `demoStep`, `snap`, `walkTo`, `panel`, `calendar`, `channel`, `replay:list`, `replay:view`, `stream`, `streamData`, `voice`, `diffFiles`, `diff`, `error` |
 
-Later layers add `knock`, invites, Signal_Flares, Blood Moon Hunts, and `voice:signal` as new `act` and `notify` kinds, and the `/familiar` namespace for the Familiar_Bridge (Layer 4).
-
-Layouts are fetched by REST (`GET /api/areas/:id/layout`, ETag = layout version) and cached; snapshots carry entities only.
+Layouts are fetched by REST (`GET /api/areas/:id/layout`, `Cache-Control: private, max-age=300`) and cached; snapshots carry entities only.
 
 ### REST API
 
@@ -325,10 +314,9 @@ Layouts are fetched by REST (`GET /api/areas/:id/layout`, ETag = layout version)
 | `POST /api/device/lookup`, `/approve`, `/deny` | session | Approve a `rr login` code for a Realm |
 | `GET /api/tokens`, `DELETE /api/tokens/:id`, `DELETE /api/tokens/current` | session / Repo_Token | List and revoke Repo_Tokens |
 | `GET /api/me` | session | Player, Realms, Guilds, settings |
-| `GET /api/realms/:id/directory?q=` | session | Waystone_Directory, filtered by access |
 | `GET /api/areas/:id/layout?realm=` | guest or session | Layout JSON; in a GitHub Realm only for an Area the Player is in or may enter |
-| `GET /api/guilds/:id/board` | session | Bounty_Board |
-| `PATCH /api/guilds/:id/settings` | Guildmaster | Foyer_Setting, open labels, Slack link, banner |
+| `PATCH /api/guilds/:slug/settings` | Guildmaster | Foyer_Setting, open labels, Slack link, banner colour, leaderboard |
+| `GET /api/calendar?from&to`, `POST /api/calendar/events`, `PATCH` / `DELETE /api/calendar/events/:id`, `PUT /api/calendar/google` | session, not guest | The Almanac |
 | `POST /api/test-runs`, `POST /api/lint-runs` | Repo_Token | Ingestion |
 | `POST /api/mcp/:tool` | Repo_Token | MCP tools |
 | `GET /api/voice/ice` | session, not guest | STUN/TURN credentials |
@@ -391,11 +379,13 @@ The `familiar` and MCP handler modules must not import the ghost, gremlin, lich,
 
 ---
 
-### Layer 5 features (Requirements 28–35)
+### Layer 5 features (Requirements 25 and 28–36)
 
 Each feature follows the existing rules: simulation state lives in `RealmSim`; anything that needs I/O (GitHub, git, the database) is a `HostEvent` the RealmHost runs on the Realm's Event_Queue, persisting first and then sending a command to the simulation; the Demo_Realm runs the same simulation code with canned data, so Guests and the offline demo see every feature.
 
-**Music and sound (`client/src/audio`, Req 28).** `music.ts` plays one looping track at a time with `howler`, crossfading over 1.5 s; `director.ts` picks the track from store state (title screen; Area kind; an active Lich in the Player's Crypt; a hunt in the Forest; the History_Slider open) and plays stingers on Notify events (banish fx, Lich defeated, Vault fx, level change), ducking the loop by 60 %. `sfx.ts` synthesizes short effects with WebAudio oscillators and noise (no files). Files are served from `assets/audio/music/<name>.mp3` at `/audio/music/` by a small Vite plugin (dev middleware, and a copy on build); a missing file is skipped silently. Settings add `musicVolume`, `effectsVolume`, `muted`; audio settings persist in `localStorage`. The audio context starts on the first pointer or key event.
+**Proximity voice (Req 25).** A signed-in Player turns voice on with `act { type: "voice", state: on | muted | off }`; Guests and Players in a Sealed_Chamber are left out. Every 0.25 s the simulation pairs people with the pure `selectVoicePeers` (`shared/src/sim/voice.ts`): only people in the same Area and Room (or at the same Table) can hear each other; a pair links only when each is among the other's `voiceMaxPeers` (6) nearest; a new link needs `voiceRadius` (10 tiles) and an existing one holds to `voiceDropRadius` (11.5 tiles). `voiceGain` is 1 at a Table or within 1.5 tiles and falls linearly to 0.1 at the radius, in steps of 0.05. Peers arrive as `notify { kind: "voice", peers }`; the browser (`client/src/voice`) opens one WebRTC connection per peer with ICE servers from `GET /api/voice/ice` (Google STUN, plus time-limited TURN credentials signed with `TURN_SECRET` when `TURN_URLS` is set), sets each peer's `GainNode`, and shows mute and speaking indicators. Signalling goes over `voice:signal`, relayed only between current peers. Nothing about voice is stored.
+
+**Music and sound (`client/src/audio`, Req 28).** `music.ts` plays one looping track at a time with `howler`, crossfading over 1.5 s; `director.ts` picks the track from store state, in order: the title screen, the History_Slider open, an active Lich in the Player's Crypt, a hunt in the Forest, then the Area kind's loop (Tavern, Guild_Hall, Crypt, Forest, War_Room). `index.ts` plays stingers (at most 4 s) on Notify events, ducking the loop by 60 %: a "Banished" fx, the Vault fx (Lich defeated, then Vault open), and a level-up. Loops stream through HTML5 audio; stingers use Web Audio. `sfx.ts` synthesizes short effects with Web Audio oscillators and noise (no files), including a hearth and campfire crackle that fades with distance and stops when the fire is out. A small Vite plugin serves `assets/audio/music/<name>.mp3` at `/audio/music/` with an `index.json` manifest (dev middleware, emitted files on build); the client asks only for listed files, so a missing one is silent. howler, `music.ts`, and `sfx.ts` load on the first pointer or key event, which also starts the audio context. Settings add `musicVolume`, `effectsVolume`, `muted`, kept in `localStorage` (`rr.audio`); M toggles mute on every screen.
 
 **Leaderboard (Req 29).** `SimPlayer.onLeaderboard` comes from `Player.settings.leaderboard` (default false; the `settings` action carries `leaderboard?: boolean` and a `player-settings` HostEvent persists it). `Guild.leaderboard Boolean @default(true)` joins the Guildmaster settings. Because offline members count, the RealmHost computes each Guild's entries (opted-in members, XP from ledger totals, sorted) after every award or opt-in change and sends `sim.setLeaderboard(guildId, entries)`; the Demo_Realm computes them from cast XP values plus opted-in Guests. `Request { kind: "leaderboard"; guildId }` returns entries to Guild members, and to Foyer visitors only when the Foyer is `open`. The Guild_Hall gets a leaderboard board prop and a HUD link.
 
@@ -403,11 +393,11 @@ Each feature follows the existing rules: simulation state lives in `RealmSim`; a
 
 **War_Rooms (Req 31).** `Alliance { id, realmId, guildA, guildB, name, label?, status: proposed | active | dissolved, proposedBy, createdAt, decidedAt? }`. `WorldDef.alliances` lists active ones `{ id, name, guilds: [a, b], label? }`. New Area kind `warroom` (`warroom:<allianceId>`, theme `warroom`): `layout/warroom.ts` builds a lantern-lit map room with a war table (a `table` zone with seats), a `board` zone, a Waystone, and one `exit` door to each Guild_Hall; `generateHallLayout` takes `warRooms: { id, name }[]` and adds a door per Alliance. `AccessFacts.warRooms: ReadonlySet<string>` (Alliances of the Player's Guilds) feeds `canEnter` for `warroom`; Alliances never add `readableRepos`. Actions `alliance:propose { guildId, name, label? }`, `alliance:answer { allianceId, accept }`, `alliance:dissolve { allianceId }` go to HostEvents (Guildmaster checks on the host) and back as `setWorld` plus `Notify { kind: "alliance"; proposal | null }` for the other Guild's Guildmasters. The War_Room's `board` and `dice` requests use open issues with the label in either Guild's repositories, filtered by the viewer's `readable`. Chat channel `#war-<id>`. The Directory lists the Player's War_Rooms.
 
-**Terminal_Stream (Req 32).** `rr stream [--] <command…>` spawns the command with piped output, writes it to the terminal unchanged, and sends redacted chunks (`redactStream` in `cli/src/redact.ts`, line-buffered with a 100 ms flush) on namespace `/stream` (Repo_Token auth): `stream:start { title }` (ack `{ ok, streamId }`; title is the scrubbed command, ≤ 120 characters), `stream:data { seq, chunk }`, `stream:end { code }`. The CLI buffers while disconnected and gives up after 30 s. The server's `Streams` hub enforces 32 KB/s and 5 MB per stream and one stream per Player, and forwards to the simulation with `runtime.command`: `sim.streamStart(playerId, id, title)` (marks `CharacterEntity.live`), `sim.streamData(id, chunk)` (keeps the last 64 KB), `sim.streamEnd(id, code)`. Viewers send `act { type: "stream:watch" | "stream:unwatch"; streamId }`; the simulation admits only Players in the streamer's Area and Room and sends `Notify { kind: "stream"; stream }` (backlog included) and `{ kind: "streamData"; streamId; chunk }`. Leaving the Room unwatches. Streams are never persisted. The client panel uses `@xterm/xterm` with input disabled. The Demo_Realm runs a scripted `pnpm build` stream by a cast member in the Frontend Guild_Hall.
+**Terminal_Stream (Req 32).** `rr stream [--] <command…>` spawns the command with piped output, writes it to the terminal unchanged, and sends redacted chunks (a `StreamRedactor` per output stream in `cli/src/redact.ts`, line-buffered with a 100 ms flush, at most 8 KB per chunk) on namespace `/stream` (Repo_Token auth): `stream:start { title, resume? }` (ack `{ ok, streamId, message, lastSeq? }`; title is the scrubbed command, ≤ 120 characters), `stream:data { seq, chunk }`, `stream:end { code }`. The CLI paces itself to 32 KB/s, keeps up to 2 MB while disconnected, resumes the same stream on reconnect, gives up after 30 s, and exits with the command's own code. The server's `Streams` hub refuses Guests and Players who are not in the world, keeps one stream per Player (a new `rr stream` replaces the old one), enforces 32 KB/s (64 KB burst; excess output is skipped with a note) and 5 MB per stream, waits 30 s for a dropped CLI, and forwards to the simulation with `runtime.command`: `sim.streamStart(playerId, id, title)` (marks `CharacterEntity.live`), `sim.streamData(id, chunk)` (keeps the last 64 KB), `sim.streamEnd(id, code)`. Viewers send `act { type: "stream:watch" | "stream:unwatch"; streamId }`; the simulation admits only Players in the streamer's Area and Room and sends `Notify { kind: "stream"; stream }` (backlog included) and `{ kind: "streamData"; streamId; chunk }`. Leaving the Room unwatches. Streams are never persisted. The client panel uses `@xterm/xterm` 6 with input disabled, in its own lazy chunk (`ui/StreamTerminal.tsx`). The Demo_Realm runs a scripted `pnpm build` stream by a cast member in the Frontend Guild_Hall.
 
-**Diff_View (Req 33).** The port gains `pullFiles(installationId, repo, pr)` and `diff(installationId, repo, { pr?, path })` → `{ text, url, truncated, binary }`. `AppGitHub` computes diffs in the Repo_Mirror (fetching `+refs/pull/<n>/head:refs/rr/pr/<n>` on demand; `git diff <merge-base> <head> -- <path>`, or `git log -1` plus `git show` for the latest default-branch change), passing the auth header on every command because blob reads are lazy. `FixtureGitHub` serves canned diffs. Actions `diff:files { repo, pr }` and `diff:open { repo, path, pr? }` become HostEvents (checked with `requireReader`); results come back as `sim.openDiff(playerId, diff)`, which stores one Diff_View per Room and sends `Notify { kind: "diff"; diff | null }` to its Players and to Players entering the Room; `diff:close` (opener only), the opener leaving the Room, or `leave()` closes it. The Lich card lists the PR's changed files; Ghost and Pillar cards offer "Latest change". The panel renders unified diff hunks read-only and always links to GitHub.
+**Diff_View (Req 33).** The port gains `pullFiles(installationId, repo, pr)` and `diff(installationId, repo, { pr?, path })` → `{ text, url, truncated, binary }`. `AppGitHub` computes diffs in the Repo_Mirror (fetching `+refs/pull/<n>/head:refs/rr/pr/<n>` on demand; `git diff <merge-base> <head> -- <path>`, or `git log -1` plus `git show` for the latest default-branch change), passing the auth header on every command because blob reads are lazy. Caps in `shared/src/diff.ts`: 2,000 lines and 256 KB per diff (git output is cut there and marked `truncated`), 300 files per pull request; binary files come back with `binary: true` and no text. `FixtureGitHub` serves canned diffs, and the Demo_Realm uses `demo/diffs.ts`. Actions `diff:files { repo, pr }` and `diff:open { repo, path, pr? }` become HostEvents (checked with `requireReader`) that run beside the Event_Queue because they only read; results come back as `sim.openDiff(playerId, diff)`, which stores one Diff_View per Crypt Room and sends `Notify { kind: "diff"; diff | null }` to its Players and to Players entering the Room; `diff:close` (opener only), the opener leaving the Room, or `leave()` closes it. The Lich card lists the PR's changed files; Ghost and Pillar cards offer "Latest change". The panel parses and renders the unified diff itself (`ui/diffParse.ts`, `ui/Diff.tsx`; no diff library), read-only, with a truncation banner, and always links to GitHub.
 
-**History_Replay (Req 34).** The port gains `commits(installationId, repo, limit)` → `{ sha, date, message }[]` (from the mirror) and `treeAt(installationId, repo, sha)` → `RepoFile[]` (trees API sizes, mirror last-modified times up to that commit). `CryptSnapshot { repoId, commitSha, enemies Json, updatedAt } @@id([repoId, commitSha])` is upserted for the current head (`Repo.headSha`) whenever a Crypt's enemy set changes. Actions `replay:open { repo }` and `replay:pick { repo, sha }` become HostEvents; the host returns `Notify { kind: "replay:list"; repo; commits }` and `{ kind: "replay:view"; repo; sha; date; files; enemies?; snapshotSha? }` (layouts cached per commit). The client builds the layout itself with `generateCryptLayout({ repo, files, at: date })` and places the snapshot's enemies with the shared `replayEntities(layout, enemies)`, so the server sends file lists, not layouts. While replaying, the client draws that state with a sepia filter, pauses input and live deltas for the view (the Player's character stays where it is on the server), and returns with `resync()`. The Demo_Realm generates 12 commits of `hollowmere-web` history and snapshots deterministically from `DEMO_NOW`.
+**History_Replay (Req 34).** The port gains `commits(installationId, repo, limit)` → `{ sha, date, message }[]` (from the mirror) and `treeAt(installationId, repo, sha)` → `RepoFile[]` (trees API sizes, mirror last-modified times up to that commit). `CryptSnapshot { repoId, commitSha, enemies Json, updatedAt } @@id([repoId, commitSha])` is upserted for the current head (`Repo.headSha`) whenever a Crypt's enemy set changes. Actions `replay:open { repo }` and `replay:pick { repo, sha }` become HostEvents that run beside the Event_Queue (one request per Player at a time; while one runs only the newest pick waits), and `replay:close` ends the view; the host returns `Notify { kind: "replay:list"; repo; commits }` and `{ kind: "replay:view"; repo; sha; date; files; enemies?; snapshotSha? }` (layouts cached per commit). The client builds the layout itself with the shared `cryptLayout({ repo, files, at: date })` (which wraps `generateCryptLayout`) and places the snapshot's enemies with the shared `replayEntities(layout, enemies)`, so the server sends file lists, not layouts. While replaying, the client draws that state with a sepia filter, drops live deltas for the view (the Player's character stays where it is on the server; the movement keys pan the camera instead), debounces slider picks by 180 ms, and returns with `resync()`. The Demo_Realm and `FixtureGitHub` generate 14 commits of history and snapshots deterministically (`demo/history.ts`).
 
 **Headless_Familiar (Req 35).** `rr familiar --headless [--target lich|ghost|gremlin] [--pr <n>] [--test <testId>] [--issue <n>] [--allow <regex>]… [--timeout-min <m>]` reads the target from `POST /api/mcp/get_dungeon_state`, connects the bridge as usual (the Familiar appears in the world), runs one prompt with `stdin: null`, answers Permission_Requests matching an `--allow` pattern, leaves others to the world until the timeout, then denies. After the turn the CLI runs `rr test` on the target's test files itself (with `--ci` context when `--pr` is set) and exits 0 when they pass, 1 when they fail, 2 when it could not start. `.github/workflows/familiar.yml` (manual dispatch with a PR number) installs the Kiro CLI, runs the headless Familiar with `RR_TOKEN` and the Kiro credentials from repository secrets, and uploads `git diff` as a `familiar.patch` artifact; it never commits or pushes.
 
@@ -419,34 +409,36 @@ Each feature follows the existing rules: simulation state lives in `RealmSim`; a
 
 ## Data Models
 
-Prisma. Layer 2 created `Player`, `Realm`, `OrgMember`, `Guild`, `GuildMember`, `Repo` (with `tree`, `treeSha`, `treeAt`), `GuildRepo`, `RepoAccess`, `RepoToken`, `TestFileState`, `Ghost`, `LintFile` (with `lastRunId`), and `ProcessedDelivery` (see `packages/server/prisma/schema.prisma`). Later layers add the rest in their own migrations. The full model (abridged):
+Prisma (`packages/server/prisma/schema.prisma`), one migration per layer. Relations and some indexes are left out here:
 
 ```prisma
-model Player        { id String @id @default(cuid()); githubId Int? @unique; login String; name String?; avatarUrl String?; className String?; statusLine String?; settings Json; createdAt DateTime @default(now()) }
-model Realm         { id String @id; kind String; githubAccountId Int? @unique; login String; installationId Int?; isDemo Boolean @default(false) }
-model OrgMember     { realmId String; playerId String; @@id([realmId, playerId]) }
-model Guild         { id String @id; realmId String; githubTeamId Int?; slug String; name String; privacy String; foyer String @default("open"); openLabels String[]; slackUrl String?; color String; @@index([realmId]) }
-model GuildMember   { guildId String; playerId String; role String; xp Int @default(0); @@id([guildId, playerId]) }
-model GuildRepo     { guildId String; repoId Int; @@id([guildId, repoId]) }
-model Repo          { id Int @id; realmId String; fullName String; defaultBranch String; layoutVersion String? }
-model RepoAccess    { playerId String; repoId Int; level String; checkedAt DateTime; @@id([playerId, repoId]) }
-model RepoToken     { id String @id @default(cuid()); realmId String; playerId String?; tokenHash String @unique; label String; createdAt DateTime @default(now()); revokedAt DateTime? }
-model TestFileState { repoId Int; testFile String; lastRunAt BigInt; lastRunId String; @@id([repoId, testFile]) }
-model Ghost         { repoId Int; testId String; testFile String; roomId String; message String; claimantId String?; claimedAt DateTime?; @@id([repoId, testId]) }
-model Issue         { repoId Int; number Int; title String; state String; labels String[]; roomId String; githubUpdatedAt DateTime; closedById String?; claimantId String?; claimedAt DateTime?; @@id([repoId, number]) }
-model PullRequest   { repoId Int; number Int; title String; state String; baseRef String; headSha String; lastRunAt BigInt?; lastRunId String?; failing Json?; fallbackChecks Int?; lichHp Int?; lichMaxHp Int?; lichStatus String?; @@id([repoId, number]) }
-model LintFile      { repoId Int; filePath String; roomId String; errorCount Int; lastRunAt BigInt; @@id([repoId, filePath]) }
-model XpEvent       { id String @id @default(cuid()); guildId String; eventKey String; playerId String; amount Int; reason String; huntId String?; createdAt DateTime @default(now()); @@unique([guildId, eventKey]) }
-model Trophy        { id String @id @default(cuid()); guildId String; kind String; title String; createdAt DateTime @default(now()) }
-model AgentCommitClaim { repoId Int; commitSha String; playerId String; @@id([repoId, commitSha]) }
-model Hunt          { id String @id @default(cuid()); guildId String; startedBy String; endsAt DateTime; endedAt DateTime? }
-model ChatMessage   { id String @id @default(cuid()); channel String; senderName String; senderId String?; body String; createdAt DateTime @default(now()); @@index([channel, createdAt]) }
-model NoticePost    { id String @id @default(cuid()); realmId String; guildId String?; kind String; body Json; createdAt DateTime @default(now()) }
-model Presence      { playerId String @id; areaId String?; updatedAt DateTime @updatedAt }
+model Player            { id String @id @default(cuid()); githubId Int @unique; login String; name String?; avatarUrl String?; className String?; settings Json @default("{}"); createdAt DateTime @default(now()) }
+model Realm             { id String @id; kind String; githubAccountId Int @unique; login String; name String; installationId Int?; syncedAt DateTime?; createdAt DateTime @default(now()) }
+model OrgMember         { realmId String; playerId String; @@id([realmId, playerId]) }
+model Guild             { id String @id @default(cuid()); realmId String; githubTeamId Int?; slug String; name String; privacy String; foyer String @default("open"); openLabels String[]; slackUrl String?; color String; leaderboard Boolean @default(true); @@unique([realmId, slug]) }
+model GuildMember       { guildId String; playerId String; role String; @@id([guildId, playerId]) }
+model Repo              { id Int @id; realmId String; name String; fullName String; defaultBranch String; private Boolean @default(true); tree Json?; treeSha String?; treeAt DateTime?; headSha String?; @@unique([realmId, name]) }
+model GuildRepo         { guildId String; repoId Int; @@id([guildId, repoId]) }
+model RepoAccess        { playerId String; repoId Int; level String; checkedAt DateTime; @@id([playerId, repoId]) }
+model RepoToken         { id String @id @default(cuid()); realmId String; playerId String; tokenHash String @unique; label String; createdAt DateTime @default(now()); revokedAt DateTime? }
+model TestFileState     { repoId Int; testFile String; lastRunAt BigInt; lastRunId String; @@id([repoId, testFile]) }
+model Ghost             { repoId Int; testId String; testFile String; message String; claimantId String?; claimedAt DateTime?; @@id([repoId, testId]) }
+model LintFile          { repoId Int; filePath String; errorCount Int; lastRunAt BigInt; lastRunId String; @@id([repoId, filePath]) }
+model Issue             { repoId Int; number Int; title String; state String; labels String[]; roomHint String; url String; updatedAt BigInt; version String; closedBy String?; closedAt BigInt?; claimantId String?; claimedAt DateTime?; assignees String[]; milestoneTitle String?; milestoneDueOn BigInt?; @@id([repoId, number]) }
+model PullRequest       { repoId Int; number Int; title String; state String; toDefault Boolean; headSha String; url String; updatedAt BigInt; version String; lastRunAt BigInt?; lastRunId String?; failing Json?; fallbackChecks Int?; hp Int; maxHp Int; status String; @@id([repoId, number]) }
+model XpEvent           { id String @id @default(cuid()); realmId String; eventKey String; playerId String; amount Int; reason String; createdAt DateTime @default(now()); @@unique([realmId, eventKey]) }
+model Trophy            { id String @id @default(cuid()); realmId String; guildSlug String; title String; createdAt DateTime @default(now()) }
+model ChatMessage       { id String @id @default(cuid()); realmId String; channel String; senderName String; senderId String?; body String; createdAt DateTime @default(now()); @@index([realmId, channel, createdAt]) }
+model NoticePost        { id String @id @default(cuid()); realmId String; guildSlug String; text String; createdAt DateTime @default(now()) }
+model AgentCommitClaim  { repoId Int; commitSha String; playerId String; createdAt DateTime @default(now()); @@id([repoId, commitSha]) }
+model LootGrant         { repoId Int; commitSha String; playerId String?; room String; chestId String; buffUntil DateTime; chestUntil DateTime; createdAt DateTime @default(now()); @@id([repoId, commitSha]) }
+model CryptSnapshot     { repoId Int; commitSha String; enemies Json; updatedAt DateTime @updatedAt; @@id([repoId, commitSha]) }
+model CalendarEvent     { id String @id @default(cuid()); realmId String; scope String; guildSlug String?; ownerId String; kind String; title String; notes String?; start BigInt; end BigInt?; allDay Boolean; link String?; remindMinutes Int?; createdAt DateTime @default(now()); updatedAt DateTime @updatedAt }
+model Alliance          { id String @id @default(cuid()); realmId String; guildA String; guildB String; name String; label String?; status String @default("proposed"); proposedBy String; createdAt DateTime @default(now()); decidedAt DateTime? }
 model ProcessedDelivery { deliveryId String @id; receivedAt DateTime @default(now()) }
 ```
 
-**Not persisted:** positions, HP, inputs, Encounter cooldowns, seats, invites, knocks, flares, voice pairs, Familiar sessions. **Never stored:** location history, time online, activity counts.
+**Not persisted:** positions and the current Area, HP, inputs, Encounter cooldowns, seats, invites, knocks, flares, Blood_Moon_Hunts, voice pairs, Familiar sessions, Terminal_Streams, Diff_Views, and `rr login` device codes. **Never stored:** location history, time online, activity counts.
 
 ---
 
@@ -553,7 +545,7 @@ Applying any sequence of green-push events, with repeats and in any order, grant
 ## Testing Strategy
 
 - **Tools:** Vitest, fast-check, Playwright, socket.io-client. Database tests run against `TEST_DATABASE_URL` (a local Postgres from `scripts/dev-db.sh`, a Postgres service in CI); the Layer 2 integration test drives the real HTTP, socket, and webhook paths with the fixture GitHub.
-- **Property tests:** Properties 1–12, required.
+- **Property tests:** Properties 1–16, required.
 - **Unit tests:** reducer branches, access rows, layout filters, movement and A*, `screenInputToWorld`, ACP mapping from recorded fixtures, prompt templates, permission timeout, CLI parsing and exit codes, webhook HMAC, encounter cooldowns, card redaction, `describeSky`, `skyAlphas`.
 - **Sprite Forge snapshots:** hash the pixel buffers of a fixed set of sprites (each prop, each character Class, each monster pose) and compare with committed hashes, so accidental art changes are visible in review.
 - **Renderer smoke test:** a Playwright script enters every Area at night and at noon, steps the game deterministically through `window.__step`, and fails on page errors.
@@ -564,35 +556,41 @@ Applying any sequence of green-push events, with repeats and in any order, grant
 
 ## Deployment
 
+Not deployed yet (Layer 6 in `tasks.md`); the config files (`packages/client/vercel.json`, `render.yaml`, the keep-alive workflow) are ready.
+
 | Piece | Host | Notes |
 |---|---|---|
-| Client | Vercel | static build; `VITE_SERVER_URL`; works alone in offline-demo mode |
-| Server | Render, single instance | WebSockets; in-memory runtimes; mirrors on local disk, re-cloned on boot |
-| Database | Neon PostgreSQL | pooled `DATABASE_URL` and `DIRECT_URL` |
-| TURN | managed TURN provider | `TURN_*` (only if voice ships) |
+| Client | Vercel | static build; `VITE_SERVER_URL`, `VITE_GOOGLE_CLIENT_ID`; works alone in offline-demo mode |
+| Server | Render, single instance | WebSockets; in-memory runtimes; mirrors on local disk, cloned again when needed |
+| Database | Neon PostgreSQL | pooled `DATABASE_URL`; `DIRECT_URL` for migrations |
+| TURN | managed TURN provider | `TURN_URLS`, `TURN_SECRET` |
 | GitHub App | GitHub | webhook to `/webhooks/github` |
 
-Environment: `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET`, `CLIENT_ORIGIN`, `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`, `GITHUB_WEBHOOK_SECRET`, `TURN_URL`, `TURN_USERNAME`, `TURN_CREDENTIAL`, `MIRROR_DIR`, `LOG_LEVEL`. An uptime ping on `/healthz` keeps the Server warm through 29 January 2027.
+Server environment (`packages/server/src/env.ts`): `NODE_ENV`, `PORT`, `CLIENT_ORIGIN`, `SERVER_URL`, `JWT_SECRET`, `LOG_LEVEL`, `DATABASE_URL`, `MIRROR_DIR`, `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_WEBHOOK_SECRET`, `GITHUB_FIXTURE`, `TURN_URLS`, `TURN_SECRET`; plus `DIRECT_URL` for `prisma migrate`. An uptime ping on `/healthz` keeps the Server warm through 29 January 2027.
 
 ---
 
 ## Configuration defaults (`shared/src/config.ts`)
 
+Every key of `CONFIG`, in file order:
+
 | Key | Default | Requirement |
 |---|---|---|
-| `maxDepth` / `staleDays` | 3 / 90 | 4 |
-| `tickHz` / `broadcastHz` / `batchFlushMs` | 60 / 20 / 500 | 5, 27 |
-| `heartbeatMs` / `snapDistance` / `moveSlack` | 1000 / 1.2 tiles / 0.35 tiles | 5 |
+| `maxDepth` / `staleDays` | 3 / 90 days | 4 |
+| `tickHz` / `broadcastHz` / `heartbeatMs` | 60 / 20 / 1 s | 5, 27 |
 | `graceMs` / `claimTimeoutMs` | 30 s / 30 min | 5.6, 10.1 |
-| `speed` / `accelMs` / `radius` | 4.2 tiles/s / 80 ms / 0.3 tiles | 5.2 |
-| `chatHistory` / `chatMaxLen` | 50 / 500 | 11 |
-| `playerMaxHp` / `spikeDamage` / `spikeTickMs` | 100 / 5 / 500 | 9.2 |
-| `XP_GHOST` / `XP_PER_DAMAGE` / `XP_GREMLIN` / `XP_CHEST` | 25 / 15 / 40 / 5 | 10.2 |
-| `encounterRange` / `encounterCooldownMs` / `encounterEntryDelayMs` | 3 tiles / 10 min / 3.6 s | 12.2 |
-| `knockTimeoutMs` / `highFiveWindowMs` / `flareMs` | 2 min / 3 s / 60 s | 12, 13 |
-| `forestEpochMs` / `forestMaxCreatures` / `openLabels` | 10 min / 12 / good first issue, help wanted | 14 |
-| `permissionTimeoutMs` / `familiarIdleMs` | 2 min / 10 min | 15 |
-| `cycleSecondsPerDay` / `lightThreshold` | 240 / 0.25–0.5 by hash | 20 |
-| `voiceRadius` / `voiceMaxPeers` | 10 tiles / 6 | 25 |
-| `guestTokenMs` / `demoResetMs` | 2 h / 30 min | 24 |
+| `speed` / `radius` / `moveSlack` / `snapDistance` | 4.2 tiles/s / 0.3 / 0.35 / 1.2 tiles | 5 |
+| `chatHistory` / `chatMaxLen` / `chatBurst` / `chatWindowMs` | 50 / 500 / 5 / 10 s | 11 |
+| `inviteTtlMs` / `flareTtlMs` / `jointHighFiveMs` / `noticeLimit` | 2 min / 5 min / 3 s / 30 | 12 |
+| `playerMaxHp` / `spikeDamage` / `spikeTickMs` | 100 / 5 / 500 ms | 9.2 |
+| `XP_GHOST` / `XP_PER_DAMAGE` / `XP_GREMLIN` / `XP_CHEST` / `startingXp` | 25 / 15 / 40 / 5 / 465 | 10.2 |
+| `lootBuffMs` / `lootChestMs` | 30 min / 24 h | 30 |
+| `leaderboardSize` | 20 | 29 |
 | `busyMaxMs` | 24 h | 36.5 |
+| `encounterRange` / `encounterClearRange` / `encounterCooldownMs` / `encounterEntryDelayMs` | 3 / 4.2 tiles / 10 min / 3.6 s | 12.2 |
+| `knockTimeoutMs` / `highFiveRange` | 2 min / 2.2 tiles | 12, 13 |
+| `voiceRadius` / `voiceDropRadius` / `voiceMaxPeers` | 10 / 11.5 tiles / 6 | 25 |
+| `forestEpochMs` / `forestMaxCreatures` / `openLabels` | 10 min / 12 / good first issue, help wanted | 14 |
+| `permissionTimeoutMs` | 2 min | 15 |
+| `cycleSecondsPerDay` | 240 | 20 |
+| `guestTokenMs` / `demoResetMs` | 2 h / 30 min | 24 |

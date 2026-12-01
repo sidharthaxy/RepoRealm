@@ -4,10 +4,10 @@ inclusion: always
 
 # Architecture rules (non-negotiable)
 
-1. **The Game_Loop does no I/O.** `runtime/gameLoop.ts` never imports Prisma, fetch, fs, or sockets. It reads its command inbox and marks state dirty; the Broadcaster and Batch_Writer do the rest.
+1. **The Game_Loop does no I/O.** `runtime/gameLoop.ts` never imports Prisma, fetch, fs, or sockets. It drains the Realm's command inbox and advances the shared `RealmSim` in fixed steps; the Broadcaster sends deltas, and anything that needs I/O leaves the simulation as a `HostEvent` for the RealmHost's Event_Queue.
 2. **Domain reducers are pure and state-setting.** They live in `packages/shared/src/domain`, take `(state, event)` and return `{ state, changes }`, never read the clock or randomness (pass `now` in), and never increment counters (XP goes through the ledger with unique event keys).
 3. **One serial event queue per Realm.** Every state-changing input (test run, lint run, webhook, chat, claim, social action, Familiar or MCP call) is enqueued and handled one at a time.
-4. **Persist, then command.** A handler writes its changes in one Prisma transaction, then pushes `WorldCommand`s to Area inboxes.
+4. **Persist, then command.** A handler writes its changes in one Prisma transaction, then pushes `WorldCommand`s to the Realm's command inbox (`runtime.command`).
 5. **Access comes only from `shared/src/access.ts`.** Every Transition, entry, search result, card, and Bounty_Board goes through it. Alliances, knocks, and Foyers never grant Crypt access. Guests only ever see the Demo_Realm.
 6. **GitHub is read-only.** The App requests read permissions only; the server never writes to GitHub.
 7. **Validate everything.** All REST bodies, socket payloads, MCP inputs, and bridge messages are parsed with the Zod schemas in `shared/src/schemas.ts`; invalid input changes nothing.
