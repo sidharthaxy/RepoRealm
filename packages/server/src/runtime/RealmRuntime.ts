@@ -51,6 +51,8 @@ export interface RealmRuntimeOptions {
   onHostEvent?: (e: HostEvent) => void;
   /** A Player joined (or rejoined) the world. */
   onAttach?: (playerId: string) => void;
+  /** Wall-clock time (epoch ms) for the simulation's busy times (Requirement 36.5); none when omitted. */
+  clock?: () => number;
 }
 
 export interface Scheduler {
@@ -100,7 +102,7 @@ export class RealmRuntime {
     private scheduler: Scheduler = realScheduler,
     private opts: RealmRuntimeOptions = {},
   ) {
-    this.sim = new RealmSim({ allowDebug: opts.allowDebug, world: opts.world });
+    this.sim = new RealmSim({ allowDebug: opts.allowDebug, world: opts.world, clock: opts.clock });
   }
 
   /** Queue a WorldCommand; the Game_Loop applies it on its next step. */

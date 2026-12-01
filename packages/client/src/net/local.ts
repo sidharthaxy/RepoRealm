@@ -9,7 +9,8 @@ const SELF = "you";
  */
 export class LocalSource implements WorldSource {
   readonly mode = "offline" as const;
-  readonly sim = new RealmSim({ allowDebug: true });
+  // This device's clock stands in for the host's (busy times are wall-clock times).
+  readonly sim = new RealmSim({ allowDebug: true, clock: () => Date.now() });
   private differ = new AreaDiffer();
   private h: SourceHandlers | null = null;
   private seq = 0;

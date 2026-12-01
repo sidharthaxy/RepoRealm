@@ -88,7 +88,7 @@ export interface Settings {
   calendarReminders: boolean;
   /** Enter the Sealed_Chamber while a Focus time event runs. */
   focusSeal: boolean;
-  /** Show others "In a meeting until …" (task 53.3; a disabled switch until then). */
+  /** Share "busy until <time>" while a meeting runs, so others see "In a meeting until …" (Requirement 36.5; off by default). */
   shareBusy: boolean;
 }
 

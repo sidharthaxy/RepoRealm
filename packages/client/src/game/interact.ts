@@ -1,4 +1,5 @@
 import { daylightAt, describeSky, RESIDENTS, type Zone } from "@reporealm/shared";
+import { openAlmanac } from "../calendar/index.ts";
 import { useUi } from "../store/ui.ts";
 import type { CharacterEntity, Entity } from "../world/model.ts";
 import type { Game } from "./Game.ts";
@@ -108,6 +109,16 @@ export function describePrompt(game: Game, me: CharacterEntity): Interaction | n
     if (!label) continue;
     return { label, run: () => runZone(game, z) };
   }
+  // The wall calendar in a Guild Hall opens the Almanac (Requirement 36.3). It comes after the
+  // zones so the leaderboard signpost beside it keeps its own prompt.
+  for (const wall of s.layout.backWalls)
+    for (const d of wall.decor) {
+      if (d.kind !== "calendar") continue;
+      const mid = d.at + d.width / 2;
+      const [wx, wy] = wall.side === "j0" ? [mid, 0.6] : [0.6, mid];
+      if (Math.hypot(me.x - wx, me.y - wy) > 1.8) continue;
+      return { label: "Read the Almanac", run: openAlmanac };
+    }
   return null;
 }
 

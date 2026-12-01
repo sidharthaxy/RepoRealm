@@ -1,7 +1,7 @@
 import type { AreaLayout, Prop } from "@reporealm/shared";
 import { Texture, TextureStyle } from "pixi.js";
 import { CHAR_AX, CHAR_AY, drawCharacter, type Look, type Pose, type View } from "./characters.ts";
-import { bubble, flame, heroArrow, heroRing, ring, shadow, spikeTrap, type BubbleKind, type FlameSize } from "./fx.ts";
+import { bubble, busyBadge, flame, heroArrow, heroRing, ring, shadow, spikeTrap, type BubbleKind, type FlameSize } from "./fx.ts";
 import { bat, creature, familiar, ghost, gremlin, lich, witchFlying, type CreatureSize, type FamiliarPose } from "./monsters.ts";
 import type { PixelBuffer } from "./pixel.ts";
 import type { Art } from "./props/common.ts";
@@ -190,6 +190,10 @@ export class Forge {
 
   bubble(kind: BubbleKind): SpriteArt {
     return this.art(`bubble:${kind}`, () => bubble(kind));
+  }
+
+  busyBadge(): SpriteArt {
+    return this.art("busy", () => busyBadge());
   }
 
   shadow(w: number): SpriteArt {

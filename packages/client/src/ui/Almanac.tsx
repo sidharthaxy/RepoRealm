@@ -260,13 +260,13 @@ function Connection({ cal }: { cal: CalendarState }) {
   );
 }
 
-/** Settings → Calendar: connect or disconnect (GitHub Players only), reminders, Focus-time sealing. */
+/** Settings → Calendar: connect or disconnect (GitHub Players only), reminders, Focus-time sealing, busy sharing. */
 export function CalendarSettings() {
   const s = useUi((st) => st.settings);
   const set = useUi((st) => st.setSettings);
   const cal = useUi((st) => st.calendar);
   const player = useUi((st) => st.entry?.kind === "player");
-  const toggle = (key: "calendarReminders" | "focusSeal", label: string, desc: string) => (
+  const toggle = (key: "calendarReminders" | "focusSeal" | "shareBusy", label: string, desc: string) => (
     <label className="mb-2 flex cursor-pointer items-center gap-3 bg-parch-50 px-2 py-2">
       <input type="checkbox" checked={s[key]} onChange={(e) => set({ [key]: e.target.checked })} className="h-5 w-5 accent-crimson-500" />
       <div className="flex-1">
@@ -290,15 +290,11 @@ export function CalendarSettings() {
       </div>
       {toggle("calendarReminders", "Meeting reminders", "A toast 5 minutes before each event you haven't declined.")}
       {toggle("focusSeal", "Seal me during Focus time", "Enter the Sealed Chamber while a Focus time event runs and leave it when the event ends, unless you sealed yourself.")}
-      <label className="mb-2 flex cursor-not-allowed items-center gap-3 bg-parch-50 px-2 py-2 opacity-60">
-        <input type="checkbox" checked={s.shareBusy} disabled className="h-5 w-5 accent-crimson-500" />
-        <div className="flex-1">
-          <div className="text-[16px] font-semibold">
-            Share when I'm busy <span className="font-pixel text-[10px] text-parch-700">COMING SOON</span>
-          </div>
-          <div className="text-[13px] text-parch-700">Teammates will see "In a meeting until …" on your card: only that you're busy and until when, never the event.</div>
-        </div>
-      </label>
+      {toggle(
+        "shareBusy",
+        "Share when I'm busy",
+        `While a meeting runs, others see "In a meeting until …" on your card and a calendar badge over you: only that you're busy and until when, never the event. Nothing is stored.${!player ? " Guests share from the demo calendar." : cal.source === "google" ? "" : " Connect Google Calendar first."}`,
+      )}
     </div>
   );
 }

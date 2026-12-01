@@ -12,8 +12,8 @@ export interface HallInput {
 
 /**
  * A Guild Hall. Portals to the Guild's Crypts line the top-right wall (sorted by repo
- * name); the Tavern door and the Forest gate are on the top-left wall; the Foyer for
- * visitors is the front corner behind a velvet rope.
+ * name), then the trophy wall and the wall calendar; the Tavern door and the Forest gate
+ * are on the top-left wall; the Foyer for visitors is the front corner behind a velvet rope.
  */
 export function generateHallLayout(input: HallInput): AreaLayout {
   const crypts = [...input.crypts].sort((a, b) => a.repo.localeCompare(b.repo));
@@ -40,6 +40,8 @@ export function generateHallLayout(input: HallInput): AreaLayout {
   });
   const afterPortals = 2 + crypts.length * 4;
   j0Decor.push({ kind: "trophies", at: afterPortals, width: 3, z0: 20, z1: 62 });
+  // The wall calendar (it opens the Almanac), past the leaderboard signpost and left of the window.
+  j0Decor.push({ kind: "calendar", at: afterPortals + 4.25, width: 1.5, z0: 22, z1: 56 });
   j0Decor.push({ kind: "window", at: W - 3, width: 1.6, z0: 16, z1: 62 });
   j0Decor.push({ kind: "garland", at: 0, width: W, z0: 58, z1: 70 });
   b.backWalls.push({ side: "j0", from: 0, to: W, height: 72, thickness: 0.5, decor: j0Decor });

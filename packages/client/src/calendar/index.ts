@@ -1,5 +1,6 @@
 import { game } from "../game/Game.ts";
 import { useUi, type CalendarState } from "../store/ui.ts";
+import { BUSY_NONE, busyToSend, busyUntil, formatBusyUntil, type BusyShared } from "./busy.ts";
 import { demoAgenda } from "./demo.ts";
 import { fetchAgenda, refreshDue, startOfLocalDay, type CalendarEvent } from "./events.ts";
 import { FOCUS_IDLE, focusStep, type FocusMemory } from "./focus.ts";
@@ -8,8 +9,9 @@ import { dueReminders, reminderKey, reminderText } from "./reminders.ts";
 
 /**
  * The Client's calendar (Requirement 36): connects Google Calendar in the browser and reads it
- * every 5 minutes, keeps the Hollowmere demo calendar for Guests, and runs reminders and
- * Focus-time sealing on a timer. Only the Sealed_Chamber switch (a boolean) reaches the Server.
+ * every 5 minutes, keeps the Hollowmere demo calendar for Guests, and runs reminders,
+ * Focus-time sealing, and busy sharing on a timer. Only the Sealed_Chamber switch (a boolean)
+ * and, when the Player opts in, "busy until <time>" reach the Server.
  */
 
 const TICK_MS = 15_000;
@@ -36,17 +38,32 @@ let demoDay = -1;
 const reminded = new Set<string>();
 let focus: FocusMemory = FOCUS_IDLE;
 let expected: { sealed: boolean; until: number } | null = null;
+/** The busy time the host was last told (Requirement 36.5), and on which connection. */
+let busyShared: BusyShared = BUSY_NONE;
+/** Bumped on every fresh connection: a host that saw the Player leave has forgotten their busy time. */
+let link = 0;
 
 /** Run while the world is open; returns the stop function (for a React effect). */
 export function startCalendar(): () => void {
   if (timer === null) {
     // The Google token belongs to the signed-in Player: a Guest entry never inherits it.
     if (!isPlayerEntry() && hasToken()) void disconnectCalendar();
+    // The world may be another one now: tell it again if the Player is busy.
+    busyShared = BUSY_NONE;
     timer = setInterval(tick, TICK_MS);
     document.addEventListener("visibilitychange", onVisibility);
     unsubscribe = useUi.subscribe((s, prev) => {
       if (s.entry !== prev.entry && s.entry?.kind !== "player" && hasToken()) void disconnectCalendar();
-      if (s.calendar.events !== prev.calendar.events || s.settings.focusSeal !== prev.settings.focusSeal || s.settings.calendarReminders !== prev.settings.calendarReminders) soon();
+      if (s.connection !== prev.connection && (s.connection === "online" || s.connection === "offline")) link++;
+      if (
+        s.calendar.events !== prev.calendar.events ||
+        s.settings.focusSeal !== prev.settings.focusSeal ||
+        s.settings.calendarReminders !== prev.settings.calendarReminders ||
+        s.settings.shareBusy !== prev.settings.shareBusy ||
+        s.connection !== prev.connection ||
+        s.areaId !== prev.areaId
+      )
+        soon();
     });
     tick();
   }
@@ -107,6 +124,7 @@ function tick(): void {
     }
   }
   if (!game.ready) return;
+  shareBusy(events, now);
   // Until the host echoes a seal the Client asked for, count it as done.
   const sealed = expected && now < expected.until ? expected.sealed : s.sealed;
   const step = focusStep({ enabled: s.settings.focusSeal, events, now, sealed, memory: focus });
@@ -116,6 +134,22 @@ function tick(): void {
   expected = { sealed: on, until: now + ECHO_MS };
   game.act({ type: "settings", sealed: on });
   if (on && step.event) s.toast(`Focus time until ${clock(step.event.end)}: entering the Sealed Chamber`, "door");
+}
+
+/**
+ * Busy sharing (Requirement 36.5, off by default): while a meeting runs, tell the host only
+ * "busy until <time>"; clear it when the meeting ends or the Player stops sharing. Each answer
+ * is sent once, and again after a reconnect.
+ */
+function shareBusy(events: readonly CalendarEvent[], now: number): void {
+  const s = ui();
+  const want = busyUntil({ enabled: s.settings.shareBusy, events, now });
+  const send = busyToSend(want, busyShared, link);
+  if (send === undefined) return;
+  const started = want !== null && busyShared.until === null;
+  busyShared = { until: want, link };
+  game.act({ type: "settings", busy: send });
+  if (started) s.toast(`In a meeting until ${formatBusyUntil(want)}: teammates see you're busy, never the event`, "calendar");
 }
 
 async function refresh(): Promise<void> {

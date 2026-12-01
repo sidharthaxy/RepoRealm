@@ -137,7 +137,7 @@ export class RealmHost {
     if (!world) return null;
     const host = new RealmHost(realmId, deps);
     const scheduler = deps.scheduler ?? realScheduler;
-    host.runtime = new RealmRuntime(scheduler, { world, allowDebug: deps.allowDebug, onHostEvent: (e) => host.onHostEvent(e), onAttach: (pid) => {
+    host.runtime = new RealmRuntime(scheduler, { world, allowDebug: deps.allowDebug, clock: () => host.now(), onHostEvent: (e) => host.onHostEvent(e), onAttach: (pid) => {
         host.familiars.reattach(pid);
         host.reapplyBuff(pid);
       },

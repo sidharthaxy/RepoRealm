@@ -131,6 +131,23 @@ export function bubble(kind: BubbleKind): Art {
   return { buf: b, ax: 6, ay: 13 };
 }
 
+/**
+ * The busy marker (Requirement 36.5): a tiny wall calendar, binder rings over a crimson
+ * header and a grid of days, like the Almanac's icon. Anchored at its bottom-right corner.
+ */
+export function busyBadge(): Art {
+  const b = new PixelBuffer(12, 12);
+  b.rect(1, 2, 10, 9, P.paper[4]!);
+  b.vline(10, 3, 10, P.paper[2]!);
+  b.hline(1, 10, 10, P.paper[2]!);
+  b.rect(1, 2, 10, 3, P.crimson[3]!);
+  b.hline(1, 10, 2, P.crimson[4]!);
+  for (let row = 0; row < 2; row++) for (let col = 0; col < 3; col++) b.rect(2 + col * 3, 6 + row * 2, 2, 1, row === 0 && col === 1 ? P.crimson[2]! : P.paper[1]!);
+  for (const x of [3, 8]) b.vline(x, 1, 3, P.iron[4]!);
+  b.outline(P.ink);
+  return { buf: b, ax: 11, ay: 11 };
+}
+
 /** Soft blob shadow under characters. */
 export function shadow(w: number): Art {
   const h = Math.max(3, Math.round(w * 0.42));

@@ -184,7 +184,11 @@ export type ClientAction =
   | { type: "decision"; requestId: string; allow: boolean }
   | { type: "vanquish"; itemKey: string }
   | { type: "encounter:done" }
-  | { type: "settings"; encounters?: boolean; sealed?: boolean; hideLocation?: boolean; status?: string; timeZone?: string; leaderboard?: boolean }
+  /**
+   * `busy` (Requirement 36.5, opt-in): only that the Player is in a calendar event and until
+   * when (epoch ms), never the event itself; `null` clears it. The host never stores it.
+   */
+  | { type: "settings"; encounters?: boolean; sealed?: boolean; hideLocation?: boolean; status?: string; timeZone?: string; leaderboard?: boolean; busy?: { until: number } | null }
   | { type: "topic"; zoneId: string; topic: string }
   | { type: "invite"; id: string }
   | { type: "invite:answer"; inviteId: string; accept: boolean }
@@ -265,6 +269,8 @@ export interface Card {
   xp?: number;
   /** A Loot_Buff badge (Requirement 30.2), with whole minutes left. */
   buff?: { kind: "loot"; minutesLeft: number };
+  /** Shared from their calendar (Requirement 36.5): in a meeting until then (epoch ms; the viewer formats it). */
+  busyUntil?: number;
 }
 
 export type Request = { kind: "board" } | { kind: "dice"; size?: "S" | "M" | "L" } | { kind: "directory"; q?: string } | { kind: "card"; id: string } | { kind: "notices" } | { kind: "leaderboard"; guildId: string };

@@ -44,6 +44,8 @@ export const CONFIG = {
   lootChestMs: 24 * 60 * 60_000,
   /** Leaderboard rows shown per Guild (Requirement 29). */
   leaderboardSize: 20,
+  /** Busy sharing (Requirement 36.5): the furthest ahead a "busy until" time may be. */
+  busyMaxMs: 24 * 60 * 60_000,
 
   encounterRange: 3,
   encounterClearRange: 4.2,

@@ -40,7 +40,9 @@ export type WallDecorKind =
   | "portal"
   | "trophies"
   | "gate"
-  | "garland";
+  | "garland"
+  /** The Guild_Hall's wall calendar: it opens the Almanac (Requirement 36.3). */
+  | "calendar";
 
 export interface WallDecor {
   kind: WallDecorKind;

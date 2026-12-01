@@ -31,7 +31,7 @@ export class Realms {
   constructor(
     private deps: { db: Db | null; gh: GitHubApi | null; log: Logger; allowDebug: boolean; scheduler?: Scheduler; now?: () => number; idleUnloadMs?: number },
   ) {
-    this.demo = new RealmRuntime(deps.scheduler ?? realScheduler, { allowDebug: deps.allowDebug });
+    this.demo = new RealmRuntime(deps.scheduler ?? realScheduler, { allowDebug: deps.allowDebug, clock: () => this.now() });
   }
 
   /** Whether GitHub Realms are available (a database and a GitHub App or fixture are configured). */

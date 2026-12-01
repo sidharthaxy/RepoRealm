@@ -55,6 +55,11 @@ export interface CharacterEntity extends Base {
   /** A Loot_Buff (Requirement 30.2): golden aura, Spike_Traps don't hurt, until `buffUntil` (host seconds). */
   buff?: "loot";
   buffUntil?: number;
+  /**
+   * In a calendar event until then (Requirement 36.5, opt-in). Unlike the other times here this
+   * is wall-clock epoch ms, so the Client compares it with its own clock and never converts it.
+   */
+  busy?: number;
   // Simulation-only fields (stripped from the wire):
   vx: number;
   vy: number;

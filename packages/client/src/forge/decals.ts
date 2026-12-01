@@ -30,9 +30,67 @@ export function decalColor(d: WallDecor, lx: number, lz: number, w: number, h: n
       return trophyDecal(lx, lz, w, h, px, py, lo);
     case "garland":
       return garlandDecal(lx, lz, h, lo);
+    case "calendar":
+      return calendarDecal(lx, lz, w, h, lo);
     default:
       return 0;
   }
+}
+
+/**
+ * The Guild_Hall's wall calendar (it opens the Almanac): a parchment page pinned to the wall,
+ * a crimson month header, the days of the week, and a grid of dates. Past days are ticked
+ * off in red, today is filled in crimson, and the last day of the month is a pumpkin.
+ */
+function calendarDecal(lx: number, lz: number, w: number, h: number, lo: number): C {
+  const fx = Math.floor(lx);
+  const fz = Math.floor(lz);
+  const right = Math.floor(w) - 2;
+  const top = Math.floor(h) - 5;
+  // The brass pin through the middle of the header.
+  const mid = Math.floor(w / 2);
+  if (fz >= top && fz <= top + 2 && Math.abs(fx - mid) <= 1 && !(fz === top + 2 && fx !== mid)) {
+    if (fx === mid - 1 && fz === top + 1) return pick(P.brass, 4);
+    if (fx === mid + 1 && fz === top) return pick(P.brass, 1);
+    return pick(P.brass, 3 + lo);
+  }
+  // Its shadow on the wall, right and below.
+  if ((fx === right + 1 && fz >= 1 && fz < top) || (fz === 0 && fx >= 2 && fx <= right + 1)) return pick(P.warmStone, 1 + lo);
+  if (fx < 1 || fx > right || fz < 1 || fz > top) return 0;
+  // A dog-eared bottom-right corner.
+  const ear = fx - (right - 4) + (5 - fz);
+  if (fx >= right - 4 && fz <= 5 && ear >= 4) {
+    if (ear >= 7) return pick(P.warmStone, 1 + lo);
+    return ear === 4 ? pick(P.paper, 0) : pick(P.paper, 2 + lo);
+  }
+  if (fx === 1 || fx === right || fz === 1) return pick(P.paper, 0);
+  // Month header: crimson band with the month's name as a pale stroke.
+  if (fz >= top - 5) {
+    if (fz === top) return pick(P.crimson, 4 + lo);
+    if ((fz === top - 2 || fz === top - 3) && fx >= mid - 5 && fx <= mid + 4 && (fx - mid + 5) % 4 !== 3) return pick(P.paper, 4);
+    return pick(P.crimson, (fz === top - 5 ? 1.6 : 2.6) + lo);
+  }
+  const gc = fx - 2;
+  const col = Math.floor(gc / 3);
+  const inCol = gc >= 0 && col < 7 && gc % 3 < 2;
+  // Days of the week; Sunday in red.
+  if (fz === top - 7) return inCol && gc % 3 === 0 ? pick(col === 0 ? P.crimson : P.paper, col === 0 ? 2 : 1) : pick(P.paper, 3 + lo);
+  const gr = top - 8 - fz;
+  const row = Math.floor(gr / 3);
+  if (gr < 0 || row >= 5) return pick(P.paper, 3 + lo + (hash3(fx, fz, 61) > 0.93 ? -0.6 : 0));
+  // Grid lines between the cells.
+  if (!inCol || gr % 3 === 0) return pick(P.paper, 2 + lo);
+  const day = row * 7 + col - 1;
+  const first = gc % 3 === 0;
+  const upper = gr % 3 === 1;
+  const weekend = col === 0 || col === 6;
+  const cell = pick(P.paper, (weekend ? 3 : 4) + lo);
+  if (day < 0 || day > 30) return cell;
+  const today = 15;
+  if (day === today) return first && upper ? pick(P.crimson, 4) : pick(P.crimson, 3);
+  if (day === 30) return pick(P.pumpkin, upper ? 4 : 3);
+  // A date as one inked pixel; days gone by are ticked off in red.
+  return first && upper ? (day < today ? pick(P.crimson, 2) : pick(P.paper, 0)) : cell;
 }
 
 /**

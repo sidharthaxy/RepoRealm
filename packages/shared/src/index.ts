@@ -26,4 +26,4 @@ export { DEMO_STEPS } from "./sim/script.ts";
 export { AreaDiffer, isEmpty, toDelta, type AreaChanges } from "./sim/broadcast.ts";
 export { mirrorFromSnapshot, applyDelta, type Mirror } from "./sim/mirror.ts";
 export { faceVelocity, applySeatFacing, shortTest } from "./sim/util.ts";
-export { demoAreaIds, DEMO_NOW, GUILDS, PEOPLE, REPO_COLORS, REPOS, RESIDENTS, type DemoGuild, type DemoPerson } from "./demo/data.ts";
+export { demoAreaIds, demoBusyUntil, DEMO_NOW, GUILDS, PEOPLE, REPO_COLORS, REPOS, RESIDENTS, type DemoGuild, type DemoPerson } from "./demo/data.ts";

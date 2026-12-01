@@ -1,6 +1,6 @@
 import { canEnter, canSeeGuild, canSeeLeaderboard, guildIsPublic, type AccessFacts, type AccessTarget } from "../access.ts";
 import { CONFIG } from "../config.ts";
-import { GHOSTS, ISSUES, LINT, PRS, RESIDENTS, SCRIPTED_GHOST, type DemoGhost, type DemoIssue, type DemoPerson } from "../demo/data.ts";
+import { demoBusyUntil, GHOSTS, ISSUES, LINT, PRS, RESIDENTS, SCRIPTED_GHOST, type DemoGhost, type DemoIssue, type DemoPerson } from "../demo/data.ts";
 import { applyTestRun, claimGhost, EMPTY_GHOSTS, releaseGhost, type GhostChanges, type GhostRec, type GhostState } from "../domain/ghosts.ts";
 import { FOREST_EPOCH_MS, forestCreatures, openPool } from "../domain/forest.ts";
 import type { GremlinChanges, IssueRec } from "../domain/gremlins.ts";
@@ -67,6 +67,11 @@ export interface SimPlayer {
   buffUntil: number;
   /** Opted in to the Guild leaderboard (Requirement 29.2; off by default). */
   onLeaderboard: boolean;
+  /**
+   * Busy until (epoch ms; 0 for none), shared from the Player's calendar when they opt in
+   * (Requirement 36.5). Only this time, never the event; it lives here alone, never persisted.
+   */
+  busyUntil: number;
 }
 
 export interface AreaState {
@@ -114,6 +119,13 @@ export interface RealmSimOptions {
   allowDebug?: boolean;
   /** The Realm to build. Defaults to the Demo_Realm. */
   world?: WorldDef;
+  /**
+   * The host's wall clock (epoch ms), used only for busy times (Requirement 36.5), which are
+   * calendar times rather than simulation seconds. With it, a busy time that has passed is
+   * cleared and one more than a day ahead is refused, and the Demo_Realm's cast has meetings;
+   * without it, a busy time stays as sent until the Player clears it or leaves.
+   */
+  clock?: () => number;
 }
 
 const LICH_AREA = "crypt:hollowmere-web";
@@ -131,8 +143,9 @@ const TAVERN_CHATTER: { who: string; body: string; bubble: BubbleKind }[] = [
 
 /**
  * One Realm's world: Areas, enemies, people, Familiars, and the demo script. Pure: no I/O,
- * no clock (time advances only through `tick`). The Server runs it authoritatively; the
- * offline demo runs the same code in the browser.
+ * no clock of its own (time advances only through `tick`; busy times read the host's
+ * `clock` option when given). The Server runs it authoritatively; the offline demo runs the
+ * same code in the browser.
  */
 export class RealmSim {
   time = 0;
@@ -181,10 +194,16 @@ export class RealmSim {
   private demoLoot: LootState = EMPTY_LOOT;
   private nextLoot = 30;
   private lootIdx = 0;
+  /** The host's wall clock (epoch ms) for busy times, when it gave one. */
+  private readonly clock: (() => number) | undefined;
+  /** The Demo_Realm cast's busy-until times (epoch ms) as their entities show them. */
+  private castBusy = new Map<string, number>();
+  private nextCastBusy = 0;
 
   constructor(opts: RealmSimOptions = {}) {
     this.rng = opts.rng ?? Math.random;
     this.allowDebug = opts.allowDebug ?? false;
+    this.clock = opts.clock;
     this.world = opts.world ?? demoWorld();
     for (const p of this.world.people) this.people.set(p.id, p);
     if (this.world.isDemo) this.resetEnemies();
@@ -308,6 +327,51 @@ export class RealmSim {
       this.forestEpoch = epoch;
       this.syncForestAll();
     }
+    if (t >= this.nextCastBusy) {
+      this.nextCastBusy = t + 1;
+      this.syncCastBusy();
+    }
+  }
+
+  /* ================= Busy sharing (Requirement 36.5) ================= */
+
+  /** Whether a busy-until time still holds: set, and (on the host's clock, when given) not yet past. */
+  private busyHolds(until: number): boolean {
+    return until > 0 && (!this.clock || until > this.clock());
+  }
+
+  /**
+   * A Player's own "busy until" from their calendar (opt-in), or null to clear it. Nothing but
+   * the time is kept, and only here (never persisted). On the host's clock a time already past
+   * clears it, and one more than `busyMaxMs` ahead is refused (it changes nothing).
+   */
+  private setBusy(p: SimPlayer, me: CharacterEntity, busy: { until: number } | null): void {
+    let until = busy?.until ?? 0;
+    if (until > 0 && this.clock) {
+      const now = this.clock();
+      if (until > now + CONFIG.busyMaxMs) return;
+      if (until <= now) until = 0;
+    }
+    if (until === p.busyUntil) return;
+    p.busyUntil = until;
+    me.busy = until || undefined;
+  }
+
+  /** The Demo_Realm cast's meetings on the host's clock, so Guests see busy markers (none without a clock). */
+  private syncCastBusy(): void {
+    if (!this.world.isDemo || !this.clock) return;
+    const now = this.clock();
+    for (const person of this.world.people) {
+      const until = demoBusyUntil(person.id, now) ?? 0;
+      if ((this.castBusy.get(person.id) ?? 0) === until) continue;
+      if (until) this.castBusy.set(person.id, until);
+      else this.castBusy.delete(person.id);
+      // A cast member can stand in more than one Area (a Hall and a Tavern seat).
+      for (const a of this.areas.values()) {
+        const e = a.entities.get(person.id);
+        if (e?.kind === "npc") e.busy = until || undefined;
+      }
+    }
   }
 
   private tickArea(a: AreaState, dt: number): void {
@@ -369,6 +433,11 @@ export class RealmSim {
       me.buff = undefined;
       me.buffUntil = undefined;
       this.notify(p.id, { kind: "toast", text: "Your Loot Buff wore off. Land another green commit for more.", icon: "star" });
+    }
+    // The meeting ended: clear it even if the Client never says so.
+    if (p.busyUntil && !this.busyHolds(p.busyUntil)) {
+      p.busyUntil = 0;
+      me.busy = undefined;
     }
     this.checkZones(p, me, a);
     if (this.players.get(p.id)?.areaId !== a.id) return;
@@ -453,7 +522,8 @@ export class RealmSim {
 
   private npc(p: DemoPerson, x: number, y: number, extra: Partial<CharacterEntity> = {}): CharacterEntity {
     const until = this.npcBuffs.get(p.id) ?? 0;
-    return { id: p.id, kind: "npc", x, y, name: p.name, cls: p.cls, appearance: this.appearanceOf(p), guild: this.publicGuild(p.guild), view: "front", flip: false, pose: "idle", vx: 0, vy: 0, ...(until > this.time ? { buff: "loot" as const, buffUntil: until } : {}), ...extra };
+    const busy = this.castBusy.get(p.id) ?? 0;
+    return { id: p.id, kind: "npc", x, y, name: p.name, cls: p.cls, appearance: this.appearanceOf(p), guild: this.publicGuild(p.guild), view: "front", flip: false, pose: "idle", vx: 0, vy: 0, ...(until > this.time ? { buff: "loot" as const, buffUntil: until } : {}), ...(busy ? { busy } : {}), ...extra };
   }
 
   private resident(id: string, x: number, y: number, cls: ClassName, preset: Appearance["preset"], idlePose: CharacterEntity["pose"], home?: CharacterEntity["home"]): CharacterEntity {
@@ -630,6 +700,7 @@ export class RealmSim {
       highFiveAt: -1e9,
       buffUntil: 0,
       onLeaderboard: input.leaderboard ?? false,
+      busyUntil: 0,
     };
     p.familiar = new FamiliarBrain(this, p);
     this.players.set(p.id, p);
@@ -650,6 +721,8 @@ export class RealmSim {
     const p = this.players.get(id);
     if (!p) return;
     p.familiar.cancel();
+    // Nothing of a busy time outlives the visit (Requirement 36.5).
+    p.busyUntil = 0;
     const a = this.areas.get(p.areaId);
     a?.entities.delete(p.id);
     a?.entities.delete(p.familiar.id);
@@ -704,7 +777,7 @@ export class RealmSim {
     }
     const a = this.area(areaId);
     const spot = at ?? a.layout.arrivals[arrival] ?? a.layout.spawn;
-    const me: CharacterEntity = { id: p.id, kind: "player", x: spot.x, y: spot.y, name: p.name, cls: p.cls, appearance: p.appearance, guild: this.publicGuild(p.guild), view: "front", flip: false, pose: "idle", vx: 0, vy: 0, ...(p.buffUntil > this.time ? { buff: "loot" as const, buffUntil: p.buffUntil } : {}) };
+    const me: CharacterEntity = { id: p.id, kind: "player", x: spot.x, y: spot.y, name: p.name, cls: p.cls, appearance: p.appearance, guild: this.publicGuild(p.guild), view: "front", flip: false, pose: "idle", vx: 0, vy: 0, ...(p.buffUntil > this.time ? { buff: "loot" as const, buffUntil: p.buffUntil } : {}), ...(this.busyHolds(p.busyUntil) ? { busy: p.busyUntil } : {}) };
     a.entities.set(p.id, me);
     p.areaId = areaId;
     p.visitor = visitor;
@@ -2004,6 +2077,8 @@ export class RealmSim {
           // Persistent Realms keep it in Player.settings and recompute the rankings (Requirement 29.2).
           if (this.persistent) this.outbox.push({ to: "host", event: { kind: "player-settings", playerId: p.id, leaderboard: p.onLeaderboard } });
         }
+        // Shared busy time (Requirement 36.5): kept in memory only, so no host event persists it.
+        if (action.busy !== undefined) this.setBusy(p, me, action.busy);
         if (action.sealed !== undefined && action.sealed !== p.sealed) {
           p.sealed = action.sealed;
           me.sealed = p.sealed || undefined;
@@ -2232,6 +2307,10 @@ export class RealmSim {
     return until && until > this.time ? { buff: { kind: "loot", minutesLeft: Math.max(1, Math.ceil((until - this.time) / 60)) } } : {};
   }
 
+  private busyCard(until: number): Pick<Card, "busyUntil"> {
+    return this.busyHolds(until) ? { busyUntil: until } : {};
+  }
+
   private placeName(areaId: string | undefined): string {
     if (!areaId) return "away";
     if (areaId.startsWith("tavern")) return "in the Tavern";
@@ -2294,6 +2373,7 @@ export class RealmSim {
         appearance: this.appearanceOf(person),
         isSelf: false,
         ...this.buffCard(this.npcBuffs.get(id)),
+        ...this.busyCard(this.world.isDemo && this.clock ? (demoBusyUntil(id, this.clock()) ?? 0) : 0),
       };
     }
     const other = this.players.get(id);
@@ -2318,6 +2398,8 @@ export class RealmSim {
       isSelf: self,
       xp: self ? other.xp : undefined,
       ...this.buffCard(other.buffUntil),
+      // The Player chose to share it, so every viewer (and they themselves) sees "In a meeting until …".
+      ...this.busyCard(other.busyUntil),
     };
   }
 

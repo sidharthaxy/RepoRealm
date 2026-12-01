@@ -32,6 +32,8 @@ interface EntityView {
   bubbleKind?: string;
   bar?: Graphics;
   badge?: Sprite;
+  /** The busy marker: a tiny calendar beside the head (Requirement 36.5). */
+  busy?: Sprite;
   ring?: Sprite;
   seed: number;
 }
@@ -446,6 +448,8 @@ export class IsoRenderer {
 
   private syncEntities(state: WorldState): void {
     const t = state.time;
+    // Busy times are wall-clock epoch ms, so they are read against this viewer's own clock.
+    const wall = Date.now();
     const seen = new Set<string>();
     const me = state.entities.get(state.selfId);
     const near = (e: Entity, r: number) => !!me && Math.hypot(e.x - me.x, e.y - me.y) < r;
@@ -489,6 +493,8 @@ export class IsoRenderer {
             marker.wy = py - 38 - (e.pose === "sit" ? -4 : 0) + Math.round(Math.sin(t * 4) * 1.5);
             marker.visible = !bubbleKind;
           }
+          // In a meeting (shared busy time): a small calendar beside the head, below any name tag.
+          this.syncBusy(v, (e.busy ?? 0) > wall, px - 7, py - (e.pose === "sit" ? 18 : 22));
           break;
         }
         case "ghost": {
@@ -572,8 +578,25 @@ export class IsoRenderer {
       v.bubble?.destroy();
       v.bar?.destroy();
       v.badge?.destroy();
+      v.busy?.destroy();
       this.entities.delete(id);
     }
+  }
+
+  private syncBusy(v: EntityView, on: boolean, x: number, y: number): void {
+    if (!on) {
+      if (v.busy) v.busy.visible = false;
+      return;
+    }
+    if (!v.busy) {
+      const art = this.forge.busyBadge();
+      v.busy = new Sprite(art.tex);
+      v.busy.pivot.set(art.ax, art.ay);
+      this.labelLayer.addChild(v.busy);
+    }
+    v.busy.visible = true;
+    (v.busy as Sprite & { wx?: number; wy?: number }).wx = x;
+    (v.busy as Sprite & { wx?: number; wy?: number }).wy = y;
   }
 
   private syncLabel(v: EntityView, text: string | undefined, color: number, x: number, y: number): void {

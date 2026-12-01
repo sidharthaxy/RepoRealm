@@ -1,5 +1,6 @@
 import { CLASS_LABEL, DEMO_STEPS, formatHour, type Card, type Directory, type PoolItem } from "@reporealm/shared";
 import { useEffect, useRef, useState } from "react";
+import { formatBusyUntil } from "../calendar/busy.ts";
 import { lookFor } from "../forge/characters.ts";
 import { game } from "../game/Game.ts";
 import { useUi, type ClockMode } from "../store/ui.ts";
@@ -30,6 +31,23 @@ function localTime(tz: string): string {
   } catch {
     return "--:--";
   }
+}
+
+/** "In a meeting until <time>" in the viewer's time zone, gone once it passes (Requirement 36.5). */
+function BusyLine({ until, self }: { until: number; self: boolean }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const ms = until - Date.now();
+    if (ms <= 0) return;
+    const t = window.setTimeout(() => setNow(Date.now()), Math.min(ms + 100, 2 ** 31 - 1));
+    return () => window.clearTimeout(t);
+  }, [until, now]);
+  if (until <= now) return null;
+  return (
+    <div className="mt-1 inline-flex items-center gap-1 border-2 border-ink bg-parch-200 px-2 py-0.5 text-[13px] font-semibold" title={`Your time. Shared from ${self ? "your" : "their"} calendar: only being busy and until when, never the event.`}>
+      <Icon name="calendar" size={16} /> In a meeting until {formatBusyUntil(until)}
+    </div>
+  );
 }
 
 export function Modal({ children, wide = false }: { children: React.ReactNode; wide?: boolean }) {
@@ -279,6 +297,7 @@ export function CardPanel({ personId }: { personId: string }) {
             </div>
             <div className="text-[14px] text-parch-700">Local time {localTime(card.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone)}</div>
             <div className="mt-1 text-[14px] italic">"{card.status}"</div>
+            {card.busyUntil !== undefined && <BusyLine until={card.busyUntil} self={self} />}
             {card.buff?.kind === "loot" && (
               <div className="mt-1 inline-flex items-center gap-1 border-2 border-ink bg-[#ffd870] px-2 py-0.5 text-[13px] font-semibold" title="A green commit on the default branch: spike traps can't hurt while it lasts">
                 <Icon name="star" size={16} /> Loot Buff · {card.buff.minutesLeft} min left

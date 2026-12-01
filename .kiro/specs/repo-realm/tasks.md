@@ -324,7 +324,7 @@ Conventions:
     - _Requirements: 36.1–36.3, 36.7_
   - [x] 53.2 Reminder toasts 5 minutes before events; opt-in Sealed_Chamber during Focus time
     - _Requirements: 36.4, 36.6_
-  - [ ] 53.3 Opt-in busy sharing: `settings { busy }`, busy marker on the character, "In a meeting until …" on the Adventurer_Card, never persisted
+  - [x] 53.3 Opt-in busy sharing: `settings { busy }`, busy marker on the character, "In a meeting until …" on the Adventurer_Card, never persisted
     - _Requirements: 36.5_
 
 - [ ] 51. Steering refresh: `tech.md` describes the PixiJS client, audio, xterm, and the diff panel as built [P2]

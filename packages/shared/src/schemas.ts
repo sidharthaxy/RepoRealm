@@ -10,6 +10,14 @@ import type { BridgeAction, BridgePermission, ClientAction, InputMsg, Request } 
 const id = z.string().min(1).max(300);
 const coord = z.number().finite().min(-1000).max(1000);
 
+/**
+ * A "busy until" time (Requirement 36.5): whole epoch milliseconds in a sane range. Whether it
+ * is in the next 24 hours depends on the clock, so the host checks that, not the schema.
+ */
+export const BUSY_UNTIL_MIN = Date.UTC(2020, 0, 1);
+export const BUSY_UNTIL_MAX = Date.UTC(2100, 0, 1);
+const busy = z.object({ until: z.number().int().min(BUSY_UNTIL_MIN).max(BUSY_UNTIL_MAX) }).strict();
+
 export const AreaRefSchema = z.object({
   kind: z.enum(["hall", "crypt", "tavern", "forest"]),
   id: id,
@@ -45,6 +53,8 @@ export const ClientActionSchema = z.discriminatedUnion("type", [
     status: z.string().trim().max(80).optional(),
     timeZone: z.string().max(60).regex(/^[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+){0,2}$/).optional(),
     leaderboard: z.boolean().optional(),
+    // Only "busy until": anything else (an event title, say) makes the whole action invalid.
+    busy: busy.nullable().optional(),
   }),
   z.object({ type: z.literal("topic"), zoneId: id, topic: z.string().trim().min(1).max(40) }),
   z.object({ type: z.literal("invite"), id }),

@@ -3,9 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CalendarEvent } from "../src/calendar/events.ts";
 
 /**
- * Tasks 53.1–53.2 from the Player's side, with a fake Google Identity Services and a fake
- * Calendar API: connect, read, renew with `prompt: ''`, revoke on disconnect, reminders, and
- * Focus-time sealing. The token must stay in memory and nothing but `sealed` may reach the host.
+ * Tasks 53.1–53.3 from the Player's side, with a fake Google Identity Services and a fake
+ * Calendar API: connect, read, renew with `prompt: ''`, revoke on disconnect, reminders,
+ * Focus-time sealing, and busy sharing. The token must stay in memory, and nothing but
+ * `sealed` and (when the Player opts in) "busy until" may reach the host.
  */
 
 const act = vi.hoisted(() => vi.fn());
@@ -233,6 +234,74 @@ describe("reminders and Focus time on the timer", () => {
     c.useUi.getState().set({ entry: { kind: "guest" } });
     stop = c.startCalendar();
     expect(c.useUi.getState().toasts.map((t) => t.text)).toEqual(["Demo calendar: Stand-up starts in 4 minutes. Join from the Almanac (K)"]);
+    stop();
+  });
+});
+
+describe("busy sharing on the timer", () => {
+  const T = new Date(2026, 11, 1, 10, 0).getTime();
+  const meeting: CalendarEvent = { id: "rowan-1on1", title: "1:1 with Rowan", start: T, end: T + 30 * MIN, allDay: false, htmlLink: null, joinUrl: "https://meet.google.com/abc-defg-hij", kind: "default", free: false };
+
+  it("sends only 'busy until' when opted in: once per change, null when it ends or sharing stops, again after a reconnect", async () => {
+    const c = await load();
+    vi.useFakeTimers({ now: T + 5 * MIN });
+    c.useUi.getState().set({ entry: { kind: "player", realmId: "gh-1", token: "rr-session" }, calendar: { status: "connected", source: "google", events: [meeting], lastUpdated: T, message: null } });
+    const stop = c.startCalendar();
+    vi.advanceTimersByTime(15_000);
+    // Off by default.
+    expect(act).not.toHaveBeenCalled();
+
+    c.useUi.getState().setSettings({ shareBusy: true });
+    vi.advanceTimersByTime(0);
+    expect(act).toHaveBeenCalledTimes(1);
+    expect(act).toHaveBeenLastCalledWith({ type: "settings", busy: { until: T + 30 * MIN } });
+    vi.advanceTimersByTime(60_000);
+    expect(act).toHaveBeenCalledTimes(1);
+
+    // A reconnect: the host may have dropped the Player, so the same time goes once more.
+    c.useUi.getState().set({ connection: "reconnecting" });
+    c.useUi.getState().set({ connection: "online" });
+    vi.advanceTimersByTime(0);
+    expect(act).toHaveBeenCalledTimes(2);
+    expect(act).toHaveBeenLastCalledWith({ type: "settings", busy: { until: T + 30 * MIN } });
+
+    vi.setSystemTime(T + 30 * MIN);
+    vi.advanceTimersByTime(15_000);
+    expect(act).toHaveBeenCalledTimes(3);
+    expect(act).toHaveBeenLastCalledWith({ type: "settings", busy: null });
+
+    // The next meeting starts; then the Player stops sharing, which clears it at once.
+    c.useUi.getState().set({ calendar: { ...c.useUi.getState().calendar, events: [{ ...meeting, id: "retro", start: T + 30 * MIN, end: T + 60 * MIN }] } });
+    vi.advanceTimersByTime(0);
+    expect(act).toHaveBeenLastCalledWith({ type: "settings", busy: { until: T + 60 * MIN } });
+    c.useUi.getState().setSettings({ shareBusy: false });
+    vi.advanceTimersByTime(0);
+    expect(act).toHaveBeenCalledTimes(5);
+    expect(act).toHaveBeenLastCalledWith({ type: "settings", busy: null });
+    vi.advanceTimersByTime(60_000);
+    expect(act).toHaveBeenCalledTimes(5);
+
+    // Nothing about the events themselves went to the host, and the switch stays on this device.
+    expect(JSON.stringify(act.mock.calls)).not.toMatch(/Rowan|retro|meet\.google|title/);
+    expect(stored.at(-1)).toBe('rr.calendar={"calendarReminders":true,"focusSeal":false,"shareBusy":false}');
+    stop();
+  });
+
+  it("lets a Guest share from the demo calendar, but not a Player who hasn't connected", async () => {
+    const c = await load();
+    vi.useFakeTimers({ now: new Date(2026, 11, 1, 10, 5).getTime() });
+    c.useUi.getState().setSettings({ shareBusy: true });
+    c.useUi.getState().set({ entry: { kind: "player", realmId: "gh-1", token: "rr-session" } });
+    let stop = c.startCalendar();
+    vi.advanceTimersByTime(15_000);
+    expect(c.useUi.getState().calendar.source).toBe("demo");
+    expect(act).not.toHaveBeenCalled();
+    stop();
+
+    c.useUi.getState().set({ entry: { kind: "guest" } });
+    stop = c.startCalendar();
+    expect(act).toHaveBeenCalledWith({ type: "settings", busy: { until: new Date(2026, 11, 1, 10, 15).getTime() } });
+    expect(c.useUi.getState().toasts.map((t) => t.text).some((t) => t.startsWith("In a meeting until"))).toBe(true);
     stop();
   });
 });

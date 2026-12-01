@@ -149,6 +149,22 @@ export const PEOPLE: DemoPerson[] = [
   { id: "kip", name: "Kip Moreau", cls: "bard", guild: "platform", tz: "America/Montreal", status: "Ask me about Terraform", quest: "Spike trap · deploy.sh", questRepo: "hollowmere-infra", trophies: ["Clean Crypt"], hair: "pink", hairStyle: "pony", skin: 1, xp: 690 },
 ];
 
+/**
+ * The cast's meetings, so Guests see busy sharing (Requirement 36.5): Theo is in one for the
+ * first 15 minutes of every half hour (UTC). Like a Player's, it is only "busy until".
+ */
+const DEMO_MEETINGS: Record<string, { everyMs: number; forMs: number }> = {
+  theo: { everyMs: 30 * 60_000, forMs: 15 * 60_000 },
+};
+
+/** Until when a cast member is in a meeting at `now` (epoch ms), or null. Same input, same answer. */
+export function demoBusyUntil(personId: string, now: number): number | null {
+  const m = Object.hasOwn(DEMO_MEETINGS, personId) ? DEMO_MEETINGS[personId] : undefined;
+  if (!m || !Number.isFinite(now)) return null;
+  const start = now - (((now % m.everyMs) + m.everyMs) % m.everyMs);
+  return now < start + m.forMs ? start + m.forMs : null;
+}
+
 export interface DemoGhost {
   repo: string;
   testId: string;
