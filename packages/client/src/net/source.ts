@@ -1,4 +1,4 @@
-import type { AreaDelta, AreaLayout, AreaSnapshot, ClientAction, InputMsg, Notify, Request, ResponseOf } from "@reporealm/shared";
+import type { AreaDelta, AreaLayout, AreaSnapshot, ClientAction, InputMsg, Notify, Request, ResponseOf, VoiceIce, VoiceSignal, VoiceSignalIn } from "@reporealm/shared";
 
 export type SourceStatus = "connecting" | "online" | "reconnecting" | "offline" | "expired";
 
@@ -7,6 +7,8 @@ export interface SourceHandlers {
   delta(d: AreaDelta): void;
   notify(n: Notify): void;
   status(s: SourceStatus): void;
+  /** WebRTC signalling from a voice peer (Server only). */
+  voiceSignal?(m: VoiceSignalIn): void;
 }
 
 /**
@@ -24,5 +26,8 @@ export interface WorldSource {
   resync(): void;
   /** Offline only: advance the local simulation. */
   step?(dt: number): void;
+  /** Proximity voice (Server only): send WebRTC signalling to a peer, and get ICE servers. */
+  voiceSignal?(m: VoiceSignal): void;
+  voiceIce?(): Promise<VoiceIce | null>;
   stop(): void;
 }

@@ -186,6 +186,36 @@ export interface ReplayEnemies {
   liches: { pr: number; title: string; hp: number; maxHp: number; failing?: string[]; url?: string }[];
 }
 
+/* ---------------- Diff_View (Requirement 33) ---------------- */
+
+/** A file a pull request changes, as GitHub lists it. */
+export interface DiffFile {
+  path: string;
+  status: "added" | "removed" | "modified" | "renamed" | "copied" | "changed" | "unchanged";
+  additions: number;
+  deletions: number;
+}
+
+/**
+ * A Diff_View shown to everyone in a Crypt Room: one file's unified diff (against the pull
+ * request's merge base, or the latest default-branch commit that changed it), read-only,
+ * capped at 2,000 lines and 256 KB (`truncated`), with a link to GitHub.
+ */
+export interface DiffView {
+  id: string;
+  repo: string;
+  path: string;
+  pr?: number;
+  text: string;
+  /** The pull request's files or the commit on GitHub (https only). */
+  url: string;
+  truncated: boolean;
+  openedBy: string;
+  openedByName: string;
+  /** The Crypt Room it is shown in ("" for the Lobby). */
+  room: string;
+}
+
 export type Notify =
   | { kind: "toast"; text: string; icon: ToastIcon }
   | { kind: "chat"; channel: string; from: string; body: string; tone: "person" | "familiar" | "system" }
@@ -227,6 +257,15 @@ export type Notify =
   | { kind: "stream"; stream: StreamInfo | null }
   /** More output of the watched stream (already redacted by the streamer's CLI). */
   | { kind: "streamData"; streamId: string; chunk: string }
+  /**
+   * Proximity voice (Requirement 25): the Player's current voice peers and the volume (0–1) to
+   * play each at. Sent only when the set or a gain changes; an empty list means "no one".
+   */
+  | { kind: "voice"; peers: VoicePeer[] }
+  /** Diff_View (Requirement 33), to the asking Player only: a pull request's changed files (empty when refused). */
+  | { kind: "diffFiles"; repo: string; pr: number; files: DiffFile[] }
+  /** The Diff_View of the Player's Room, or null when it closes or the Player leaves the Room. */
+  | { kind: "diff"; diff: DiffView | null }
   | { kind: "error"; code: string; message: string };
 
 export type EmoteKind = "wave" | "cheer" | "dance" | "highfive";
@@ -271,6 +310,15 @@ export type ClientAction =
   /** Terminal_Stream (Requirement 32): watch a stream in your Room (read-only), or stop watching. */
   | { type: "stream:watch"; streamId: string }
   | { type: "stream:unwatch"; streamId: string }
+  /**
+   * Diff_View (Requirement 33): list a pull request's changed files (to you), show a file's
+   * diff to your Room (in the PR, or its latest default-branch change), close the one you opened.
+   */
+  | { type: "diff:files"; repo: string; pr: number }
+  | { type: "diff:open"; repo: string; path: string; pr?: number }
+  | { type: "diff:close" }
+  /** Proximity voice (Requirement 25): joined (`on`), joined with the microphone off (`muted`), or left (`off`). Signed-in Players only. */
+  | { type: "voice"; state: "off" | "on" | "muted" }
   /** Development and offline tools: refused by a production Server. */
   | { type: "debug:teleport"; x: number; y: number }
   | { type: "debug:travel"; areaId: string; arrival?: string };
@@ -375,6 +423,7 @@ export interface ServerToClientEvents {
   "area:enter": (s: AreaSnapshot) => void;
   delta: (d: AreaDelta) => void;
   notify: (n: Notify) => void;
+  "voice:signal": (m: VoiceSignalIn) => void;
 }
 
 export interface ClientToServerEvents {
@@ -382,6 +431,45 @@ export interface ClientToServerEvents {
   act: (a: ClientAction) => void;
   req: (r: Request, ack: (res: unknown) => void) => void;
   request_snapshot: () => void;
+  "voice:signal": (m: VoiceSignal) => void;
+}
+
+/* ---------------- Proximity voice (Requirement 25) ---------------- */
+
+/** One voice peer as the simulation chose it: who, and how loud (1 at the same Table). */
+export interface VoicePeer {
+  id: string;
+  name: string;
+  gain: number;
+}
+
+/** An ICE candidate as `RTCIceCandidate.toJSON()` gives it. */
+export interface VoiceCandidate {
+  candidate: string;
+  sdpMid?: string | null;
+  sdpMLineIndex?: number | null;
+  usernameFragment?: string | null;
+}
+
+/**
+ * WebRTC signalling, Client → Server: relayed only to a current voice peer, never stored or
+ * logged. `sdp` for offers and answers, `candidate` for ICE; `bye` hangs up.
+ */
+export type VoiceSignal =
+  | { to: string; kind: "offer" | "answer"; sdp: string }
+  | { to: string; kind: "ice"; candidate: VoiceCandidate }
+  | { to: string; kind: "bye" };
+
+/** The same, Server → Client: `from` replaces `to`. */
+export type VoiceSignalIn =
+  | { from: string; kind: "offer" | "answer"; sdp: string }
+  | { from: string; kind: "ice"; candidate: VoiceCandidate }
+  | { from: string; kind: "bye" };
+
+/** `GET /api/voice/ice`: STUN servers, and TURN with short-lived credentials when the Server has them. */
+export interface VoiceIce {
+  iceServers: { urls: string | string[]; username?: string; credential?: string }[];
+  ttlSeconds: number;
 }
 
 /* ---------------- Familiar_Bridge (`rr familiar`) ⇄ Server, namespace `/familiar` ---------------- */

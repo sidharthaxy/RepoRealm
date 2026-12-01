@@ -55,6 +55,11 @@ export const CONFIG = {
   knockTimeoutMs: 120_000,
   highFiveRange: 2.2,
 
+  /** Proximity voice (Requirement 25): peers join within `voiceRadius` tiles and drop beyond `voiceDropRadius`. */
+  voiceRadius: 10,
+  voiceDropRadius: 11.5,
+  voiceMaxPeers: 6,
+
   forestEpochMs: 10 * 60_000,
   forestMaxCreatures: 12,
   openLabels: ["good first issue", "help wanted"],

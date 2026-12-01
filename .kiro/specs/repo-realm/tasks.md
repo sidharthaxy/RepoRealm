@@ -253,10 +253,10 @@ Conventions:
 
 ### Layer 5 — Voice, audio, and polish (local)
 
-- [ ] 32. Proximity voice [P1]
-  - [ ] 32.1 `GET /api/voice/ice` returning public STUN servers for local work (TURN credentials are added in task 41); Guests refused
+- [x] 32. Proximity voice [P1]
+  - [x] 32.1 `GET /api/voice/ice` returning public STUN servers for local work (TURN credentials are added in task 41); Guests refused
     - _Requirements: 25.2_
-  - [ ] 32.2 Pairing per Room and Table (nearest 6, 10 tiles, hysteresis), signalling relay, distance gain, mute indicator, Sealed_Chamber muting; checked with two browsers on one machine
+  - [x] 32.2 Pairing per Room and Table (nearest 6, 10 tiles, hysteresis), signalling relay, distance gain, mute indicator, Sealed_Chamber muting; checked with two browsers on one machine
     - _Requirements: 25.1, 25.3_
 
 - [ ] 33. Music, sound, and performance [P1]
@@ -266,8 +266,7 @@ Conventions:
     - _Requirements: 28.4, 28.5_
   - [x] 33.3 Add the music files and `assets/LICENSES.md` entries (you + Kiro)
     - _Requirements: 28.7_
-  - [ ] 33.4 Performance pass to 60 FPS with 20 characters
-    - _Requirements: 23.6, 27.2_
+
 
 - [x] 44. Guild leaderboard and Loot_Buffs [P1]
   - [x] 44.1 Leaderboard: opt-in setting persisted in `Player.settings`, Guild switch for Guildmasters, host-computed entries, Hall board and panel; demo cast entries
@@ -296,10 +295,10 @@ Conventions:
     - **Property 13: Terminal_Stream redaction never leaks a secret**
     - **Validates: Requirements 32.2**
 
-- [ ] 47. Shared Diff_View [P1]
-  - [ ] 47.1 Port methods `pullFiles` and `diff` in `AppGitHub` (mirror, PR refs, lazy blobs with auth) and `FixtureGitHub` (canned diffs); caps and binary refusal
+- [x] 47. Shared Diff_View [P1]
+  - [x] 47.1 Port methods `pullFiles` and `diff` in `AppGitHub` (mirror, PR refs, lazy blobs with auth) and `FixtureGitHub` (canned diffs); caps and binary refusal
     - _Requirements: 33.1, 33.2, 33.5, 33.6_
-  - [ ] 47.2 Room-scoped Diff_View in the simulation (open, close, opener leaves); panel with hunks and a GitHub link; entries on the Lich, Ghost, and Pillar cards; demo diffs
+  - [x] 47.2 Room-scoped Diff_View in the simulation (open, close, opener leaves); panel with hunks and a GitHub link; entries on the Lich, Ghost, and Pillar cards; demo diffs
     - _Requirements: 33.3, 33.4_
 
 - [x] 48. History_Replay [P1]

@@ -112,6 +112,34 @@ export interface GitHubApi {
    * commit isn't on the default branch.
    */
   treeAt(installationId: number, repo: GhRepo, sha: string): Promise<GhTreeFile[] | null>;
+  /** Diff_View (Requirement 33): the files a pull request changes, at most PULL_FILES_MAX. */
+  pullFiles(installationId: number, repo: GhRepo, pr: number): Promise<GhPullFile[]>;
+  /**
+   * One file's unified diff (Requirement 33.1, 33.2, 33.5): against the pull request's merge
+   * base with the default branch, or the latest default-branch commit that changed it, computed
+   * in the Repo_Mirror. Capped at 2,000 lines and 256 KB (`truncated`); a binary file comes
+   * back with `binary` and no text. Null when the PR doesn't change the file or no commit did.
+   * `path` must pass `isDiffPath` (anything else is refused before git sees it).
+   */
+  diff(installationId: number, repo: GhRepo, target: { pr?: number; path: string }): Promise<GhDiff | null>;
+}
+
+export interface GhPullFile {
+  path: string;
+  status: "added" | "removed" | "modified" | "renamed" | "copied" | "changed" | "unchanged";
+  additions: number;
+  deletions: number;
+}
+
+export interface GhDiff {
+  text: string;
+  /** The pull request's files view or the commit on GitHub. */
+  url: string;
+  truncated: boolean;
+  binary: boolean;
+  /** The merge base (pull requests) or the commit's parent side; the head or the commit. */
+  base?: string;
+  head?: string;
 }
 
 export interface GhCommit {
@@ -143,7 +171,7 @@ export function withTimeout<T>(call: Promise<T>, ms: number, what: string): Prom
 
 /**
  * The same GitHub API with every call (pagination, retries, and rate-limit waits included)
- * abandoned after `ms`, for use from a Realm's serial Event_Queue. `tree`, `commits`, and `treeAt` are passed through:
+ * abandoned after `ms`, for use from a Realm's serial Event_Queue. `tree`, `commits`, `treeAt`, and `diff` are passed through:
  * its git steps stop after GIT_TIMEOUT_MS without output and its API call after GITHUB_TIMEOUT_MS.
  */
 export function timedGitHub(gh: GitHubApi, ms = GITHUB_TIMEOUT_MS): GitHubApi {
@@ -171,6 +199,8 @@ export function timedGitHub(gh: GitHubApi, ms = GITHUB_TIMEOUT_MS): GitHubApi {
     // Like `tree`: git steps have their own no-output timeout, the API call its fetch timeout.
     commits: (id, repo, limit) => gh.commits(id, repo, limit),
     treeAt: (id, repo, sha) => gh.treeAt(id, repo, sha),
+    pullFiles: (id, repo, pr) => t("pullFiles", gh.pullFiles(id, repo, pr)),
+    diff: (id, repo, target) => gh.diff(id, repo, target),
   };
 }
 

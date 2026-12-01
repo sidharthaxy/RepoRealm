@@ -29,6 +29,9 @@ export { demoWorld, colorFor, foyerSettings, type WorldDef, type WorldGuild, typ
 export { RealmSim, type HostEvent, type SimPlayer, type AreaState, type Outbound, type RealmSimOptions } from "./sim/realm.ts";
 export { DEMO_STEPS } from "./sim/script.ts";
 export { DEMO_STREAM, demoBuildOutput, STREAM_BACKLOG, StreamBoard, streamPlace, trimBacklog } from "./sim/stream.ts";
+export { DiffBoard, type DiffContent } from "./sim/diff.ts";
+export { capDiff, diffStat, isBinaryDiff, isDiffPath, DIFF_MAX_BYTES, DIFF_MAX_LINES, DIFF_PATH_MAX, PULL_FILES_MAX } from "./diff.ts";
+export { cannedLatestDiff, cannedPullDiff, cannedPullFiles, DEMO_DIFF_PR, DEMO_DIFF_REPO, type CannedDiff } from "./demo/diffs.ts";
 export { AreaDiffer, isEmpty, toDelta, type AreaChanges } from "./sim/broadcast.ts";
 export { mirrorFromSnapshot, applyDelta, type Mirror } from "./sim/mirror.ts";
 export { faceVelocity, applySeatFacing, shortTest } from "./sim/util.ts";

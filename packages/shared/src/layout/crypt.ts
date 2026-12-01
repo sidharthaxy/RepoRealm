@@ -256,7 +256,7 @@ export function generateCryptLayout(
     const pillarCount = n.depth === 0 ? 0 : Math.min(2, big.length);
     for (let k = 0; k < pillarCount; k++) {
       const [pi, pj] = slots[k]!;
-      b.prop({ kind: "pillar", i: pi, j: pj, label: baseName(big[k]!.path), room: n.path });
+      b.prop({ kind: "pillar", i: pi, j: pj, label: baseName(big[k]!.path), room: n.path, path: big[k]!.path });
       occupied.add(key(pi, pj));
     }
 
@@ -266,7 +266,7 @@ export function generateCryptLayout(
       const gi = r.i0 + 1 + k * 2;
       const gj = r.j1 - 1;
       if (b.isFree(gi, gj)) {
-        b.prop({ kind: "grave", i: gi, j: gj, label: baseName(f.path), variant: hashString(f.path) % 3 });
+        b.prop({ kind: "grave", i: gi, j: gj, label: baseName(f.path), variant: hashString(f.path) % 3, path: f.path });
         occupied.add(key(gi, gj));
       }
     });

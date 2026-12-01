@@ -1,4 +1,4 @@
-import type { AreaDelta, AreaLayout, AreaSnapshot, ClientAction, ClientToServerEvents, InputMsg, Notify, Request, ResponseOf, ServerToClientEvents } from "@reporealm/shared";
+import type { AreaDelta, AreaLayout, AreaSnapshot, ClientAction, ClientToServerEvents, InputMsg, Notify, Request, ResponseOf, ServerToClientEvents, VoiceIce, VoiceSignal, VoiceSignalIn } from "@reporealm/shared";
 import { io, type Socket } from "socket.io-client";
 import type { Entry } from "./connect.ts";
 import type { SourceHandlers, WorldSource } from "./source.ts";
@@ -100,7 +100,23 @@ export class ServerSource implements WorldSource {
       socket.on("area:enter", (s: AreaSnapshot) => this.queue(async () => h.enter(s, await this.layout(s.areaId))));
       socket.on("delta", (d: AreaDelta) => this.queue(() => h.delta(d)));
       socket.on("notify", (n: Notify) => this.queue(() => h.notify(n)));
+      // Signalling isn't queued behind layouts: a call shouldn't wait for an Area to load.
+      socket.on("voice:signal", (m: VoiceSignalIn) => h.voiceSignal?.(m));
     });
+  }
+
+  voiceSignal(m: VoiceSignal): void {
+    this.socket?.emit("voice:signal", m);
+  }
+
+  /** ICE servers for voice (`GET /api/voice/ice`); null when the Server refuses or can't be reached. */
+  async voiceIce(): Promise<VoiceIce | null> {
+    try {
+      const r = await fetch(`${this.url}/api/voice/ice`, { headers: { Authorization: `Bearer ${this.token}` } });
+      return r.ok ? ((await r.json()) as VoiceIce) : null;
+    } catch {
+      return null;
+    }
   }
 
   input(m: InputMsg): void {

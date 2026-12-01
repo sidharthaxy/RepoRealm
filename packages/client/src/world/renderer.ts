@@ -36,6 +36,9 @@ interface EntityView {
   busy?: Sprite;
   /** The red "LIVE" tag of a Terminal_Stream (Requirement 32). */
   live?: Sprite;
+  /** Proximity voice: speaking or muted, over the head (Requirement 25.3). */
+  voice?: Sprite;
+  voiceKind?: string;
   ring?: Sprite;
   seed: number;
 }
@@ -521,6 +524,8 @@ export class IsoRenderer {
           this.syncBusy(v, (e.busy ?? 0) > wall, px - 7, py - (e.pose === "sit" ? 18 : 22));
           // Streaming a terminal: a small red LIVE tag on the other side of the head, pulsing gently.
           this.syncLive(v, !!e.live, px + 6, py - (e.pose === "sit" ? 18 : 22), t);
+          // Proximity voice: a crossed-out microphone while muted or sealed, sound waves while speaking.
+          this.syncVoice(v, e.voice && (e.voice === "muted" || e.sealed) ? "muted" : e.voice && state.speaking?.has(e.id) ? "speaking" : undefined, px, py - (e.pose === "sit" ? 26 : 30));
           break;
         }
         case "ghost": {
@@ -606,8 +611,29 @@ export class IsoRenderer {
       v.badge?.destroy();
       v.busy?.destroy();
       v.live?.destroy();
+      v.voice?.destroy();
       this.entities.delete(id);
     }
+  }
+
+  private syncVoice(v: EntityView, kind: "speaking" | "muted" | undefined, x: number, y: number): void {
+    if (!kind) {
+      if (v.voice) v.voice.visible = false;
+      return;
+    }
+    const art = this.forge.voiceBadge(kind);
+    if (!v.voice) {
+      v.voice = new Sprite(art.tex);
+      this.labelLayer.addChild(v.voice);
+    }
+    if (v.voiceKind !== kind) {
+      v.voice.texture = art.tex;
+      v.voice.pivot.set(art.ax, art.ay);
+      v.voiceKind = kind;
+    }
+    v.voice.visible = true;
+    (v.voice as Sprite & { wx?: number; wy?: number }).wx = x;
+    (v.voice as Sprite & { wx?: number; wy?: number }).wy = y;
   }
 
   private syncLive(v: EntityView, on: boolean, x: number, y: number, t: number): void {

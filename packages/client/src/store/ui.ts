@@ -1,6 +1,6 @@
 import type { Entry } from "../net/connect.ts";
 import type { Me } from "../net/account.ts";
-import type { AllianceProposal, Hunt, Invite, Knock, StreamInfo, WarRoomInfo } from "@reporealm/shared";
+import type { AllianceProposal, DiffFile, DiffView, Hunt, Invite, Knock, StreamInfo, WarRoomInfo } from "@reporealm/shared";
 import type { Appearance, AreaKind, ClassName, CommitInfo } from "@reporealm/shared";
 import { create } from "zustand";
 import { loadAudioPrefs, saveAudioPrefs } from "../audio/prefs.ts";
@@ -20,6 +20,8 @@ export type Panel =
   | { kind: "leaderboard"; guildId: string }
   | { kind: "topic"; zoneId: string }
   | { kind: "almanac" }
+  /** A Pillar or Gravestone: the file it stands for (Diff_View "Latest change"). */
+  | { kind: "file"; repo: string; path: string; prop: "pillar" | "grave" }
   | null;
 
 export interface Toast {
@@ -94,6 +96,19 @@ export interface Settings {
   shareBusy: boolean;
   /** Copy RepoRealm events and deadlines into the "RepoRealm" Google calendar (Requirement 36.7; off by default). */
   googleSync: boolean;
+}
+
+export interface VoiceUi {
+  /** `joining` while the microphone prompt is open; `denied` when the browser refused it. */
+  status: "off" | "joining" | "on" | "denied" | "error";
+  muted: boolean;
+  /** People connected or being connected. */
+  peers: { id: string; name: string; state: string }[];
+  message: string | null;
+  /** The chosen microphone (`deviceId`, "" for the default); kept for this visit only. */
+  device: string;
+  /** Voice volume (0–1) for everyone you hear. */
+  volume: number;
 }
 
 export interface DiceResult {
@@ -185,6 +200,14 @@ interface UiState {
   stream: Omit<StreamInfo, "backlog"> | null;
   /** Someone in this Room started streaming: offer to watch. */
   streamOffer: { streamId: string; byName: string } | null;
+  /** The Diff_View open in this Player's Room (Requirement 33), shown to everyone there. */
+  diff: DiffView | null;
+  /** A Diff_View someone else opened that this Player hid. */
+  diffHidden: string;
+  /** A pull request's changed files, asked for by the Lich card (`files` null while loading). */
+  diffFiles: { repo: string; pr: number; files: DiffFile[] | null } | null;
+  /** Proximity voice (Requirement 25): this browser's side only; audio never goes through the store. */
+  voice: VoiceUi;
   set: (p: Partial<UiState>) => void;
   toast: (text: string, icon: Toast["icon"], open?: string) => void;
   say: (m: Omit<ChatMessage, "id">) => void;
@@ -237,6 +260,10 @@ export const useUi = create<UiState>((set) => ({
   history: null,
   stream: null,
   streamOffer: null,
+  diff: null,
+  diffHidden: "",
+  diffFiles: null,
+  voice: { status: "off", muted: false, peers: [], message: null, device: "", volume: 1 },
   calendar: { status: googleClientId() ? "disconnected" : "unconfigured", events: [], source: "demo", lastUpdated: null, message: null },
   hour: 21,
   selfId: "",

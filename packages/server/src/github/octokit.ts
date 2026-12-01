@@ -1,9 +1,11 @@
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isDiffPath, PULL_FILES_MAX } from "@reporealm/shared";
 import { App, Octokit } from "octokit";
 import type { GitHubAppEnv } from "../env.ts";
-import { GITHUB_TIMEOUT_MS, type GhAccount, type GhCommit, type GhCommitAuthor, type GhCommitChecks, type GhIssue, type GhPermission, type GhPull, type GhRepo, type GhTeam, type GhTreeFile, type GhUser, type GitHubApi } from "./api.ts";
-import { commitLog, lastModifiedTimes, timesAt, type MirrorOptions } from "./mirror.ts";
+import { GITHUB_TIMEOUT_MS, type GhAccount, type GhCommit, type GhCommitAuthor, type GhCommitChecks, type GhDiff, type GhIssue, type GhPermission, type GhPull, type GhPullFile, type GhRepo, type GhTeam, type GhTreeFile, type GhUser, type GitHubApi } from "./api.ts";
+import { commitLog, lastModifiedTimes, latestDiff, prDiff, timesAt, type MirrorOptions } from "./mirror.ts";
 
 /** `fetch` that gives up after GITHUB_TIMEOUT_MS, so one slow GitHub call can't stall a Realm's Event_Queue. */
 function timedFetch(url: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> {
@@ -159,6 +161,32 @@ export class AppGitHub implements GitHubApi {
     if (!times) return null;
     const { data } = await kit.rest.git.getTree({ owner, repo: name, tree_sha: sha, recursive: "true" });
     return data.tree.filter((e) => e.type === "blob" && e.path).map((e) => ({ path: e.path!, bytes: e.size ?? 0, lastModified: times.get(e.path!) ?? 0 }));
+  }
+
+  async pullFiles(installationId: number, r: GhRepo, pr: number): Promise<GhPullFile[]> {
+    const kit = await this.kit(installationId);
+    const [owner, name] = r.fullName.split("/") as [string, string];
+    const out: GhPullFile[] = [];
+    for await (const { data } of kit.paginate.iterator(kit.rest.pulls.listFiles, { owner, repo: name, pull_number: pr, per_page: 100 })) {
+      for (const f of data) {
+        out.push({ path: f.filename, status: f.status, additions: f.additions, deletions: f.deletions });
+        if (out.length >= PULL_FILES_MAX) return out;
+      }
+    }
+    return out;
+  }
+
+  async diff(installationId: number, r: GhRepo, target: { pr?: number; path: string }): Promise<GhDiff | null> {
+    // Refused before git (or GitHub) sees it.
+    if (!isDiffPath(target.path)) throw new Error("invalid diff path");
+    const { opts } = await this.mirrorOpts(installationId, r);
+    const { pr, path } = target;
+    const d = await this.inMirror(r, () => (pr !== undefined ? prDiff({ ...opts, pr, path }) : latestDiff({ ...opts, path })));
+    if (!d) return null;
+    // GitHub anchors each file of a diff page at the SHA-256 of its path.
+    const anchor = `#diff-${createHash("sha256").update(path).digest("hex")}`;
+    const url = pr !== undefined ? `https://github.com/${r.fullName}/pull/${pr}/files${anchor}` : `https://github.com/${r.fullName}/commit/${d.head}${anchor}`;
+    return { text: d.text, url, truncated: d.truncated, binary: d.binary, ...(d.base ? { base: d.base } : {}), head: d.head };
   }
 
   async openIssues(installationId: number, r: GhRepo): Promise<GhIssue[]> {

@@ -76,6 +76,20 @@ export function describePrompt(game: Game, me: CharacterEntity): Interaction | n
     if (!best || d < best.d) best = { d, it: { label, run: () => runEntity(game, e) } };
   }
   if (best) return best.it;
+  // Pillars (big files) and Gravestones (stale files) in a Crypt: E shows the file and its latest change (Requirement 33).
+  if (game.areaId.startsWith("crypt:")) {
+    const repo = game.areaId.slice(6);
+    let near: { d: number; it: Interaction } | null = null;
+    for (const p of s.layout.props) {
+      if ((p.kind !== "pillar" && p.kind !== "grave") || !p.path) continue;
+      const d = Math.hypot(p.i + 0.5 - me.x, p.j + 0.5 - me.y);
+      if (d > 1.6 || (near && near.d <= d)) continue;
+      const path = p.path;
+      const prop = p.kind;
+      near = { d, it: { label: prop === "pillar" ? `Inspect the Pillar · ${p.label ?? path}` : `Read the Gravestone · ${p.label ?? path}`, run: () => ui().set({ panel: { kind: "file", repo, path, prop } }) } };
+    }
+    if (near) return near.it;
+  }
   // Windows: walk up to one to see the time of day outside (the clock is the viewer's own).
   for (const wall of s.layout.backWalls)
     for (const d of wall.decor) {

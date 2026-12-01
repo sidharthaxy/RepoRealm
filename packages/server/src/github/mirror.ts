@@ -1,5 +1,7 @@
+import { spawn } from "node:child_process";
 import { mkdir, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { capDiff, DIFF_MAX_BYTES, isBinaryDiff, isDiffPath } from "@reporealm/shared";
 import { simpleGit, type SimpleGit } from "simple-git";
 
 /**
@@ -27,7 +29,7 @@ export interface MirrorOptions {
 }
 
 /** Clone the mirror if it is missing; fetch the default branch when `fetch` is set (always after a clone). */
-async function openMirror(opts: MirrorOptions, fetch: boolean): Promise<{ repo: SimpleGit; ref: string; fetchNow: () => Promise<void> }> {
+async function openMirror(opts: MirrorOptions, fetch: boolean): Promise<{ repo: SimpleGit; ref: string; fetchNow: () => Promise<void>; repoDir: string; header: string; url: string }> {
   const { dir, fullName, branch, token } = opts;
   const url = opts.url ?? `https://github.com/${fullName}.git`;
   const header = `http.extraheader=AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`;
@@ -45,7 +47,7 @@ async function openMirror(opts: MirrorOptions, fetch: boolean): Promise<{ repo: 
     await repo.fetch(url, `+${ref}:${ref}`, { "--filter": "blob:none", "--no-tags": null, "--progress": null });
   };
   if (exists && fetch) await fetchNow();
-  return { repo, ref, fetchNow };
+  return { repo, ref, fetchNow, repoDir, header, url };
 }
 
 /** Last-modified time per path from `git log --name-only` output (newest commit first). */
@@ -106,4 +108,123 @@ export async function timesAt(opts: MirrorOptions & { sha: string }): Promise<Ma
   );
   if (base !== sha) return null;
   return timesFrom(repo, sha);
+}
+
+/* ---------------- Diff_View (Requirement 33) ---------------- */
+
+export interface MirrorDiff {
+  text: string;
+  truncated: boolean;
+  binary: boolean;
+  /** The merge base (pull requests). */
+  base?: string;
+  /** The pull request's head, or the commit of a latest change. */
+  head: string;
+}
+
+/**
+ * Diff flags that keep git from running anything configured outside RepoRealm (external diff
+ * tools, textconv filters) and from colouring the output. Paths are taken literally
+ * (`--literal-pathspecs`), so a path is a file name, never a glob or pathspec magic.
+ */
+const DIFF_FLAGS = ["--no-color", "--no-ext-diff", "--no-textconv", "--no-renames"];
+
+/**
+ * Run git and keep at most DIFF_MAX_BYTES of its output, killing it once there is more, so a
+ * huge generated file is never read whole. Killed after `timeoutMs` without output. The auth
+ * header goes on the command (like simple-git's `config`) because blobs of the blobless mirror
+ * are fetched lazily while git diffs.
+ */
+function gitCapped(repoDir: string, header: string, args: string[], timeoutMs: number): Promise<{ out: string; more: boolean }> {
+  return new Promise((resolve, reject) => {
+    const child = spawn("git", ["-c", header, ...args], { cwd: repoDir, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
+    const chunks: Buffer[] = [];
+    let size = 0;
+    let more = false;
+    let timedOut = false;
+    let err = "";
+    let timer = setTimeout(() => ((timedOut = true), child.kill("SIGKILL")), timeoutMs);
+    const bump = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => ((timedOut = true), child.kill("SIGKILL")), timeoutMs);
+    };
+    child.stdout.on("data", (b: Buffer) => {
+      bump();
+      if (more) return;
+      if (size + b.length > DIFF_MAX_BYTES) {
+        chunks.push(b.subarray(0, DIFF_MAX_BYTES - size));
+        size = DIFF_MAX_BYTES;
+        more = true;
+        child.kill("SIGTERM");
+        return;
+      }
+      chunks.push(b);
+      size += b.length;
+    });
+    child.stderr.on("data", (b: Buffer) => {
+      bump();
+      if (err.length < 2000) err += b.toString("utf8");
+    });
+    child.on("error", (e) => {
+      clearTimeout(timer);
+      reject(e);
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      if (timedOut && !more) return reject(new Error(`git ${args.find((a) => !a.startsWith("-"))} timeout after ${timeoutMs} ms without output`));
+      if (code !== 0 && !more) return reject(new Error(`git ${args.find((a) => !a.startsWith("-"))} failed: ${err.trim().split("\n")[0]?.slice(0, 200) ?? ""}`));
+      resolve({ out: Buffer.concat(chunks).toString("utf8"), more });
+    });
+  });
+}
+
+/** Capped output as a Diff_View: binary refused, cut at the line and byte caps; null when empty. */
+function diffFrom(r: { out: string; more: boolean }, ids: { base?: string; head: string }): MirrorDiff | null {
+  let out = r.out.replace(/^\n+/, "");
+  // Cut at the byte cap mid-line: drop the partial line.
+  if (r.more) out = out.slice(0, out.lastIndexOf("\n") + 1);
+  if (!out.trim() && !r.more) return null;
+  if (isBinaryDiff(out)) return { text: "", truncated: false, binary: true, ...ids };
+  const c = capDiff(out);
+  return { text: c.text, truncated: c.truncated || r.more, binary: false, ...ids };
+}
+
+function checkTarget(path: string, pr?: number): void {
+  if (!isDiffPath(path)) throw new Error("invalid diff path");
+  if (pr !== undefined && (!Number.isInteger(pr) || pr <= 0)) throw new Error("invalid pull request number");
+}
+
+/**
+ * One file's diff in a pull request against its merge base with the default branch
+ * (Requirement 33.1). Fetches the default branch and `refs/pull/<n>/head` into the mirror (as
+ * `refs/rr/pr/<n>`) on demand. Null when the pull request doesn't change the file or GitHub
+ * has no such pull request.
+ */
+export async function prDiff(opts: MirrorOptions & { pr: number; path: string }): Promise<MirrorDiff | null> {
+  checkTarget(opts.path, opts.pr);
+  const { repo, ref, repoDir, header, url } = await openMirror(opts, false);
+  const prRef = `refs/rr/pr/${opts.pr}`;
+  try {
+    await repo.raw(["fetch", "--filter=blob:none", "--no-tags", "--progress", url, `+${ref}:${ref}`, `+refs/pull/${opts.pr}/head:${prRef}`]);
+  } catch (err) {
+    if (/couldn't find remote ref/i.test(String((err as Error).message))) return null;
+    throw err;
+  }
+  const head = (await repo.raw(["rev-parse", "--verify", `${prRef}^{commit}`])).trim();
+  const base = (await repo.raw(["merge-base", ref, prRef])).trim();
+  const r = await gitCapped(repoDir, header, ["--literal-pathspecs", "diff", ...DIFF_FLAGS, base, head, "--", opts.path], opts.timeoutMs ?? GIT_TIMEOUT_MS);
+  return diffFrom(r, { base, head });
+}
+
+/**
+ * One file's latest default-branch change (Requirement 33.2): the newest first-parent commit of
+ * the default branch that changed it, shown against its first parent. Null when no commit did.
+ */
+export async function latestDiff(opts: MirrorOptions & { path: string }): Promise<MirrorDiff | null> {
+  checkTarget(opts.path);
+  const { repo, ref, repoDir, header } = await openMirror(opts, true);
+  const sha = (await repo.raw(["--literal-pathspecs", "log", "-1", "--first-parent", "--format=%H", ref, "--", opts.path])).trim();
+  if (!/^[0-9a-f]{40,64}$/.test(sha)) return null;
+  const r = await gitCapped(repoDir, header, ["--literal-pathspecs", "show", ...DIFF_FLAGS, "--diff-merges=first-parent", "--format=", sha, "--", opts.path], opts.timeoutMs ?? GIT_TIMEOUT_MS);
+  return diffFrom(r, { head: sha });
 }

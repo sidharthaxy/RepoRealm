@@ -1,5 +1,5 @@
-import { DEMO_NOW, generateHistory, hashString, REPOS, type HistoryCommit } from "@reporealm/shared";
-import type { GhAccount, GhCommit, GhCommitAuthor, GhCommitChecks, GhIssue, GhPermission, GhPull, GhRepo, GhTeam, GhTreeFile, GhUser, GitHubApi } from "./api.ts";
+import { cannedLatestDiff, cannedPullDiff, cannedPullFiles, DEMO_DIFF_REPO, DEMO_NOW, generateHistory, hashString, isDiffPath, REPOS, type HistoryCommit } from "@reporealm/shared";
+import type { GhAccount, GhCommit, GhCommitAuthor, GhCommitChecks, GhDiff, GhIssue, GhPermission, GhPull, GhPullFile, GhRepo, GhTeam, GhTreeFile, GhUser, GitHubApi } from "./api.ts";
 
 /**
  * A pretend GitHub organization, "crypt-keepers", for tests and for running the server
@@ -19,7 +19,7 @@ export interface FixtureOrg {
   account: GhAccount;
   users: GhUser[];
   teams: (GhTeam & { members: { login: string; role: "member" | "maintainer" }[]; repos: string[] })[];
-  repos: (GhRepo & { files: GhTreeFile[]; issues: GhIssue[]; pulls: (GhPull & { author?: string })[]; checks: Record<number, number>; commits: Record<string, FixtureCommit> })[];
+  repos: (GhRepo & { files: GhTreeFile[]; issues: GhIssue[]; pulls: (GhPull & { author?: string })[]; checks: Record<number, number>; commits: Record<string, FixtureCommit>; /** The demo repository its files (and canned diffs) come from. */ demo?: string })[];
   /** Explicit permissions; team members otherwise read their teams' repositories. */
   permissions: Record<string, Record<string, GhPermission>>;
 }
@@ -30,7 +30,7 @@ const files = (demo: string) => (REPOS[demo] ?? []).map((f) => ({ path: f.path, 
 export function fixtureOrg(): FixtureOrg {
   const at = Date.UTC(2026, 10, 20);
   const issue = (repo: string, number: number, title: string, labels: string[], body = "", more: Partial<Pick<GhIssue, "assignees" | "milestone">> = {}): GhIssue => ({ number, title, state: "open", labels, body, url: `https://github.com/crypt-keepers/${repo}/issues/${number}`, updatedAt: at + number, assignees: [], milestone: null, ...more });
-  const repo = (id: number, name: string, demo: string, issues: GhIssue[] = []) => ({ id, name, fullName: `crypt-keepers/${name}`, defaultBranch: "main", private: true, files: files(demo), issues, pulls: [] as (GhPull & { author?: string })[], checks: {} as Record<number, number>, commits: {} as Record<string, FixtureCommit> });
+  const repo = (id: number, name: string, demo: string, issues: GhIssue[] = []) => ({ id, name, fullName: `crypt-keepers/${name}`, defaultBranch: "main", private: true, demo, files: files(demo), issues, pulls: [] as (GhPull & { author?: string })[], checks: {} as Record<number, number>, commits: {} as Record<string, FixtureCommit> });
   return {
     installationId: 4242,
     account: { id: 9001, login: "crypt-keepers", type: "Organization", name: "Crypt Keepers" },
@@ -207,6 +207,31 @@ export class FixtureGitHub implements GitHubApi {
     const heads = r.pulls.filter((p) => p.state === "open" && p.headSha === sha);
     if (!c && heads.length === 0) return null;
     return { login: c?.author ?? null, openPrAuthors: heads.flatMap((p) => (p.author ? [p.author] : [])) };
+  }
+
+  /**
+   * Canned Diff_View data (Requirement 33): repositories built from `hollowmere-web`
+   * (spellbook-web) have PR #42 with six changed files, one binary and one over the size cap;
+   * every file of every repository has a latest change. Any other PR is "Not Found".
+   */
+  async pullFiles(installationId: number, repo: GhRepo, pr: number): Promise<GhPullFile[]> {
+    const r = this.repoOf(installationId, repo);
+    const files = r.demo === DEMO_DIFF_REPO ? cannedPullFiles(pr) : null;
+    if (!files) throw Object.assign(new Error("Not Found"), { status: 404 });
+    return files.map((f) => ({ ...f }));
+  }
+
+  async diff(installationId: number, repo: GhRepo, target: { pr?: number; path: string }): Promise<GhDiff | null> {
+    const r = this.repoOf(installationId, repo);
+    if (!isDiffPath(target.path)) throw new Error("invalid diff path");
+    const anchor = `#diff-${(hashString(target.path) >>> 0).toString(16)}`;
+    if (target.pr !== undefined) {
+      if (r.demo !== DEMO_DIFF_REPO || !cannedPullFiles(target.pr)) throw Object.assign(new Error("Not Found"), { status: 404 });
+      const d = cannedPullDiff(target.pr, target.path);
+      return d ? { text: d.text, url: `https://github.com/${r.fullName}/pull/${target.pr}/files${anchor}`, truncated: d.truncated, binary: d.binary } : null;
+    }
+    const d = cannedLatestDiff(r.demo ?? r.name, r.files, target.path);
+    return d ? { text: d.text, url: `https://github.com/${r.fullName}/commit/${d.sha}${anchor}`, truncated: d.truncated, binary: d.binary, head: d.sha } : null;
   }
 }
 

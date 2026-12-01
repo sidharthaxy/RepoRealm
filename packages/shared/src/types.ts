@@ -139,6 +139,8 @@ export interface Prop {
   zone?: string;
   /** Crypt Room id this prop belongs to (torches use it for Room health). */
   room?: string;
+  /** The repository file a Pillar or Gravestone stands for (Diff_View "Latest change"). */
+  path?: string;
 }
 
 export type ZoneKind = "door" | "portal" | "waystone" | "board" | "table" | "vault" | "exit" | "foyer" | "notice" | "leaderboard";

@@ -10,6 +10,8 @@ import { HistoryPanel, stepHistory } from "./History.tsx";
 import { ActionBar, AreaBanner, Counters, Prompt, RoomLabel, Toasts, TopLeft } from "./Hud.tsx";
 import { HallLinks, HuntBanner, LeaderboardPanel, NoticesPanel, SeatBar, SocialPrompts, TopicPanel, TrophiesPanel } from "./Social.tsx";
 import { StreamOffer, StreamWindow } from "./Stream.tsx";
+import { voiceKey } from "./Voice.tsx";
+import { DiffWindow, FilePanel } from "./Diff.tsx";
 import { BountyPanel, CardPanel, ChatPanel, DemoGuide, DirectoryPanel, EmotePanel, EncounterPrompt, InspectPanel, PermissionPrompt, SettingsPanel } from "./Panels.tsx";
 
 let renderer: IsoRenderer | null = null;
@@ -129,6 +131,10 @@ export function WorldView() {
         case "q":
           s.set({ panel: s.panel ? null : { kind: "emotes" } });
           break;
+        case "v":
+          // Proximity voice: join on the first press (the microphone prompt), then mute and unmute.
+          if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) voiceKey();
+          break;
         case "1":
           game.emote("wave");
           break;
@@ -185,6 +191,7 @@ export function WorldView() {
           <SocialPrompts />
           <StreamOffer />
           <StreamWindow />
+          <DiffWindow />
           <HuntBanner />
           <HallLinks />
           <SeatBar />
@@ -203,6 +210,7 @@ export function WorldView() {
           {panel?.kind === "leaderboard" && <LeaderboardPanel guildId={panel.guildId} />}
           {panel?.kind === "topic" && <TopicPanel zoneId={panel.zoneId} />}
           {panel?.kind === "almanac" && <AlmanacPanel />}
+          {panel?.kind === "file" && <FilePanel repo={panel.repo} path={panel.path} prop={panel.prop} />}
         </div>
       )}
       <div className="pointer-events-none absolute inset-0 bg-void transition-opacity duration-300" style={{ opacity: fading || !ready ? 1 : 0 }} />

@@ -196,6 +196,29 @@ export class Forge {
     return this.art("busy", () => busyBadge());
   }
 
+  /**
+   * Proximity voice over a character's head (Requirement 25): a tiny microphone with sound
+   * waves while they speak, or crossed out in red while muted. Anchored at its bottom centre.
+   */
+  voiceBadge(kind: "speaking" | "muted"): SpriteArt {
+    return this.art(`voice:${kind}`, () => {
+      const b = new PixelBuffer(13, 10);
+      b.rect(5, 1, 3, 5, P.iron[5]!);
+      b.put(6, 0, P.iron[5]!);
+      b.rect(4, 4, 1, 2, P.paper[3]!);
+      b.rect(8, 4, 1, 2, P.paper[3]!);
+      b.hline(5, 7, 6, P.paper[3]!);
+      b.vline(6, 7, 8, P.paper[3]!);
+      b.hline(5, 7, 8, P.paper[3]!);
+      if (kind === "speaking") {
+        for (const [x, c] of [[2, P.mana[3]!], [0, P.mana[2]!]] as const) b.vline(x, 2, 5, c);
+        for (const [x, c] of [[10, P.mana[3]!], [12, P.mana[2]!]] as const) b.vline(x, 2, 5, c);
+      } else for (let k = 0; k < 8; k++) b.put(2 + k, 1 + k, P.crimson[3]!);
+      b.outline(P.ink);
+      return { buf: b, ax: 6, ay: 9 };
+    });
+  }
+
   /** The red "LIVE" tag over a character sharing a Terminal_Stream (Requirement 32). Anchored at its bottom-left corner. */
   liveBadge(): SpriteArt {
     return this.art("live", () => {

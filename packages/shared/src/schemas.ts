@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { CONFIG } from "./config.ts";
-import type { BridgeAction, BridgePermission, ClientAction, InputMsg, ReplayEnemies, Request } from "./protocol.ts";
+import { isDiffPath } from "./diff.ts";
+import type { BridgeAction, BridgePermission, ClientAction, InputMsg, ReplayEnemies, Request, VoiceSignal } from "./protocol.ts";
 
 /**
  * Validation for everything that crosses a trust boundary. Invalid input changes nothing:
@@ -38,6 +39,12 @@ export const AllianceLabelSchema = printable(50);
 
 /** A git commit SHA (abbreviated or full; SHA-1 or SHA-256). */
 export const CommitShaSchema = z.string().regex(/^[0-9a-f]{7,64}$/i);
+
+/** A pull request number. */
+export const PrNumberSchema = z.number().int().positive().max(1_000_000_000);
+
+/** A file path for a Diff_View: repository-relative and safe to pass to git after `--` (Requirement 33). */
+export const DiffPathSchema = z.string().refine(isDiffPath, "must be a repository-relative file path of at most 300 characters");
 
 export const InputSchema = z.object({
   seq: z.number().int().nonnegative(),
@@ -89,6 +96,10 @@ export const ClientActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("replay:close") }),
   z.object({ type: z.literal("stream:watch"), streamId: z.string().min(1).max(100) }),
   z.object({ type: z.literal("stream:unwatch"), streamId: z.string().min(1).max(100) }),
+  z.object({ type: z.literal("diff:files"), repo: id, pr: PrNumberSchema }),
+  z.object({ type: z.literal("diff:open"), repo: id, path: DiffPathSchema, pr: PrNumberSchema.optional() }),
+  z.object({ type: z.literal("diff:close") }),
+  z.object({ type: z.literal("voice"), state: z.enum(["off", "on", "muted"]) }),
   z.object({ type: z.literal("debug:teleport"), x: coord, y: coord }),
   z.object({ type: z.literal("debug:travel"), areaId: id, arrival: id.optional() }),
 ]) satisfies z.ZodType<ClientAction>;
@@ -272,3 +283,25 @@ export const StreamDataSchema = z
   .strict();
 
 export const StreamEndSchema = z.object({ code: z.number().int().min(0).max(255).nullable() }).strict();
+
+/* ---------------- Proximity voice signalling (Requirement 25) ---------------- */
+
+/** Size limits for relayed WebRTC signalling: a session description, and one ICE candidate line. */
+export const VOICE_SDP_MAX = 16 * 1024;
+export const VOICE_CANDIDATE_MAX = 1024;
+
+const VoiceCandidateSchema = z
+  .object({
+    // "" is the end-of-candidates marker.
+    candidate: z.string().max(VOICE_CANDIDATE_MAX),
+    sdpMid: z.string().max(64).nullable().optional(),
+    sdpMLineIndex: z.number().int().min(0).max(64).nullable().optional(),
+    usernameFragment: z.string().max(256).nullable().optional(),
+  })
+  .strict();
+
+export const VoiceSignalSchema = z.discriminatedUnion("kind", [
+  z.object({ to: id, kind: z.enum(["offer", "answer"]), sdp: z.string().min(1).max(VOICE_SDP_MAX) }).strict(),
+  z.object({ to: id, kind: z.literal("ice"), candidate: VoiceCandidateSchema }).strict(),
+  z.object({ to: id, kind: z.literal("bye") }).strict(),
+]) satisfies z.ZodType<VoiceSignal>;

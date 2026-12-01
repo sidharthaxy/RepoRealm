@@ -17,6 +17,7 @@ import { guildRoutes } from "./guilds.ts";
 import { mcpRoutes } from "../mcp/routes.ts";
 import { ingestRoutes } from "./ingest.ts";
 import { bearer, sendError } from "./util.ts";
+import { voiceRoutes } from "./voice.ts";
 
 export { bearer } from "./util.ts";
 
@@ -70,6 +71,9 @@ export function createApp(deps: AppDeps) {
       res.redirect(302, `${env.clientUrl}/?login_error=not_configured`);
     });
   }
+
+  // Proximity voice ICE servers (Requirement 25.2): signed-in Players only.
+  app.use(voiceRoutes({ env, tokens }));
 
   const apiLimit = rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: "draft-8", legacyHeaders: false });
   app.get("/api/areas/:id/layout", apiLimit, async (req, res, next) => {

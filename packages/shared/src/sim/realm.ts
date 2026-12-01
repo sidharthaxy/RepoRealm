@@ -14,6 +14,7 @@ import { roomSlot } from "../layout/crypt.ts";
 import { cryptLayout, lichSpot, nearestSnapshot, replayEntities, snapshotEnemies } from "../layout/replay.ts";
 import { commitList, demoSnapshots, generateHistory, type HistoryCommit } from "../demo/history.ts";
 import type { ReplayEnemies } from "../protocol.ts";
+import type { VoicePeer } from "../protocol.ts";
 import { forestSpawnPoints, generateForestLayout } from "../layout/forest.ts";
 import { generateHallLayout } from "../layout/hall.ts";
 import { generateTavernLayout } from "../layout/tavern.ts";
@@ -25,6 +26,8 @@ import type { AreaLayout, AreaRef, ClassName, Zone } from "../types.ts";
 import { FamiliarBrain } from "./familiar.ts";
 import { runDemoStep } from "./script.ts";
 import { StreamBoard } from "./stream.ts";
+import { DiffBoard, type DiffContent } from "./diff.ts";
+import { selectVoicePeers, voicePeersChanged, type VoiceParticipant } from "./voice.ts";
 import { applySeatFacing, faceVelocity, nearestFree, shortTest, stepAlong } from "./util.ts";
 import { demoWorld, foyerSettings, type WorldDef, type WorldGuild, type WorldRepo } from "./world.ts";
 
@@ -80,6 +83,9 @@ export interface SimPlayer {
   busyUntil: number;
   /** The Alliance proposal last shown to this Guildmaster ("" for none). */
   proposal: string;
+  /** Proximity voice (Requirement 25): joined or not, and the peers last sent (in memory only, never persisted). */
+  voice: "off" | "on" | "muted";
+  voicePeers: VoicePeer[];
 }
 
 export interface AreaState {
@@ -125,7 +131,10 @@ export type HostEvent =
   | { kind: "alliance-dissolve"; playerId: string; allianceId: string }
   /** History_Replay (Requirement 34): read-only; the host asks the Repo_Mirror and answers the Player alone. */
   | { kind: "replay-open"; playerId: string; repo: string }
-  | { kind: "replay-pick"; playerId: string; repo: string; sha: string };
+  | { kind: "replay-pick"; playerId: string; repo: string; sha: string }
+  /** Diff_View (Requirement 33): read-only; the host reads GitHub and the Repo_Mirror, then answers or shows it to the Room. */
+  | { kind: "diff-files"; playerId: string; repo: string; pr: number }
+  | { kind: "diff-open"; playerId: string; repo: string; path: string; pr?: number };
 
 export interface RealmSimOptions {
   /** Randomness for Roll the Dice only. Reducers and generators never use it. */
@@ -144,6 +153,8 @@ export interface RealmSimOptions {
 }
 
 const LICH_AREA = "crypt:hollowmere-web";
+/** How often voice pairs and volumes are recomputed (seconds). */
+const VOICE_INTERVAL = 0.25;
 
 const TAVERN_CHATTER: { who: string; body: string; bubble: BubbleKind }[] = [
   { who: "rowan", body: "The lich in web is down to 4 HP. Who's pushing next?", bubble: "sword" },
@@ -218,6 +229,10 @@ export class RealmSim {
   private proposals: AllianceProposal[] = [];
   /** Terminal_Streams (Requirement 32): in memory only, never persisted. */
   readonly streams = new StreamBoard(this);
+  /** Diff_Views (Requirement 33): one per Crypt Room, in memory only. */
+  readonly diffs = new DiffBoard(this);
+  /** When voice pairs are next recomputed (simulation seconds). */
+  private nextVoice = 0;
 
   constructor(opts: RealmSimOptions = {}) {
     this.rng = opts.rng ?? Math.random;
@@ -293,6 +308,11 @@ export class RealmSim {
     for (const p of [...this.players.values()]) this.tickPlayer(p, dt);
     this.tickSocial();
     this.streams.tick();
+    this.diffs.tick();
+    if (this.time >= this.nextVoice) {
+      this.nextVoice = this.time + VOICE_INTERVAL;
+      this.tickVoice();
+    }
     if (!this.world.isDemo) return;
     if (this.time >= this.nextReset) {
       this.nextReset = this.time + CONFIG.demoResetMs / 1000;
@@ -896,6 +916,8 @@ export class RealmSim {
       // A reconnect inside the grace period: apply the access computed for this connection, not the old one.
       const guilds = input.guilds ?? (input.guild ? [input.guild] : []);
       this.setAccess(existing.id, { guilds, readable: input.readable ?? guilds.flatMap((g) => this.guildOf(g)?.repos ?? []), guild: input.guild, ...(input.guildmasterOf ? { guildmasterOf: input.guildmasterOf } : {}) });
+      // The new connection hasn't seen its Room's Diff_View yet.
+      this.diffs.resend(existing.id);
       return existing;
     }
     const guilds = input.guilds ?? (input.guild ? [input.guild] : []);
@@ -939,6 +961,8 @@ export class RealmSim {
       onLeaderboard: input.leaderboard ?? false,
       busyUntil: 0,
       proposal: "",
+      voice: "off",
+      voicePeers: [],
     };
     p.familiar = new FamiliarBrain(this, p);
     this.players.set(p.id, p);
@@ -962,6 +986,8 @@ export class RealmSim {
     p.familiar.cancel();
     // Their Terminal_Stream ends with them (Requirement 32), and they stop watching any.
     this.streams.leave(id);
+    // So does the Diff_View they opened (Requirement 33.4).
+    this.diffs.leave(id);
     // Nothing of a busy time outlives the visit (Requirement 36.5).
     p.busyUntil = 0;
     const a = this.areas.get(p.areaId);
@@ -1018,7 +1044,7 @@ export class RealmSim {
     }
     const a = this.area(areaId);
     const spot = at ?? a.layout.arrivals[arrival] ?? a.layout.spawn;
-    const me: CharacterEntity = { id: p.id, kind: "player", x: spot.x, y: spot.y, name: p.name, cls: p.cls, appearance: p.appearance, guild: this.publicGuild(p.guild), view: "front", flip: false, pose: "idle", vx: 0, vy: 0, ...(p.buffUntil > this.time ? { buff: "loot" as const, buffUntil: p.buffUntil } : {}), ...(this.busyHolds(p.busyUntil) ? { busy: p.busyUntil } : {}) };
+    const me: CharacterEntity = { id: p.id, kind: "player", x: spot.x, y: spot.y, name: p.name, cls: p.cls, appearance: p.appearance, guild: this.publicGuild(p.guild), view: "front", flip: false, pose: "idle", vx: 0, vy: 0, ...(p.buffUntil > this.time ? { buff: "loot" as const, buffUntil: p.buffUntil } : {}), ...(this.busyHolds(p.busyUntil) ? { busy: p.busyUntil } : {}), ...(p.voice !== "off" ? { voice: p.voice } : {}) };
     a.entities.set(p.id, me);
     p.areaId = areaId;
     p.visitor = visitor;
@@ -1705,6 +1731,57 @@ export class RealmSim {
     this.setChannel(p, `#${a.id.slice(6)}/${room.id || "lobby"}`);
   }
 
+  /* ================= Proximity voice (Requirement 25) ================= */
+
+  /**
+   * Join or leave voice, or mute. Guests get no voice (Requirement 25.2); what the Player says
+   * never reaches the simulation, which only pairs people and sets volumes.
+   */
+  private setVoice(p: SimPlayer, me: CharacterEntity, state: SimPlayer["voice"]): void {
+    if (p.isGuest) {
+      if (state !== "off") this.notify(p.id, { kind: "toast", text: "Voice is for signed-in Players.", icon: "chat" });
+      return;
+    }
+    if (p.voice === state) return;
+    p.voice = state;
+    me.voice = state === "off" ? undefined : state;
+    // Pair at once rather than on the next pass.
+    this.nextVoice = this.time;
+  }
+
+  /**
+   * Recompute everyone's voice peers (Requirement 25.1): the same Area and Room, or the same
+   * Table, the 6 nearest within 10 tiles (dropping at 11.5), symmetric. Sealed Players and
+   * Guests have none. A Player hears about it only when the set or a volume step changes.
+   */
+  private tickVoice(): void {
+    const people: VoiceParticipant[] = [];
+    for (const p of this.players.values()) {
+      if (p.voice === "off" || p.isGuest || p.sealed) continue;
+      const me = this.areas.get(p.areaId)?.entities.get(p.id);
+      if (me?.kind !== "player") continue;
+      const group = me.seat ? `${p.areaId}|table:${me.seat.zone}` : `${p.areaId}|${p.channel}`;
+      people.push({ id: p.id, name: p.name, group, table: !!me.seat, x: me.x, y: me.y });
+    }
+    const prev = new Map<string, Map<string, number>>();
+    for (const p of this.players.values()) if (p.voicePeers.length) prev.set(p.id, new Map(p.voicePeers.map((q) => [q.id, q.gain])));
+    const next = selectVoicePeers(people, prev);
+    for (const p of this.players.values()) {
+      const peers = next.get(p.id) ?? [];
+      if (!voicePeersChanged(p.voicePeers, peers)) continue;
+      p.voicePeers = peers;
+      this.notify(p.id, { kind: "voice", peers });
+    }
+  }
+
+  /** Whether two Players are voice peers right now: the only pairs the Server relays signalling between. */
+  voicePeer(a: string, b: string): boolean {
+    const pa = this.players.get(a);
+    const pb = this.players.get(b);
+    if (!pa || !pb || a === b || pa.isGuest || pb.isGuest) return false;
+    return pa.voicePeers.some((q) => q.id === b) && pb.voicePeers.some((q) => q.id === a);
+  }
+
   /* ================= Social (Requirements 12, 13) ================= */
 
   private newId(prefix: string): string {
@@ -1941,6 +2018,15 @@ export class RealmSim {
 
   familiarPermission(playerId: string, p: BridgePermission | null): void {
     this.players.get(playerId)?.familiar.remotePermission(p);
+  }
+
+  /**
+   * Host command (Requirement 33): show a diff the host computed (after checking GitHub read
+   * access) in the opener's Room, replacing the one open there. False when the opener has left
+   * that repository's Crypt meanwhile.
+   */
+  openDiff(playerId: string, diff: DiffContent): boolean {
+    return this.diffs.show(playerId, diff);
   }
 
   /** Host commands from the Streams hub (`rr stream`, Requirement 32). Output is relayed, never stored. */
@@ -2442,6 +2528,18 @@ export class RealmSim {
         break;
       case "stream:unwatch":
         this.streams.unwatch(p, action.streamId);
+        break;
+      case "diff:files":
+        this.diffs.files(p, action.repo, action.pr);
+        break;
+      case "diff:open":
+        this.diffs.open(p, action.repo, action.path, action.pr);
+        break;
+      case "diff:close":
+        this.diffs.close(p);
+        break;
+      case "voice":
+        this.setVoice(p, me, action.state);
         break;
       case "debug:teleport":
         if (this.allowDebug) this.blink(p, action.x, action.y);

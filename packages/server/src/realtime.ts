@@ -1,6 +1,6 @@
 import type { Server as HttpServer } from "node:http";
-import type { BridgeToServerEvents, ClientToServerEvents, ServerToBridgeEvents, ServerToClientEvents, ServerToStreamEvents, StreamToServerEvents } from "@reporealm/shared";
-import { BridgeActionSchema, BridgeBusySchema, BridgeHelloSchema, BridgePermissionDoneSchema, BridgePermissionSchema, ClientActionSchema, InputSchema, issuesOf, RequestSchema, StreamDataSchema, StreamEndSchema, StreamStartSchema } from "@reporealm/shared/schemas";
+import type { BridgeToServerEvents, ClientToServerEvents, ServerToBridgeEvents, ServerToClientEvents, ServerToStreamEvents, StreamToServerEvents, VoiceSignalIn } from "@reporealm/shared";
+import { BridgeActionSchema, BridgeBusySchema, BridgeHelloSchema, BridgePermissionDoneSchema, BridgePermissionSchema, ClientActionSchema, InputSchema, issuesOf, RequestSchema, StreamDataSchema, StreamEndSchema, StreamStartSchema, VoiceSignalSchema } from "@reporealm/shared/schemas";
 import { verifyRepoToken, type RepoTokenInfo } from "./auth/repoTokens.ts";
 import type { Logger } from "pino";
 import { Server } from "socket.io";
@@ -79,6 +79,11 @@ export function attachRealtime(http: HttpServer, deps: { env: Env; tokens: Token
   });
   const perPlayer = new SocketCaps(MAX_SOCKETS_PER_PLAYER);
   const perAddress = new SocketCaps(MAX_SOCKETS_PER_ADDRESS);
+  /**
+   * Proximity voice (Requirement 25): the one socket per Player and Realm that joined voice,
+   * where signalling for them goes. In memory only; nobody's calls are recorded.
+   */
+  const voiceSockets = new Map<string, { id: string; emit: (m: VoiceSignalIn) => void }>();
 
   // Who is connecting, and to which Realm. Guests only ever reach the Demo_Realm (rule 5).
   io.use(async (socket, next) => {
@@ -136,6 +141,9 @@ export function attachRealtime(http: HttpServer, deps: { env: Env; tokens: Token
     const inputs = new Bucket(40, 60);
     const acts = new Bucket(15, 30);
     const reqs = new Bucket(8, 16);
+    // Signalling comes in bursts (an offer, an answer, a dozen ICE candidates per peer).
+    const signals = new Bucket(30, 80);
+    const voiceKey = (id: string) => `${runtime.sim.world.realmId}|${id}`;
     const invalid = (issues: string[]) => conn.emit("notify", { kind: "error", code: "invalid_payload", message: issues.join("; ") });
 
     runtime.attach(conn, player);
@@ -151,7 +159,27 @@ export function attachRealtime(http: HttpServer, deps: { env: Env; tokens: Token
       if (!acts.take()) return;
       const parsed = ClientActionSchema.safeParse(raw);
       if (!parsed.success) return invalid(issuesOf(parsed.error));
+      if (parsed.data.type === "voice") {
+        // Guests get no voice (Requirement 25.2); the simulation refuses them too.
+        if (player.isGuest) return conn.emit("notify", { kind: "error", code: "voice_guest", message: "Voice is for signed-in Players." });
+        const key = voiceKey(player.id);
+        if (parsed.data.state === "off") {
+          if (voiceSockets.get(key)?.id === socket.id) voiceSockets.delete(key);
+        } else voiceSockets.set(key, { id: socket.id, emit: (m) => socket.emit("voice:signal", m) });
+      }
       runtime.act(player.id, parsed.data);
+    });
+
+    // WebRTC signalling (Requirement 25.2), relayed only between two current voice peers (the
+    // simulation decides who they are). Validated and size-limited; never logged or stored.
+    socket.on("voice:signal", (raw) => {
+      if (player.isGuest || !signals.take()) return;
+      const parsed = VoiceSignalSchema.safeParse(raw);
+      if (!parsed.success) return invalid(["voice:signal: invalid or too large"]);
+      const { to, ...rest } = parsed.data;
+      if (voiceSockets.get(voiceKey(player.id))?.id !== socket.id) return;
+      if (!runtime.sim.voicePeer(player.id, to)) return;
+      voiceSockets.get(voiceKey(to))?.emit({ from: player.id, ...rest } as VoiceSignalIn);
     });
 
     socket.on("req", (raw, ack) => {
@@ -169,6 +197,11 @@ export function attachRealtime(http: HttpServer, deps: { env: Env; tokens: Token
     socket.on("disconnect", () => {
       perPlayer.remove(player.id);
       perAddress.remove(address);
+      // The tab that joined voice closed: out of voice at once (the world keeps the Player for the grace period).
+      if (voiceSockets.get(voiceKey(player.id))?.id === socket.id) {
+        voiceSockets.delete(voiceKey(player.id));
+        runtime.act(player.id, { type: "voice", state: "off" });
+      }
       runtime.detach(conn);
       log.info({ player: player.id }, "player disconnected");
     });

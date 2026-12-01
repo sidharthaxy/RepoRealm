@@ -38,4 +38,6 @@ export interface WorldState {
   focus?: { x: number; y: number };
   /** A History_Replay: drawn in the sepia "memory" style (Requirement 34.4). */
   memory?: boolean;
+  /** Proximity voice: who this browser hears speaking right now (local level detection only, never sent). */
+  speaking?: ReadonlySet<string>;
 }

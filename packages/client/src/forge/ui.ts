@@ -191,6 +191,9 @@ export type IconName =
   | "pumpkin"
   | "speaker"
   | "muted"
+  /** Proximity voice (Requirement 25): the microphone, live or muted. */
+  | "mic"
+  | "mic-off"
   | "calendar"
   /** Almanac kinds (Requirement 36.1). */
   | "event"
@@ -405,6 +408,29 @@ export function icon(name: IconName): PixelBuffer {
           b.rect(10 + k, 6 + k, 2, 1, P.crimson[3]!);
           b.rect(14 - k, 6 + k, 2, 1, P.crimson[3]!);
         }
+      }
+      b.outline(P.ink);
+      break;
+    case "mic":
+    case "mic-off":
+      // A round-headed microphone on a stand, with a red slash when muted.
+      b.rect(5, 1, 6, 9, P.iron[4]!);
+      b.rect(6, 0, 4, 1, P.iron[4]!);
+      b.rect(6, 10, 4, 1, P.iron[4]!);
+      b.vline(5, 1, 9, P.iron[5]!);
+      for (const y of [3, 5, 7]) b.hline(7, 9, y, P.iron[2]!);
+      b.rect(3, 7, 1, 4, P.paper[2]!);
+      b.rect(12, 7, 1, 4, P.paper[2]!);
+      b.hline(4, 11, 12, P.paper[2]!);
+      b.vline(7, 12, 14, P.paper[2]!);
+      b.vline(8, 12, 14, P.paper[2]!);
+      b.hline(4, 11, 15, P.paper[3]!);
+      if (name === "mic-off") for (let k = 0; k < 13; k++) b.rect(1 + k, 1 + k, 2, 1, P.crimson[3]!);
+      else {
+        b.put(1, 4, P.glint);
+        b.put(1, 5, P.glint);
+        b.put(14, 4, P.glint);
+        b.put(14, 5, P.glint);
       }
       b.outline(P.ink);
       break;

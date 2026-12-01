@@ -34,6 +34,7 @@ import { Input } from "./input.ts";
 import { describePrompt, type Interaction } from "./interact.ts";
 import { buildReplayState, type ReplayView } from "./replay.ts";
 import { checkLiveOffers, resetStreams, streamNotified } from "./stream.ts";
+import { voice } from "../voice/index.ts";
 
 const ui = () => useUi.getState();
 
@@ -123,12 +124,21 @@ export class Game {
     this.replay = null;
     ui().set({ chat: [], toasts: [], claimed: [], permission: null, encounter: null, panel: null, history: null, replaying: false });
     resetStreams();
+    voice.reset();
+    voice.bind({
+      selfId: () => this.state.selfId,
+      allowed: () => this.source?.mode === "server" && this.entry?.kind === "player",
+      act: (a) => this.act(a),
+      signal: (m) => this.source?.voiceSignal?.(m),
+      ice: () => this.source?.voiceIce?.() ?? Promise.resolve(null),
+    });
     const attempt = connectWorld(
       {
         enter: (s, layout) => this.onEnter(s, layout),
         delta: (d) => this.onDelta(d),
         notify: (n) => this.onNotify(n),
         status: (s) => this.onStatus(s),
+        voiceSignal: (m) => voice.onSignal(m),
       },
       entry,
     ).then(
@@ -154,7 +164,11 @@ export class Game {
   }
 
   private onStatus(s: SourceStatus): void {
+    const was = ui().connection;
     ui().set({ connection: s });
+    // Back after a drop: the Server took us out of voice with the old socket.
+    if (s === "online" && was === "reconnecting") voice.onReconnect();
+    if (s === "expired") voice.reset();
     if (s === "expired") {
       const player = this.entry?.kind === "player";
       this.starting = null;
@@ -237,6 +251,7 @@ export class Game {
       fading: false,
     });
     if (firstArea) this.fx({ kind: "teleport", x: this.me.x, y: this.me.y });
+    voice.setSealed(!!s.self.sealed);
     this.updateHud(true);
   }
 
@@ -310,6 +325,10 @@ export class Game {
         break;
       case "self":
         s.set({ ...(n.hp !== undefined ? { hp: n.hp } : {}), ...(n.xp !== undefined ? { xp: n.xp } : {}), ...(n.claimed ? { claimed: n.claimed } : {}), ...(n.sealed !== undefined ? { sealed: n.sealed } : {}), ...(n.leaderboard !== undefined ? { onLeaderboard: n.leaderboard } : {}) });
+        if (n.sealed !== undefined) voice.setSealed(n.sealed);
+        break;
+      case "voice":
+        voice.onPeers(n.peers);
         break;
       case "counts":
         this.serverCounts = n.counts;
@@ -371,6 +390,13 @@ export class Game {
       case "replay:list":
         this.onReplayList(n);
         break;
+      case "diff":
+        // A new Diff_View shows again even if the last one was hidden.
+        s.set({ diff: n.diff, ...(n.diff?.id !== s.diffHidden ? { diffHidden: "" } : {}) });
+        break;
+      case "diffFiles":
+        if (s.diffFiles && s.diffFiles.repo === n.repo && s.diffFiles.pr === n.pr) s.set({ diffFiles: { ...s.diffFiles, files: n.files } });
+        break;
       case "replay:view":
         this.onReplayView(n);
         break;
@@ -396,6 +422,7 @@ export class Game {
     this.updatePrompt();
     this.animateHaunt(dt);
     audio.frame(s);
+    s.speaking = voice.speaking;
     if (s.time - this.hudAt > 0.25) {
       this.updateHud(false);
       checkLiveOffers(s, this.me);

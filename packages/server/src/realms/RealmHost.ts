@@ -522,6 +522,8 @@ export class RealmHost {
   private onHostEvent(e: HostEvent): void {
     // History_Replay only reads (git and GitHub), so a slow mirror never holds up the Event_Queue.
     if (e.kind === "replay-open" || e.kind === "replay-pick") return this.onReplay(e);
+    // So does a Diff_View: nothing is persisted, and the result is shown with one command.
+    if (e.kind === "diff-files" || e.kind === "diff-open") return this.onDiff(e);
     void this.queue.run(() => this.handleHostEvent(e)).catch((err) => this.deps.log.error({ err, realm: this.realmId, event: e.kind }, "world event failed"));
   }
 
@@ -615,6 +617,71 @@ export class RealmHost {
     const snap = nearestSnapshot(commits, (s) => stored.has(s), c.sha);
     const enemies = snap ? stored.get(snap) : undefined;
     tell({ kind: "replay:view", repo: repo.name, sha: c.sha, date: c.date, message: c.message, files, ...(snap && enemies ? { enemies, snapshotSha: snap } : {}) });
+  }
+
+  /* ================= Diff_View (Requirement 33) ================= */
+
+  /** Players with a diff request running, and the latest one waiting behind it. */
+  private diffBusy = new Map<string, Extract<HostEvent, { kind: "diff-files" | "diff-open" }> | null>();
+
+  /** One request per Player at a time, like History_Replay; while one runs, only the newest waiting one is kept. */
+  private onDiff(e: Extract<HostEvent, { kind: "diff-files" | "diff-open" }>): void {
+    if (this.diffBusy.has(e.playerId)) {
+      this.diffBusy.set(e.playerId, e);
+      return;
+    }
+    this.diffBusy.set(e.playerId, null);
+    const run = async (ev: typeof e): Promise<void> => {
+      try {
+        await this.diff(ev);
+      } catch (err) {
+        this.deps.log.warn({ err, realm: this.realmId, event: ev.kind }, "diff failed");
+        this.runtime.command((sim) => {
+          sim.notify(ev.playerId, { kind: "toast", text: "That diff is out of reach right now. Try again in a moment, or view it on GitHub.", icon: "door" });
+          if (ev.kind === "diff-files") sim.notify(ev.playerId, { kind: "diffFiles", repo: ev.repo, pr: ev.pr, files: [] });
+        });
+      }
+      const next = this.diffBusy.get(ev.playerId);
+      if (next) {
+        this.diffBusy.set(ev.playerId, null);
+        return run(next);
+      }
+      this.diffBusy.delete(ev.playerId);
+    };
+    void run(e);
+  }
+
+  /**
+   * A pull request's changed files (to the Player), or one file's diff shown to the Player's
+   * Room. Only for repositories GitHub lets the opener read (`requireReader`); a refusal looks the
+   * same whether or not the repository exists. Everyone in the Room stands in that Crypt, so
+   * they can read it too. Computed from GitHub and the Repo_Mirror; nothing is stored.
+   */
+  private async diff(e: Extract<HostEvent, { kind: "diff-files" | "diff-open" }>): Promise<void> {
+    const tell = (n: Notify) => this.runtime.command((sim) => sim.notify(e.playerId, n));
+    const realm = await this.deps.db.realm.findUnique({ where: { id: this.realmId }, select: { installationId: true } });
+    let repo: RepoRow | null = null;
+    try {
+      repo = await this.requireReader(e.playerId, e.repo);
+    } catch (err) {
+      if (!(err instanceof HttpError)) throw err;
+    }
+    if (!repo || !realm?.installationId) {
+      tell({ kind: "toast", text: "There's no diff you can read for that Crypt.", icon: "door" });
+      if (e.kind === "diff-files") tell({ kind: "diffFiles", repo: e.repo, pr: e.pr, files: [] });
+      return;
+    }
+    if (e.kind === "diff-files") {
+      const files = await this.gh.pullFiles(realm.installationId, repo, e.pr);
+      return tell({ kind: "diffFiles", repo: e.repo, pr: e.pr, files: files.map((f) => ({ path: f.path, status: f.status, additions: f.additions, deletions: f.deletions })) });
+    }
+    const d = await this.gh.diff(realm.installationId, repo, { path: e.path, ...(e.pr !== undefined ? { pr: e.pr } : {}) });
+    if (!d) return tell({ kind: "toast", text: e.pr !== undefined ? `PR #${e.pr} doesn't change ${e.path}.` : `No commit on ${repo.defaultBranch} changed ${e.path}.`, icon: "door" });
+    if (d.binary) return tell({ kind: "toast", text: `${e.path} is a binary file, so it can't be shown as a diff. View it on GitHub.`, icon: "door" });
+    const diff = { repo: e.repo, path: e.path, ...(e.pr !== undefined ? { pr: e.pr } : {}), text: d.text, url: d.url, truncated: d.truncated };
+    this.runtime.command((sim) => {
+      if (!sim.openDiff(e.playerId, diff)) sim.notify(e.playerId, { kind: "toast", text: "You left the Crypt before the diff arrived.", icon: "door" });
+    });
   }
 
   private async handleHostEvent(e: HostEvent): Promise<void> {

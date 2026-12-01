@@ -62,6 +62,8 @@ export interface CharacterEntity extends Base {
   busy?: number;
   /** Sharing a Terminal_Stream (Requirement 32): the stream's id, for viewers in the same Room. */
   live?: string;
+  /** In proximity voice (Requirement 25): `muted` while the microphone is off. Live presence only, never stored. */
+  voice?: "on" | "muted";
   // Simulation-only fields (stripped from the wire):
   vx: number;
   vy: number;
