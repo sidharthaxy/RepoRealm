@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/crest.png" width="240" alt="The RepoRealm crest: a plank board in an iron frame, a gold shield with two towers, a sword, a git-branch vine set with gems, and a green griffin shield, over a ribbon reading RepoRealm">
+</p>
+
 # 🎃 RepoRealm
 
 **Remote work that feels like a shared world, built from your own code.**

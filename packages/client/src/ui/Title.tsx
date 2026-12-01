@@ -4,7 +4,8 @@ import { ghost, familiar, lich } from "../forge/monsters.ts";
 import { useUi } from "../store/ui.ts";
 import { AccountPanel } from "./Account.tsx";
 import { MuteButton } from "./MuteButton.tsx";
-import { Btn, Panel, Scroll } from "./Pixel.tsx";
+import { crestUrl } from "./art.ts";
+import { Btn, Panel } from "./Pixel.tsx";
 
 /** A row of pixel characters drawn by the Sprite Forge, scaled up crisply. */
 function Cast() {
@@ -42,9 +43,9 @@ export function Title({ onEnter }: { onEnter: () => void }) {
       <div className="pointer-events-none absolute inset-0 opacity-40" style={{ backgroundImage: "radial-gradient(circle at 20% 30%, #ffb44422 0, transparent 30%), radial-gradient(circle at 80% 70%, #4aa0ff22 0, transparent 30%)" }} />
       <MuteButton className="!absolute right-4 top-4" />
       <Cast />
-      <Scroll>
-        <span className="ink-text px-8 text-[clamp(40px,6vw,76px)] font-bold italic tracking-wide text-glint">REPOREALM</span>
-      </Scroll>
+      <h1>
+        <img src={crestUrl()} alt="RepoRealm" width={80} height={88} className="pixel" style={{ width: "calc(80 * var(--px) * 1.25)", height: "calc(88 * var(--px) * 1.25)" }} />
+      </h1>
       <p className="ink-text-sm max-w-[640px] text-center text-[18px] text-parch-100">Remote work that feels like a shared world, built from your own code. Failing tests haunt your Crypts as Ghosts; your team meets in the Haunted Tavern.</p>
       <Panel style="wood" className="w-[min(440px,90vw)]">
         <div className="flex flex-col gap-3">

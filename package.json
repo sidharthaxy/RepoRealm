@@ -15,7 +15,8 @@
     "e2e": "pnpm --filter @reporealm/client e2e",
     "preview": "pnpm --filter @reporealm/client preview",
     "lint": "oxlint packages",
-    "rr": "tsx packages/cli/src/index.ts"
+    "rr": "tsx packages/cli/src/index.ts",
+    "crest": "tsx scripts/crest.ts"
   },
   "devDependencies": {
     "oxlint": "1.96.0",
