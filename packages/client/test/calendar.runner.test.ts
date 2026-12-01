@@ -214,6 +214,55 @@ describe("a GitHub Player's Google Calendar", () => {
   });
 });
 
+describe("syncing to the RepoRealm Google calendar (task 53.6)", () => {
+  it("asks for calendar.app.created only when sync is switched on, makes the calendar once, tells the Server its id, copies events, and stops on disconnect", async () => {
+    const c = await load();
+    const start = Date.now() + 2 * 3600_000;
+    feedEvents = [{ id: "ev-1", scope: "me", kind: "event", title: "Pumpkin carving", start, end: start + 3600_000, allDay: false, remindMinutes: 15, createdBy: "p1", createdByName: "Mira Vex", updatedAt: 1, canEdit: true }];
+    c.useUi.getState().set({ entry: { kind: "player", realmId: "gh-1", token: "rr-session" } });
+    const stop = c.startCalendar();
+
+    // Connecting asks for reading only.
+    c.connectCalendar();
+    expect(asked.at(-1)).toEqual({ scope: SCOPE, include_granted_scopes: true });
+    config!.callback({ access_token: "ya29.read", expires_in: 3599, scope: SCOPE });
+    await vi.waitFor(() => expect(c.useUi.getState().calendar.status).toBe("connected"));
+    expect(c.canSync()).toBe(false);
+    expect(google().some((f) => f.method !== "GET")).toBe(false);
+
+    // The switch, in its own click, adds the sync scope (incremental, a renewal of the same grant).
+    c.setGoogleSync(true);
+    expect(asked.at(-1)).toEqual({ scope: `${SCOPE} ${SYNC}`, include_granted_scopes: true, prompt: "" });
+    config!.callback({ access_token: "ya29.sync", expires_in: 3599, scope: `${SCOPE} ${SYNC}` });
+    await vi.waitFor(() => expect(c.useAlmanac.getState().sync.state).toBe("ok"));
+    expect(c.useAlmanac.getState().googleCalendarId).toBe("c_sync@group.calendar.google.com");
+    expect(c.useAlmanac.getState().sync.total).toBe(1);
+
+    const writes = google().filter((f) => f.method !== "GET");
+    expect(writes.filter((f) => f.url === "https://www.googleapis.com/calendar/v3/calendars")).toHaveLength(1);
+    const inserts = writes.filter((f) => f.method === "POST" && f.url.endsWith("/calendars/c_sync%40group.calendar.google.com/events"));
+    expect(inserts).toHaveLength(1);
+    expect(inserts[0]!.auth).toBe("Bearer ya29.sync");
+    const list = google().find((f) => f.method === "GET" && f.url.includes("c_sync%40group.calendar.google.com/events?"));
+    expect(new URL(list!.url).searchParams.get("privateExtendedProperty")).toBe("rr=1");
+    // Only the calendar's id reaches the RepoRealm server.
+    const put = server.find((s) => s.url.includes("/api/calendar/google"));
+    expect(JSON.parse(put!.body)).toEqual({ calendarId: "c_sync@group.calendar.google.com" });
+    expect(server.map((s) => `${s.url} ${s.auth} ${s.body}`).join("\n")).not.toMatch(/ya29|googleapis/);
+
+    // Disconnect revokes, switches sync off, and nothing more goes to Google.
+    await c.disconnectCalendar();
+    expect(revoked).toEqual(["ya29.sync"]);
+    expect(c.useUi.getState().settings.googleSync).toBe(false);
+    expect(c.useAlmanac.getState().sync.state).toBe("off");
+    const before = google().length;
+    c.requestSync();
+    await new Promise((r) => setTimeout(r, 1700));
+    expect(google()).toHaveLength(before);
+    stop();
+  });
+});
+
 describe("reminders and Focus time on the timer", () => {
   const T = new Date(2026, 11, 1, 10, 0).getTime();
   const ev = (p: Partial<CalendarEvent>): CalendarEvent => ({ id: "standup", title: "Stand-up", start: T, end: T + 15 * MIN, allDay: false, htmlLink: null, joinUrl: "https://meet.google.com/abc-defg-hij", kind: "default", free: false, ...p });
