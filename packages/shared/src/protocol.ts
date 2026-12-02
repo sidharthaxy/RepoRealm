@@ -386,6 +386,59 @@ export interface Directory {
   warRooms: DirectoryWarRoom[];
 }
 
+/* ---------------- Realm_Map (Requirements 37, 38) ---------------- */
+
+/** Where a place sits on the Realm_Map: the Hall's walls, the Player's Halls, or the other Guilds beside them. */
+export type MapGroup = "tavern" | "hall" | "crypt" | "forest" | "warroom" | "guild";
+
+/** Live counts on a place card. Only what the viewer may read counts; `here` leaves out Players who hide their location. */
+export interface MapCounts extends Counts {
+  /** Open items in a Haunted_Forest. */
+  forest: number;
+  horsemen: number;
+  mummies: number;
+  banshee: number;
+  /** People standing there now. */
+  here: number;
+}
+
+export interface MapPlace {
+  /**
+   * What a click travels to. A Crypt the viewer can't read has an opaque id (it names no
+   * repository), so a map never reveals one.
+   */
+  ref: AreaRef;
+  label: string;
+  group: MapGroup;
+  /** Position within its group: Portal order for Crypts, left-wall order for doors. */
+  order: number;
+  color?: string;
+  counts: MapCounts;
+  /** `canEnter`'s answer. `knock`: travelling there knocks at the Foyer. */
+  enter: { ok: true } | { ok: false; reason: string; knock?: true };
+}
+
+/** One Room of the Crypt the Player stands in, on the Room_Map. */
+export interface MapRoom {
+  id: string;
+  label: string;
+  i: number;
+  j: number;
+  w: number;
+  d: number;
+  counts: Counts;
+}
+
+export interface MapView {
+  places: MapPlace[];
+  /** Where the Player is ("You are here"). */
+  current: AreaRef;
+  /** As the Directory lists them: someone who hides their location has no place. */
+  people: DirectoryPerson[];
+  /** The Rooms of the Crypt the Player is in; absent elsewhere. */
+  rooms?: MapRoom[];
+}
+
 export interface Card {
   id: string;
   name: string;
@@ -406,12 +459,13 @@ export interface Card {
   busyUntil?: number;
 }
 
-export type Request = { kind: "board" } | { kind: "dice"; size?: "S" | "M" | "L" } | { kind: "directory"; q?: string } | { kind: "card"; id: string } | { kind: "notices" } | { kind: "leaderboard"; guildId: string };
+export type Request = { kind: "board" } | { kind: "dice"; size?: "S" | "M" | "L" } | { kind: "directory"; q?: string } | { kind: "map" } | { kind: "card"; id: string } | { kind: "notices" } | { kind: "leaderboard"; guildId: string };
 
 export interface ResponseOf {
   board: PoolItem[];
   dice: PoolItem | null;
   directory: Directory;
+  map: MapView;
   card: Card | null;
   notices: Notice[];
   /** Null when the viewer may not see it (Requirement 29.5). */

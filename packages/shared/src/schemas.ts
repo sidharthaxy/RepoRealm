@@ -108,6 +108,7 @@ export const RequestSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("board") }),
   z.object({ kind: z.literal("dice"), size: z.enum(["S", "M", "L"]).optional() }),
   z.object({ kind: z.literal("directory"), q: z.string().max(100).optional() }),
+  z.object({ kind: z.literal("map") }),
   z.object({ kind: z.literal("card"), id }),
   z.object({ kind: z.literal("notices") }),
   z.object({ kind: z.literal("leaderboard"), guildId: id }),

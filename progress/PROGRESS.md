@@ -12,7 +12,7 @@
 | Phase | What | Priority | Status | Target (IST) |
 |---|---|---|---|---|
 | 0 | Set-up: rules, spec, progress | P0 | ✅ Done | 3 Dec, 3 AM |
-| 1 | Realm Map, Room Map, clear navigation, Join_Card, Ask to join, Meet | P0 | ⬜ Not started | 3 Dec, 6 PM |
+| 1 | Realm Map, Room Map, clear navigation, Join_Card, Ask to join, Meet | P0 | 🟨 In progress | 3 Dec, 6 PM |
 | 2 | Keeper, `rr note`; Kiro: agents, Power, hooks, steering | P0 | ⬜ Not started | 3 Dec, 11 PM |
 | 3 | Creatures, wisps, glowing portals, Spookiness, Bestiary, keepers' props | P1 | ⬜ Not started | 4 Dec, 11 AM |
 | 4 | Town Crier, `post_notice`, Crew job | P1 | ⬜ Not started | 4 Dec, 2 PM |
@@ -22,7 +22,7 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked · ✂️
 
 ## Now
 
-- **Next `[Claude]` task:** 1.1 `MapView` request and `mapLayout`
+- **Next `[Claude]` task:** 1.3 `RealmMap.tsx`
 - **Working on:** —
 - **Blocked by:** —
 
@@ -33,7 +33,7 @@ A task is ready once the `[Claude]` task it depends on is done.
 
 | Task | Ready after | Status |
 |---|---|---|
-| 1.2 Property 17 (map) | 1.1 | ⬜ waiting |
+| 1.2 Property 17 (map) | 1.1 | ✅ ready |
 | 1.10 Property 18 (join and meet) | 1.7, 1.8, 1.9 | ⬜ waiting |
 | 2.3 Property 21 (Keepers) | 2.1, 2.2 | ⬜ waiting |
 | 2.5 Custom agents | now | ⬜ ready |
@@ -102,6 +102,16 @@ Put values straight into files and dashboards, never into chat.
 Saving credits: click **Start task** on sub-tasks (typing "Execute task X" in chat costs an extra
 request; clicking a parent task costs extra too); stay on Auto; check the usage panel after each phase.
 
+## Baseline (3 Dec, before any v2 code)
+
+`pnpm typecheck` and `pnpm lint` clean; `pnpm test`: 561 passed, 88 skipped (database tests), 0 failed.
+Client build: first load `index` 489 kB (159 kB gzip), `WorldView` 456 kB (140 kB gzip), `local` (offline demo) 125 kB (39 kB gzip).
+New UI should stay out of the first-load `index` chunk.
+
+**pnpm on this laptop:** not installed. It runs through the already-installed corepack, with its binary, store,
+and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in a shell here:
+`export PATH="$PWD/node_modules/.cache/bin:$PATH"`. Deleting `node_modules` removes it; the owner can install pnpm 12.23.0 instead.
+
 ## Decisions
 
 | Date | Decision | Why |
@@ -117,6 +127,9 @@ request; clicking a parent task costs extra too); stay on Auto; check the usage 
 | 3 Dec | Property tests and Kiro-native files are built in Kiro; features in Claude Code; the write-up says so | Honest Kiro story; credits |
 | 3 Dec | Skip TURN (task 41) and real Google OAuth (task 54) | Guests can't use either |
 | 3 Dec | Category stays Frankenstein | Matches the story |
+| 3 Dec | pnpm runs repo-local through corepack; stay on pnpm, not bun | Lockfile, CI, Render, and hooks all use pnpm; owner chose it |
+| 3 Dec | Performance: keep new work fast (lazy chunks, cheap map); no rewrites of existing code | Owner's choice; deadline |
+| 3 Dec | Map `here` counts leave out Players who hide their location; a Guild's unreadable Crypt shows only "Private repository" with an opaque id | A count of 1 would reveal a hidden Player; matches Property 21 |
 
 ## Risks
 
@@ -130,3 +143,4 @@ request; clicking a parent task costs extra too); stay on Auto; check the usage 
 |---|---|---|---|
 | 3 Dec, 02:50 | 0.1–0.3 | Branch, rules, v2 spec, progress file | `576a73f` |
 | 3 Dec, 03:30 | 0.3 | Keeper (Req 50, Property 21), task owners (Claude/Kiro/You), keys moved to Phase 5, env checklist, credit plan | (this commit) |
+| 3 Dec, 03:39 | 1.1 | `MapView` request, `mapLayout`, 15 unit tests; baseline recorded; repo-local pnpm | (this commit) |

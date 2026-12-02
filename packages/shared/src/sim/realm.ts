@@ -16,12 +16,12 @@ import { commitList, demoSnapshots, generateHistory, type HistoryCommit } from "
 import type { ReplayEnemies } from "../protocol.ts";
 import type { VoicePeer } from "../protocol.ts";
 import { forestSpawnPoints, generateForestLayout } from "../layout/forest.ts";
-import { generateHallLayout } from "../layout/hall.ts";
+import { generateHallLayout, portalOrder, warDoorOrder } from "../layout/hall.ts";
 import { generateTavernLayout } from "../layout/tavern.ts";
 import { generateWarRoomLayout } from "../layout/warroom.ts";
 import { moveCircle, MOVE, type WalkGrid } from "../physics/movement.ts";
 import { findPath } from "../physics/path.ts";
-import type { AllianceProposal, AreaSnapshot, BridgeAction, BridgePermission, Card, ChatLine, ClientAction, Counts, Directory, DirectoryWarRoom, Hunt, InputMsg, Invite, Knock, Leaderboard, Notice, Notify, PoolItem, Request, ResponseOf, SummonTarget, WarRoomInfo } from "../protocol.ts";
+import type { AllianceProposal, AreaSnapshot, BridgeAction, BridgePermission, Card, ChatLine, ClientAction, Counts, Directory, DirectoryPerson, DirectoryWarRoom, Hunt, InputMsg, Invite, Knock, Leaderboard, MapCounts, MapPlace, MapRoom, MapView, Notice, Notify, PoolItem, Request, ResponseOf, SummonTarget, WarRoomInfo } from "../protocol.ts";
 import type { AreaLayout, AreaRef, ClassName, Zone } from "../types.ts";
 import { FamiliarBrain } from "./familiar.ts";
 import { runDemoStep } from "./script.ts";
@@ -2588,6 +2588,8 @@ export class RealmSim {
       }
       case "directory":
         return this.directory(p, (req as Extract<Request, { kind: "directory" }>).q ?? "") as ResponseOf[K];
+      case "map":
+        return this.mapView(p) as ResponseOf[K];
       case "card":
         return this.card(p, (req as Extract<Request, { kind: "card" }>).id) as ResponseOf[K];
       case "notices": {
@@ -2777,18 +2779,134 @@ export class RealmSim {
         online: players.filter((x) => x.areaId === `warroom:${a.id}`).length,
         canDissolve: a.guilds.some((g) => viewer.guildmasterOf.includes(g)),
       }));
-    // Everyone is listed; a Guild the viewer can't see (a secret team) is redacted, and so is its Hall.
+    return { guilds, people: this.peopleFor(viewer, facts, query), warRooms };
+  }
+
+  /** Everyone, as one viewer may see them. A Guild the viewer can't see (a secret team) is redacted, and so is its Hall. */
+  private peopleFor(viewer: SimPlayer, facts: AccessFacts, query = ""): DirectoryPerson[] {
     const as = (guildId: string) => {
       const g = this.guildFor(viewer, guildId, facts);
       return { guild: g.guild, guildName: g.guildName };
     };
-    const list = [
+    const people = this.world.people;
+    const players = [...this.players.values()];
+    return [
       ...people.map((x) => ({ id: x.id, name: x.name, cls: x.cls, ...as(x.guild), place: this.placeFor(viewer, this.where.get(x.id), facts), appearance: this.appearanceOf(x), isPlayer: false })),
       ...players
         .filter((x) => x.id !== viewer.id)
         .map((x) => ({ id: x.id, name: x.name, cls: x.cls, ...as(x.guild), place: x.hideLocation ? "location hidden" : x.sealed ? "in a Sealed Chamber" : this.placeFor(viewer, x.areaId, facts), appearance: x.appearance, isPlayer: true })),
     ].filter((x) => !query || x.name.toLowerCase().includes(query));
-    return { guilds, people: list, warRooms };
+  }
+
+  /* ================= Realm_Map (Requirements 37, 38) ================= */
+
+  /**
+   * Every place on one viewer's Realm_Map, with `canEnter`'s answer for each. A Guild the
+   * viewer can't see isn't there at all, and a Portal of their Guild's whose repository they
+   * can't read shows only that it is private: no name, no counts.
+   */
+  mapView(viewer: SimPlayer): MapView {
+    const facts = this.facts(viewer);
+    const tally = this.repoCounts();
+    const here = this.headcounts();
+    const places: MapPlace[] = [];
+    const none: MapCounts = { ghosts: 0, gremlins: 0, liches: 0, spikes: 0, forest: 0, horsemen: 0, mummies: 0, banshee: 0, here: 0 };
+    /** Counts over repositories the viewer can read. */
+    const sum = (repos: Iterable<string>): Counts => {
+      const c: Counts = { ghosts: 0, gremlins: 0, liches: 0, spikes: 0 };
+      for (const r of repos) {
+        const t = canEnter(facts, { kind: "crypt", id: r }) ? tally.get(r) : undefined;
+        if (!t) continue;
+        c.ghosts += t.ghosts;
+        c.gremlins += t.gremlins;
+        c.liches += t.liches;
+        c.spikes += t.spikes;
+      }
+      return c;
+    };
+    const at = (ref: AreaRef) => ({ here: here.get(`${ref.kind}:${ref.id}`) ?? 0 });
+    const enter = (target: AccessTarget, reason: string, knock = false): MapPlace["enter"] => (canEnter(facts, target) ? { ok: true } : { ok: false, reason, ...(knock ? { knock: true as const } : {}) });
+    const add = (group: MapPlace["group"], ref: AreaRef, label: string, counts: Partial<MapCounts>, ok: MapPlace["enter"], color?: string) =>
+      places.push({ ref, label, group, order: places.filter((p) => p.group === group).length, ...(color ? { color } : {}), counts: { ...none, ...counts }, enter: ok });
+
+    const tavern: AreaRef = { kind: "tavern", id: this.world.realmId };
+    add("tavern", tavern, "The Haunted Tavern", at(tavern), enter(tavern, "You aren't a member of this Realm."));
+
+    // The primary Guild first, as at home; then the Player's other Guilds.
+    const mine = [...new Set([viewer.guild, ...viewer.guilds])].map((id) => (viewer.guilds.includes(id) ? this.guildOf(id) : undefined)).filter((g): g is WorldGuild => !!g);
+    const shown = new Set<string>();
+    for (const g of mine) {
+      const hall: AreaRef = { kind: "hall", id: g.id };
+      add("hall", hall, `${g.name} Guild Hall`, { ...sum(g.repos), ...at(hall) }, enter(hall, "Only Guild members can enter this Hall."), g.color);
+      const forest: AreaRef = { kind: "forest", id: g.id };
+      add("forest", forest, mine.length > 1 ? `${g.name} Haunted Forest` : "The Haunted Forest", { ...at(forest), forest: this.openPool(g.id, viewer.readable).length }, enter(forest, "Only Guild members can enter this Guild's Haunted Forest."));
+      portalOrder(g.repos.filter((r) => Object.hasOwn(this.world.repos, r)).map((repo) => ({ repo }))).forEach(({ repo }, k) => {
+        if (shown.has(repo)) return;
+        shown.add(repo);
+        const ref: AreaRef = { kind: "crypt", id: repo };
+        if (canEnter(facts, ref)) add("crypt", ref, repo, { ...sum([repo]), ...at(ref) }, { ok: true }, this.world.repos[repo]!.color);
+        // Its ref names no repository; "/" can't be in a repository's name, so it is never a real one.
+        else add("crypt", { kind: "crypt", id: `private/${g.id}/${k}` }, "Private repository", {}, enter({ kind: "crypt", id: `private/${g.id}/${k}` }, "GitHub doesn't give you access."));
+      });
+    }
+    // Repositories GitHub lets the Player read outside their Guilds (no Portal, but the Crypt is open to them).
+    for (const { repo } of portalOrder([...viewer.readable].filter((r) => !shown.has(r) && Object.hasOwn(this.world.repos, r)).map((r) => ({ repo: r })))) {
+      const ref: AreaRef = { kind: "crypt", id: repo };
+      add("crypt", ref, repo, { ...sum([repo]), ...at(ref) }, enter(ref, "GitHub doesn't give you access."), this.world.repos[repo]!.color);
+    }
+    for (const a of warDoorOrder(this.warRoomsFor(viewer))) {
+      const ref: AreaRef = { kind: "warroom", id: a.id };
+      add("warroom", ref, `War Room: ${a.name}`, at(ref), enter(ref, "Only members of the two allied Guilds can enter this War Room."));
+    }
+    for (const g of this.world.guilds) {
+      if (viewer.guilds.includes(g.id) || !canSeeGuild(facts, g.id)) continue;
+      const ref: AreaRef = { kind: "hall", id: g.id };
+      const knock = facts.foyer[g.id] === "knock";
+      add("guild", ref, `${g.name} Foyer`, { ...sum(g.repos), ...at(ref) }, enter({ ...ref, foyer: true }, knock ? "Knock to enter" : "That Guild's Foyer is closed to visitors.", knock), g.color);
+    }
+
+    const [kind, id] = viewer.areaId.split(/:(.*)/s) as [AreaRef["kind"], string];
+    return { places, current: { kind, id }, people: this.peopleFor(viewer, facts), ...(kind === "crypt" ? { rooms: this.mapRooms(viewer.areaId) } : {}) };
+  }
+
+  /** The Rooms of a Crypt and what stands in each (the Merge_Lich guards the Lobby's Vault). */
+  private mapRooms(areaId: string): MapRoom[] {
+    const a = this.area(areaId);
+    const rooms = new Map<string, MapRoom>(a.layout.rooms.map((r) => [r.id, { id: r.id, label: r.label, i: r.i, j: r.j, w: r.w, d: r.d, counts: { ghosts: 0, gremlins: 0, liches: 0, spikes: 0 } }]));
+    for (const e of a.entities.values()) {
+      if (e.kind !== "ghost" && e.kind !== "gremlin" && e.kind !== "spike" && e.kind !== "lich") continue;
+      const c = rooms.get(e.kind === "lich" ? "" : e.room)?.counts;
+      if (!c) continue;
+      if (e.kind === "ghost") c.ghosts++;
+      else if (e.kind === "gremlin") c.gremlins++;
+      else if (e.kind === "lich") c.liches++;
+      else c.spikes++;
+    }
+    return [...rooms.values()];
+  }
+
+  /** People standing in each Area: Players who share their location, and the Demo_Realm's cast. */
+  private headcounts(): Map<string, number> {
+    const n = new Map<string, number>();
+    const add = (areaId: string | undefined) => areaId && n.set(areaId, (n.get(areaId) ?? 0) + 1);
+    for (const p of this.players.values()) if (!p.hideLocation) add(p.areaId);
+    for (const x of this.world.people) add(this.where.get(x.id));
+    return n;
+  }
+
+  /** Enemy counts of every repository, in one pass (Spike_Traps as drawn: at most three per file). */
+  private repoCounts(): Map<string, Counts> {
+    const n = new Map<string, Counts>();
+    const of = (repo: string): Counts => {
+      let c = n.get(repo);
+      if (!c) n.set(repo, (c = { ghosts: 0, gremlins: 0, liches: 0, spikes: 0 }));
+      return c;
+    };
+    for (const g of this.ghosts.values()) of(g.repo).ghosts++;
+    for (const i of this.issues.values()) of(i.repo).gremlins++;
+    for (const l of this.allLiches()) of(l.repo).liches++;
+    for (const [repo, files] of this.spikes) for (const errors of files.values()) of(repo).spikes += Math.min(3, errors);
+    return n;
   }
 
   private card(viewer: SimPlayer, id: string): Card | null {

@@ -34,7 +34,7 @@ integration tests skip themselves until Phase 5.
 
 ### Phase 1: One way to travel, one way to meet [P0]
 
-- [ ] 1.1 `[Claude]` `MapView` request in the shared `RealmSim` (places, counts, `enter` from `canEnter`, people, rooms) and `mapLayout` in `shared/src/layout/map.ts`, with unit tests [P0]
+- [x] 1.1 `[Claude]` `MapView` request in the shared `RealmSim` (places, counts, `enter` from `canEnter`, people, rooms) and `mapLayout` in `shared/src/layout/map.ts`, with unit tests [P0]
   - _Requirements: 37.2–37.7, 38.2_
 - [ ] 1.2 `[Kiro]` Write the property test for the map [P0]
   - **Property 17: The map never offers what access denies**

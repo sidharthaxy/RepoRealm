@@ -12,6 +12,16 @@ export interface HallInput {
   warRooms?: { id: string; name: string }[];
 }
 
+/** Crypts in the order of their Portals along the back wall. The Realm_Map uses the same order. */
+export function portalOrder<T extends { repo: string }>(crypts: readonly T[]): T[] {
+  return [...crypts].sort((a, b) => a.repo.localeCompare(b.repo));
+}
+
+/** War_Rooms in the order of their doors on the left wall. The Realm_Map uses the same order. */
+export function warDoorOrder<T extends { id: string; name: string }>(wars: readonly T[]): T[] {
+  return [...wars].sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
 /** Where War_Room door `k` starts on the top-left wall, below the Forest gate. */
 const warDoorAt = (k: number) => 12 + 3 * k;
 
@@ -23,8 +33,8 @@ const warDoorAt = (k: number) => 12 + 3 * k;
  * behind a velvet rope.
  */
 export function generateHallLayout(input: HallInput): AreaLayout {
-  const crypts = [...input.crypts].sort((a, b) => a.repo.localeCompare(b.repo));
-  const wars = [...(input.warRooms ?? [])].sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const crypts = portalOrder(input.crypts);
+  const wars = warDoorOrder(input.warRooms ?? []);
   const W = Math.max(18, 6 + crypts.length * 4 + 6);
   const H = Math.max(16, warDoorAt(wars.length) + 1);
   const b = new LayoutBuilder(W, H, "hallwood");
