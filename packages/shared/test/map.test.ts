@@ -138,6 +138,16 @@ describe("MapView", () => {
     expect(rooms.find((r) => r.id === "lib")!.counts.spikes).toBe(0);
   });
 
+  it("lists the same people as the Directory behind its Guilds & People tab (37.8)", () => {
+    const s = sim();
+    s.join({ id: "b", name: "Bo", guild: "data", isGuest: false });
+    const d = s.request("a", { kind: "directory" })!;
+    expect(view(s).people).toEqual(d.people);
+    expect(s.request("a", { kind: "directory", q: "BO" })!.people.map((p) => p.id)).toEqual(["b"]);
+    expect(d.guilds.map((g) => g.id).sort()).toEqual(["data", "ops", "web"]);
+    expect(d.warRooms.map((w) => w.id)).toEqual(["al1"]);
+  });
+
   it("works for a Guest in the Demo_Realm", () => {
     const s = new RealmSim({});
     s.join({ id: "you", name: "Soul", guild: "frontend", isGuest: true });

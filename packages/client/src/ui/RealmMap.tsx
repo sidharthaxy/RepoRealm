@@ -7,6 +7,7 @@ import { useUi } from "../store/ui.ts";
 import { portraitUrl } from "./art.ts";
 import { chipsOf, chooseAction, healthOf, isHere, nextCell, placeLabel } from "./mapModel.ts";
 import { close, Modal } from "./Panels.tsx";
+import { PeopleTab } from "./PeopleTab.tsx";
 import { Icon, Panel } from "./Pixel.tsx";
 
 /**
@@ -87,7 +88,12 @@ function PlaceCard({ cell, view, first }: { cell: MapCell; view: MapView; first:
   );
 }
 
-function RealmTab({ view }: { view: MapView }) {
+function RealmTab() {
+  const view = useMapView();
+  return view ? <RealmPlaces view={view} /> : <p className="px-2 py-6 text-center text-[15px]">Unrolling the map…</p>;
+}
+
+function RealmPlaces({ view }: { view: MapView }) {
   const grid = useMemo(() => mapLayout(view), [view]);
   const floor = useRef<HTMLDivElement>(null);
   const start = grid.cells.find((c) => isHere(c.place, view.current)) ?? grid.cells[0];
@@ -115,12 +121,49 @@ function RealmTab({ view }: { view: MapView }) {
   );
 }
 
-export function RealmMap() {
-  const view = useMapView();
+const TABS = [
+  { id: "realm", label: "Realm" },
+  { id: "people", label: "Guilds & People" },
+] as const;
+export type MapTab = (typeof TABS)[number]["id"];
+
+function Tabs({ tab }: { tab: MapTab }) {
+  const go = (id: MapTab) => useUi.getState().set({ panel: { kind: "map", tab: id } });
+  return (
+    <div role="tablist" aria-label="Realm Map" className="mb-2 flex gap-2">
+      {TABS.map((t, k) => (
+        <button
+          key={t.id}
+          type="button"
+          role="tab"
+          id={`map-tab-${t.id}`}
+          aria-selected={t.id === tab}
+          aria-controls="map-panel"
+          tabIndex={t.id === tab ? 0 : -1}
+          onClick={() => go(t.id)}
+          onKeyDown={(e) => {
+            if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+            const next = TABS[(k + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length]!;
+            go(next.id);
+            document.getElementById(`map-tab-${next.id}`)?.focus();
+          }}
+          className={`cursor-pointer border-[3px] border-ink px-3 py-1 font-ui text-[15px] font-semibold text-ink focus-visible:outline-2 focus-visible:outline-gold-300 ${t.id === tab ? "bg-gold-300" : "bg-parch-200 hover:bg-parch-100"}`}
+        >
+          {t.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function RealmMap({ tab }: { tab: MapTab }) {
   return (
     <Modal width="min(1080px, 95vw)">
       <Panel title="Realm Map" onClose={close} icon="map">
-        {view ? <RealmTab view={view} /> : <p className="px-2 py-6 text-center text-[15px]">Unrolling the map…</p>}
+        <Tabs tab={tab} />
+        <div role="tabpanel" id="map-panel" aria-labelledby={`map-tab-${tab}`}>
+          {tab === "people" ? <PeopleTab /> : <RealmTab />}
+        </div>
       </Panel>
     </Modal>
   );

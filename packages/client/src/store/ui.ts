@@ -11,7 +11,6 @@ import { loadCalendarPrefs, saveCalendarPrefs } from "../calendar/prefs.ts";
 export type Panel =
   | { kind: "inspect"; id: string }
   | { kind: "card"; personId: string }
-  | { kind: "directory" }
   /** The Realm_Map (Requirement 37). */
   | { kind: "map"; tab: "realm" | "people" }
   | { kind: "bounty" }

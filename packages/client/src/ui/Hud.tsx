@@ -196,7 +196,7 @@ export function Toasts() {
 }
 
 const ACTIONS: { key: string; icon: Parameters<typeof Icon>[0]["name"]; label: string; run: () => void; tone?: string }[] = [
-  { key: "T", icon: "waystone", label: "Waystone", run: () => useUi.getState().set({ panel: { kind: "directory" } }) },
+  { key: "T", icon: "waystone", label: "Guilds & people", run: () => useUi.getState().set({ panel: { kind: "map", tab: "people" } }) },
   { key: "B", icon: "bounty", label: "Bounty", run: () => useUi.getState().set({ panel: { kind: "bounty" } }) },
   { key: "Q", icon: "emote", label: "Emote", run: () => useUi.getState().set({ panel: { kind: "emotes" } }) },
   { key: "F", icon: "familiar", label: "Familiar", run: () => game.act({ type: "summon" }), tone: "spirit" },

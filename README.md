@@ -45,7 +45,7 @@ RepoRealm adds the missing pieces, **presence, place, and play**, on top of the 
 - Each repository the team can read is a **Crypt** behind a Portal in the Hall. Each **folder is a Room**, with its own chat channel. Big files stand as Pillars, and files untouched for 90 days become Gravestones.
 - **Failing tests are Ghosts, issues are Gremlins, lint errors are spike traps**, and a **failing pull request summons the Merge Lich**, which seals the main-branch Vault until the tests pass. Haunted Rooms go dark and foggy. Clean Rooms get their torches back.
 - **The Haunted Tavern** is the company's common room. Everyone walks in through **one door**, so everyone arrives the same way and bumps into each other.
-- There's no giant continuous map. You walk around your own Hall and Crypts, walk to the Tavern, and **teleport by Waystone** to another Guild's Foyer from a searchable **Waystone Directory**. Teams come and go without re-laying the world.
+- There's no giant continuous map. You walk around your own Hall and Crypts, walk to the Tavern, and **teleport by Waystone** with the **Realm Map** (Tab): every place you can go, with what haunts it right now. Teams come and go without re-laying the world.
 - **The Haunted Forest** outside each Hall holds the small bugs a team has opened up to anyone (`help wanted`, `good first issue`, unclaimed Ghosts). Wander into them, or **Roll the Dice** at the Bounty Board. Guildmasters can call a **Blood Moon Hunt** (a bug bash).
 - **Familiars** are Kiro agents, drawn as the round white Kiro ghost with a purple glow. Their real actions, read over the Agent Client Protocol, become animations, and when Kiro needs permission it raises its hand so you can answer in the world.
 
@@ -156,7 +156,7 @@ Haunted Rooms dim by up to 85 %, turn green, and fill with fog, and their torche
 - **High-fives:** two people standing next to each other who both press **4** within 3 seconds get a joint high-five. **Q** opens the emotes (wave, cheer, dance, high-five) and the **Signal Flare**, which lets your Guild teleport to your side.
 - **Chat** (**Enter**): one channel per Crypt Room, Hall, Tavern, and Table, the last 50 messages on entry. A Guildmaster can add the Guild's Slack link to the Hall.
 - **Sealed Chamber:** focus mode from Settings. No encounters, invites, or flares reach you. The Almanac can seal you automatically during "Focus time" events.
-- **Foyers and Alliances:** visit another Guild's Foyer from the Waystone Directory (**T**). Guildmasters set it to open, knock, or hidden. Guilds that share a repo are allies, and Guildmasters can also form a manual Alliance with a **War Room**: a lantern-lit map room with a war table and a Bounty Board of issues carrying the Alliance's label.
+- **Foyers and Alliances:** visit another Guild's Foyer from the Realm Map (**Tab**, or **T** for Guilds and people). Guildmasters set it to open, knock, or hidden. Guilds that share a repo are allies, and Guildmasters can also form a manual Alliance with a **War Room**: a lantern-lit map room with a war table and a Bounty Board of issues carrying the Alliance's label.
 - **Proximity voice** (**V**, signed-in Players): WebRTC to the nearest people in the same Room or at the same Table (at most 6 peers, 10-tile radius), with volume that falls off with distance. Nothing about voice is stored.
 
 ### Work tools
@@ -188,7 +188,8 @@ The Demo Realm runs the **same simulation and the same event paths** as a real R
 |---|---|
 | WASD / arrows, or click | Move |
 | E | Interact with what's in front of you (doors, Portals, enemies, windows, people) |
-| T | Waystone Directory (fast travel) |
+| Tab | Realm Map (fast travel) |
+| T | Guilds and people (search, Foyers, Alliances) |
 | B | Bounty Board and Roll the Dice |
 | F | Summon your Kiro Familiar (in a Crypt) |
 | Q, 1–4 | Emotes: 1 wave, 2 cheer, 3 dance, 4 high-five |

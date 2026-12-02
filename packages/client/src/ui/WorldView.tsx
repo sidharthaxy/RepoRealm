@@ -13,7 +13,7 @@ import { tabKey } from "./mapModel.ts";
 import { StreamOffer, StreamWindow } from "./Stream.tsx";
 import { voiceKey } from "./Voice.tsx";
 import { DiffWindow, FilePanel } from "./Diff.tsx";
-import { BountyPanel, CardPanel, ChatPanel, DemoGuide, DirectoryPanel, EmotePanel, EncounterPrompt, InspectPanel, PermissionPrompt, SettingsPanel } from "./Panels.tsx";
+import { BountyPanel, CardPanel, ChatPanel, DemoGuide, EmotePanel, EncounterPrompt, InspectPanel, PermissionPrompt, SettingsPanel } from "./Panels.tsx";
 
 // The Realm_Map loads when it is first opened (and is fetched ahead once the world is running).
 const loadMap = () => import("./RealmMap.tsx");
@@ -130,7 +130,7 @@ export function WorldView() {
           game.interact();
           break;
         case "t":
-          s.set({ panel: { kind: "directory" } });
+          s.set({ panel: { kind: "map", tab: "people" } });
           break;
         case "b":
           s.set({ panel: { kind: "bounty" } });
@@ -240,10 +240,9 @@ export function WorldView() {
           <HistoryPanel />
           {panel?.kind === "inspect" && <InspectPanel id={panel.id} />}
           {panel?.kind === "card" && <CardPanel personId={panel.personId} />}
-          {panel?.kind === "directory" && <DirectoryPanel />}
           {panel?.kind === "map" && (
             <Suspense fallback={null}>
-              <RealmMap />
+              <RealmMap tab={panel.tab} />
             </Suspense>
           )}
           {panel?.kind === "bounty" && <BountyPanel />}

@@ -41,7 +41,7 @@ integration tests skip themselves until Phase 5.
   - _Requirements: 37.6, 37.7, 40.1_
 - [x] 1.3 `[Claude]` `RealmMap.tsx`: Realm tab, "You are here", click to travel, greyed places with reasons; Tab and Esc in `WorldView.tsx`; Waystones open it [P0]
   - _Requirements: 37.1, 37.5, 37.6, 37.7, 37.9_
-- [ ] 1.4 `[Claude]` People tab: move `DirectoryPanel` in (search, Visit Foyer, Knock, Alliances) [P0]
+- [x] 1.4 `[Claude]` People tab: move `DirectoryPanel` in (search, Visit Foyer, Knock, Alliances) [P0]
   - _Requirements: 37.8_
 - [ ] 1.5 `[Claude]` Room_Map inside a Crypt: Rooms by health, markers, click to walk [P0]
   - _Requirements: 38.1–38.3_
