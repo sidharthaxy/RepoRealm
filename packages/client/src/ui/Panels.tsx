@@ -327,6 +327,11 @@ export function CardPanel({ personId }: { personId: string }) {
               High-five
             </Btn>
             <Btn onClick={() => (game.act({ type: "invite", id: card.id }), close())}>Invite here</Btn>
+            {card.canJoin && (
+              <Btn tone="moss" onClick={() => (game.act({ type: "join:ask", id: card.id }), close())} title="Ask if you may come to where they are">
+                Ask to join
+              </Btn>
+            )}
             {(() => {
               // Streaming a terminal (Requirement 32): watch it from here too.
               const e = game.entity(card.id);

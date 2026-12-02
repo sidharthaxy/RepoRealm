@@ -10,7 +10,7 @@ import type { WorldDef, WorldGuild } from "../src/sim/world.ts";
 const guild = (id: string, over: Partial<WorldGuild> = {}): WorldGuild => ({ id, name: id.toUpperCase(), color: "#4aa0ff", emblem: 1, foyer: "open", repos: [], motto: "", trophies: [], slack: "", ...over });
 const repo = (name: string) => ({ name, fullName: `org/${name}`, color: "#4aa0ff", files: ["src/a.ts", "lib/b.ts"].map((path) => ({ path, bytes: 4000, lastModified: 1_800_000_000_000 })), at: 1_800_000_000_000 });
 
-export function cardWorld(): WorldDef {
+function cardWorld(): WorldDef {
   return {
     realmId: "gh-1",
     name: "Crypt Keepers",
@@ -175,6 +175,95 @@ describe("knocks", () => {
   });
 });
 
+describe("asking to join (Requirement 40)", () => {
+  const ask = (s: RealmSim, from: string, to: string): JoinCard | undefined => {
+    s.act(from, { type: "join:ask", id: to });
+    return cardsIn(s.drain(), to)[0];
+  };
+
+  it("moves nobody until the other Player accepts, then puts the asker next to them", () => {
+    const s = sim();
+    s.act("b", { type: "travel", to: { kind: "crypt", id: "spellbook" } });
+    const card = ask(s, "a", "b")!;
+    expect(card).toMatchObject({ kind: "join", fromId: "a", place: "in a Crypt" });
+    expect(s.players.get("a")!.areaId).toBe("hall:web");
+    s.act("b", { type: "card:answer", cardId: card.id, accept: true });
+    expect(s.players.get("a")!.areaId).toBe("crypt:spellbook");
+    const [a, b] = ["a", "b"].map((id) => s.entitiesOf("crypt:spellbook").get(id)!);
+    expect(Math.hypot(a!.x - b!.x, a!.y - b!.y)).toBeLessThan(3);
+    expect(toasts(s.drain(), "b")).toContain("A joined you.");
+  });
+
+  it("tells the asker why when they can't enter, naming no repository", () => {
+    const s = sim();
+    s.act("d", { type: "travel", to: { kind: "crypt", id: "ledger" } });
+    const card = ask(s, "a", "d")!;
+    s.act("d", { type: "card:answer", cardId: card.id, accept: true });
+    expect(s.players.get("a")!.areaId).toBe("hall:web");
+    const out = s.drain();
+    expect(toasts(out, "a")).toContain("GitHub doesn't give you access.");
+    expect(toasts(out, "a")).not.toContain("ledger");
+    expect(toasts(out, "d")).toContain("A can't enter the place you're in.");
+  });
+
+  it("uses the access the asker has when it is accepted, not when they asked", () => {
+    const s = sim();
+    s.act("b", { type: "travel", to: { kind: "crypt", id: "spellbook" } });
+    const card = ask(s, "a", "b")!;
+    s.setAccess("a", { guilds: [], readable: [], guild: "" });
+    s.drain();
+    s.act("b", { type: "card:answer", cardId: card.id, accept: true });
+    expect(s.players.get("a")!.areaId).not.toBe("crypt:spellbook");
+  });
+
+  it("allows one open request; it can be declined or lapse, and then another is allowed", () => {
+    const s = sim();
+    const first = ask(s, "a", "b")!;
+    s.act("a", { type: "join:ask", id: "d" });
+    const out = s.drain();
+    expect(cardsIn(out, "d")).toEqual([]);
+    expect(toasts(out, "a")).toContain("already asked B");
+    s.act("b", { type: "card:answer", cardId: first.id, accept: false });
+    expect(toasts(s.drain(), "a")).toContain("B can't have company right now.");
+    expect(ask(s, "a", "d")).toBeDefined();
+    expect(toasts(later(s, CONFIG.inviteTtlMs / 1000 + 1), "a")).toContain("D didn't answer.");
+    expect(ask(s, "a", "b")).toBeDefined();
+  });
+
+  it("never reaches the sealed, the hidden, oneself, or nobody", () => {
+    const s = sim();
+    s.act("b", { type: "settings", sealed: true });
+    s.act("d", { type: "settings", hideLocation: true });
+    s.drain();
+    for (const id of ["b", "d", "a", "ghost"]) {
+      s.act("a", { type: "join:ask", id });
+      const out = s.drain();
+      expect(cardsIn(out, id)).toEqual([]);
+      expect(toasts(out, "a")).not.toBe("");
+    }
+    expect(s.cards.open()).toEqual([]);
+    const can = Object.fromEntries(s.request("a", { kind: "directory" })!.people.map((p) => [p.id, p.canJoin]));
+    expect(can).toMatchObject({ b: false, d: false, o: true });
+    expect(s.request("a", { kind: "card", id: "o" })!.canJoin).toBe(true);
+    expect(s.request("a", { kind: "card", id: "a" })!.canJoin).toBe(false);
+  });
+
+  it("works offline: the Demo_Realm's cast say yes after a moment", () => {
+    const s = new RealmSim({});
+    s.join({ id: "you", name: "Soul", guild: "frontend", isGuest: true });
+    const people = s.request("you", { kind: "map" })!.people;
+    expect(people.every((p) => p.canJoin && p.place !== "away")).toBe(true);
+    s.act("you", { type: "join:ask", id: "juno" });
+    s.act("you", { type: "join:ask", id: "kip" });
+    expect(toasts(s.drain(), "you")).toContain("already asked");
+    expect(s.players.get("you")!.areaId).toBe("hall:frontend");
+    for (let k = 0; k < 25; k++) s.tick(0.1);
+    expect(s.players.get("you")!.areaId).toBe("tavern:demo");
+    const [me, juno] = ["you", "juno"].map((id) => s.entitiesOf("tavern:demo").get(id)!);
+    expect(Math.hypot(me!.x - juno!.x, me!.y - juno!.y)).toBeLessThan(3);
+  });
+});
+
 describe("leaving, sealing, reconnecting", () => {
   it("withdraws cards from and to someone who leaves or seals themselves", () => {
     const s = sim();
@@ -198,5 +287,6 @@ describe("leaving, sealing, reconnecting", () => {
 
 it("the old answers are gone; card:answer is validated", () => {
   expect(ClientActionSchema.safeParse({ type: "card:answer", cardId: "card1", accept: true }).success).toBe(true);
-  for (const bad of [{ type: "card:answer", cardId: "" , accept: true }, { type: "card:answer", cardId: "x" }, { type: "invite:answer", inviteId: "x", accept: true }, { type: "flare:go", flareId: "x" }, { type: "knock:answer", knockId: "x", accept: true }]) expect(ClientActionSchema.safeParse(bad).success).toBe(false);
+  expect(ClientActionSchema.safeParse({ type: "join:ask", id: "b" }).success).toBe(true);
+  for (const bad of [{ type: "join:ask", id: "" }, { type: "card:answer", cardId: "" , accept: true }, { type: "card:answer", cardId: "x" }, { type: "invite:answer", inviteId: "x", accept: true }, { type: "flare:go", flareId: "x" }, { type: "knock:answer", knockId: "x", accept: true }]) expect(ClientActionSchema.safeParse(bad).success).toBe(false);
 });

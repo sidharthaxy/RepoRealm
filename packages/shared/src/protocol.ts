@@ -52,8 +52,11 @@ export interface ChatLine {
   tone: "person" | "familiar" | "system";
 }
 
-/** What a Join_Card asks. `invite`: come to me; `flare`: my Guild needs help here; `knock`: let me into your Foyer. */
-export type CardKind = "invite" | "flare" | "knock";
+/**
+ * What a Join_Card asks. `invite`: come to me; `flare`: my Guild needs help here; `knock`: let
+ * me into your Foyer; `join`: may I come to you?
+ */
+export type CardKind = "invite" | "flare" | "knock" | "join";
 
 /** A request to be somewhere together (Requirement 42): the one prompt for all of them. */
 export interface JoinCard {
@@ -293,7 +296,9 @@ export type ClientAction =
   | { type: "topic"; zoneId: string; topic: string }
   | { type: "invite"; id: string }
   | { type: "flare" }
-  /** Answer a Join_Card: an invite, a flare, or a knock. */
+  /** "May I come to you?" (Requirement 40): sends a Join_Card; nothing moves until they accept. */
+  | { type: "join:ask"; id: string }
+  /** Answer a Join_Card: an invite, a flare, a knock, or a request to join. */
   | { type: "card:answer"; cardId: string; accept: boolean }
   /** Manual Alliances (Requirement 31): Guildmasters only; the host checks again. */
   | { type: "alliance:propose"; guildId: string; name: string; label?: string }
@@ -376,6 +381,8 @@ export interface DirectoryPerson {
   place: string;
   appearance: Appearance;
   isPlayer: boolean;
+  /** "Ask to join" may be offered: online, sharing their location, and not in a Sealed_Chamber (Requirement 40.1). */
+  canJoin: boolean;
 }
 
 export interface Directory {
@@ -451,6 +458,8 @@ export interface Card {
   trophies: string[];
   appearance: Appearance;
   isSelf: boolean;
+  /** "Ask to join" may be offered (Requirement 40.1). */
+  canJoin: boolean;
   xp?: number;
   /** A Loot_Buff badge (Requirement 30.2), with whole minutes left. */
   buff?: { kind: "loot"; minutesLeft: number };

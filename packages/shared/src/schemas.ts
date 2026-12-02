@@ -82,6 +82,7 @@ export const ClientActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("topic"), zoneId: id, topic: z.string().trim().min(1).max(40) }),
   z.object({ type: z.literal("invite"), id }),
   z.object({ type: z.literal("flare") }),
+  z.object({ type: z.literal("join:ask"), id }),
   z.object({ type: z.literal("card:answer"), cardId: id, accept: z.boolean() }),
   z.object({ type: z.literal("alliance:propose"), guildId: id, name: AllianceNameSchema, label: AllianceLabelSchema.optional() }),
   z.object({ type: z.literal("alliance:answer"), allianceId: id, accept: z.boolean() }),

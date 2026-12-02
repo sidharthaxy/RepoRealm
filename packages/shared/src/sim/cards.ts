@@ -47,7 +47,8 @@ export class CardBoard {
       fromName: from.name,
       cls: from.cls,
       appearance: from.appearance,
-      place: c.kind === "knock" ? `at the ${this.sim.guildOf(c.guildId ?? "")?.name ?? ""} Foyer` : this.sim.placeFor(to, c.at?.areaId ?? from.areaId),
+      // A join request is about where its receiver is; the others, about the sender.
+      place: c.kind === "join" ? this.sim.placeFor(to, to.areaId) : c.kind === "knock" ? `at the ${this.sim.guildOf(c.guildId ?? "")?.name ?? ""} Foyer` : this.sim.placeFor(to, c.at?.areaId ?? from.areaId),
     };
   }
 
@@ -115,6 +116,52 @@ export class CardBoard {
     this.toast(p.id, sent ? `You knock on the ${g.name} Guild's door…` : `You knock on the ${g.name} Guild's door, but nobody from ${g.name} is online.`, "door");
   }
 
+  /** Demo_Realm cast members reading a Player's join request (they have no screen for a card). */
+  private castAsked = new Set<string>();
+
+  /** Why `p` can't ask to join `id` right now, or null when they can (Requirement 40.1, 40.4). */
+  private cantJoin(p: SimPlayer, id: string): string | null {
+    if (id === p.id) return "You're already where you are.";
+    const to = this.sim.players.get(id);
+    if (!to) {
+      const cast = this.sim.people.get(id);
+      return cast && this.sim.castSpot(id) ? null : "That adventurer isn't around right now.";
+    }
+    if (to.sealed) return `${to.name} is in a Sealed Chamber. Try later.`;
+    if (to.hideLocation) return `${to.name} isn't sharing where they are.`;
+    return null;
+  }
+
+  /** Whether "Ask to join" may be offered for someone. */
+  canJoin(p: SimPlayer, id: string): boolean {
+    return this.cantJoin(p, id) === null;
+  }
+
+  /** "May I come to you?" (Requirement 40). One open request per Player; nothing moves until it is accepted. */
+  join(p: SimPlayer, id: string): void {
+    const why = this.cantJoin(p, id);
+    if (why) return this.toast(p.id, why);
+    const open = [...this.cards.values()].find((c) => c.kind === "join" && c.fromId === p.id);
+    if (open || this.castAsked.has(p.id)) return this.toast(p.id, `You've already asked ${open ? (this.sim.players.get(open.toId)?.name ?? "someone") : "someone"} to let you join. Wait for their answer.`);
+    const to = this.sim.players.get(id);
+    if (!to) return this.askCast(p, id);
+    this.send({ kind: "join", fromId: p.id, toId: id, group: this.newGroup(), until: this.sim.time + CONFIG.inviteTtlMs / 1000 });
+    this.toast(p.id, `You asked to join ${to.name}. They'll answer in a moment.`);
+  }
+
+  /** In the Demo_Realm a cast member reads the request and says yes after a moment. */
+  private askCast(p: SimPlayer, id: string): void {
+    const name = this.sim.people.get(id)!.name;
+    this.castAsked.add(p.id);
+    this.toast(p.id, `You asked to join ${name}. They'll answer in a moment.`);
+    this.sim.after(2, () => {
+      this.castAsked.delete(p.id);
+      const at = this.sim.castSpot(id);
+      if (!at || this.sim.players.get(p.id) !== p) return;
+      if (this.sim.placeNear(p, at.areaId, at.x, at.y)) this.toast(p.id, `${name}: "Come on over!"`, "star");
+    });
+  }
+
   /* ================= Answering ================= */
 
   answer(p: SimPlayer, cardId: string, accept: boolean): void {
@@ -132,6 +179,18 @@ export class CardBoard {
         if (!accept) return this.toast(from.id, `${p.name} can't come right now.`);
         const me = this.sim.entitiesOf(from.areaId).get(from.id);
         if (me && this.sim.placeNear(p, from.areaId, me.x, me.y)) this.toast(from.id, `${p.name} joined you.`, "star");
+        return;
+      }
+      case "join": {
+        if (!from) return;
+        if (!accept) return this.toast(from.id, `${p.name} can't have company right now.`);
+        const me = this.sim.entitiesOf(p.areaId).get(p.id);
+        if (!me) return;
+        // `placeNear` asks `canEnter` now, and tells the asker why when the answer is no.
+        if (this.sim.placeNear(from, p.areaId, me.x, me.y)) {
+          this.toast(from.id, `${p.name} says: come on over!`, "star");
+          this.toast(p.id, `${from.name} joined you.`, "star");
+        } else this.toast(p.id, `${from.name} can't enter the place you're in.`, "door");
         return;
       }
       case "flare":
@@ -163,6 +222,7 @@ export class CardBoard {
       if (c.until >= t) continue;
       this.drop(c);
       if (c.kind === "knock") unanswered.set(c.group, c);
+      if (c.kind === "join") this.toast(c.fromId, `${this.sim.players.get(c.toId)?.name ?? "They"} didn't answer.`);
     }
     for (const c of unanswered.values()) if (this.sim.players.has(c.fromId)) this.toast(c.fromId, `Nobody answered at the ${this.sim.guildOf(c.guildId ?? "")?.name ?? ""} Foyer.`, "door");
   }

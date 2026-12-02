@@ -21,6 +21,7 @@ describe("the words", () => {
     expect(cardWords(card("a"))).toEqual({ title: "Invite", text: "Ada invites you to join them in the Tavern.", yes: "Accept", no: "Not now" });
     expect(cardWords(card("a", { kind: "flare" })).text).toBe("Ada needs a hand in the Tavern.");
     expect(cardWords(card("a", { kind: "knock", place: "at the Web Foyer" }))).toMatchObject({ title: "Knock at your door", text: "Ada is at the Web Foyer and would like to come in." });
+    expect(cardWords(card("a", { kind: "join" }))).toMatchObject({ title: "Request to join you", text: "Ada would like to join you in the Tavern." });
   });
 });
 

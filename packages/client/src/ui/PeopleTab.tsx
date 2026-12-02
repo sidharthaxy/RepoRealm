@@ -128,6 +128,11 @@ export function PeopleTab() {
                 {CLASS_LABEL[p.cls]} · {p.guildName} · {p.place}
               </div>
             </div>
+            {p.canJoin && (
+              <Btn tone="moss" onClick={() => (close(), game.act({ type: "join:ask", id: p.id }))} title={`Ask ${p.name} if you may come to where they are`}>
+                Ask to join
+              </Btn>
+            )}
             <Btn onClick={() => useUi.getState().set({ panel: { kind: "card", personId: p.id } })}>Card</Btn>
           </div>
         ))}

@@ -168,6 +168,18 @@ const TAVERN_CHATTER: { who: string; body: string; bubble: BubbleKind }[] = [
   { who: "ada", body: "Fixed the candle flicker. Torches are lit in components!", bubble: "heart" },
 ];
 
+/** Where the Demo_Realm's cast sits in the Tavern: person, Table, seat. */
+const TAVERN_CAST: readonly (readonly [string, string, number])[] = [
+  ["rowan", "table-1", 0],
+  ["juno", "table-1", 1],
+  ["sable", "table-1", 3],
+  ["iris", "table-1", 4],
+  ["kip", "table-1", 6],
+  ["bram", "table-4", 0],
+  ["ada", "table-4", 1],
+  ["theo", "table-2", 1],
+];
+
 /**
  * One Realm's world: Areas, enemies, people, Familiars, and the demo script. Pure: no I/O,
  * no clock of its own (time advances only through `tick`; busy times read the host's
@@ -710,17 +722,7 @@ export class RealmSim {
       m.set("moss", this.resident("moss", 1.6, 4.5, "bard", "barkeep", "idle", { x: 1.5, y: 4.5, r: 2.6 }));
       m.set("hazel", this.resident("hazel", 9.4, 1.6, "warlock", "hazel", "cast"));
       if (!this.world.isDemo) return;
-      const seatings: [string, string, number][] = [
-        ["rowan", "table-1", 0],
-        ["juno", "table-1", 1],
-        ["sable", "table-1", 3],
-        ["iris", "table-1", 4],
-        ["kip", "table-1", 6],
-        ["bram", "table-4", 0],
-        ["ada", "table-4", 1],
-        ["theo", "table-2", 1],
-      ];
-      for (const [pid, zone, seat] of seatings) {
+      for (const [pid, zone, seat] of TAVERN_CAST) {
         const z = layout.zones.find((zz) => zz.id === zone)!;
         const s = z.seats![seat]!;
         const e = this.npc(this.people.get(pid)!, s.x, s.y, { pose: "sit", seat: { zone, facing: s.facing } });
@@ -1787,7 +1789,9 @@ export class RealmSim {
     const [kind, key] = areaId.split(":") as [AreaRef["kind"], string];
     const member = kind !== "hall" || p.guilds.includes(key);
     if (!this.hasArea(areaId) || !canEnter(this.facts(p), { kind, id: key, foyer: !member })) {
-      this.notify(p.id, { kind: "toast", text: "You can't go there: GitHub doesn't give you access.", icon: "door" });
+      // Never which repository: the Player may not know it exists.
+      const why = kind === "hall" ? "That Guild's Foyer isn't open to you." : kind === "warroom" ? "Only members of the two allied Guilds can enter that War Room." : kind === "forest" ? "Only Guild members can enter that Haunted Forest." : "GitHub doesn't give you access.";
+      this.notify(p.id, { kind: "toast", text: `You can't go there: ${why}`, icon: "door" });
       return false;
     }
     const a = this.area(areaId);
@@ -2389,6 +2393,9 @@ export class RealmSim {
       case "flare":
         this.cards.flare(p);
         break;
+      case "join:ask":
+        this.cards.join(p, action.id);
+        break;
       case "card:answer":
         this.cards.answer(p, action.cardId, action.accept);
         break;
@@ -2639,6 +2646,22 @@ export class RealmSim {
     return this.busyHolds(until) ? { busyUntil: until } : {};
   }
 
+  /** The Area of a Demo_Realm cast member: where they stand, or will once someone visits it. */
+  private castArea(id: string): string | undefined {
+    if (!this.world.isDemo) return undefined;
+    const at = this.where.get(id);
+    if (at) return at;
+    return TAVERN_CAST.some(([pid]) => pid === id) ? this.tavernId : this.people.has(id) ? `hall:${this.people.get(id)!.guild}` : undefined;
+  }
+
+  /** The spot of a Demo_Realm cast member, if they are in the world. */
+  castSpot(id: string): { areaId: string; x: number; y: number } | null {
+    const areaId = this.castArea(id);
+    if (!areaId || !this.hasArea(areaId)) return null;
+    const e = this.area(areaId).entities.get(id);
+    return e ? { areaId, x: e.x, y: e.y } : null;
+  }
+
   private placeName(areaId: string | undefined): string {
     if (!areaId) return "away";
     if (areaId.startsWith("tavern")) return "in the Tavern";
@@ -2690,10 +2713,10 @@ export class RealmSim {
     const people = this.world.people;
     const players = [...this.players.values()];
     return [
-      ...people.map((x) => ({ id: x.id, name: x.name, cls: x.cls, ...as(x.guild), place: this.placeFor(viewer, this.where.get(x.id), facts), appearance: this.appearanceOf(x), isPlayer: false })),
+      ...people.map((x) => ({ id: x.id, name: x.name, cls: x.cls, ...as(x.guild), place: this.placeFor(viewer, this.castArea(x.id), facts), appearance: this.appearanceOf(x), isPlayer: false, canJoin: this.world.isDemo })),
       ...players
         .filter((x) => x.id !== viewer.id)
-        .map((x) => ({ id: x.id, name: x.name, cls: x.cls, ...as(x.guild), place: x.hideLocation ? "location hidden" : x.sealed ? "in a Sealed Chamber" : this.placeFor(viewer, x.areaId, facts), appearance: x.appearance, isPlayer: true })),
+        .map((x) => ({ id: x.id, name: x.name, cls: x.cls, ...as(x.guild), place: x.hideLocation ? "location hidden" : x.sealed ? "in a Sealed Chamber" : this.placeFor(viewer, x.areaId, facts), appearance: x.appearance, isPlayer: true, canJoin: this.cards.canJoin(viewer, x.id) })),
     ].filter((x) => !query || x.name.toLowerCase().includes(query));
   }
 
@@ -2789,7 +2812,7 @@ export class RealmSim {
     const n = new Map<string, number>();
     const add = (areaId: string | undefined) => areaId && n.set(areaId, (n.get(areaId) ?? 0) + 1);
     for (const p of this.players.values()) if (!p.hideLocation) add(p.areaId);
-    for (const x of this.world.people) add(this.where.get(x.id));
+    for (const x of this.world.people) add(this.castArea(x.id));
     return n;
   }
 
@@ -2826,6 +2849,7 @@ export class RealmSim {
         trophies: person.trophies,
         appearance: this.appearanceOf(person),
         isSelf: false,
+        canJoin: this.cards.canJoin(viewer, id),
         ...this.buffCard(this.npcBuffs.get(id)),
         ...this.busyCard(this.world.isDemo && this.clock ? (demoBusyUntil(id, this.clock()) ?? 0) : 0),
       };
@@ -2850,6 +2874,7 @@ export class RealmSim {
       trophies: this.world.isDemo ? ["First steps in Hollowmere"] : g.visible ? (this.guildOf(other.guild)?.trophies ?? []).slice(-3) : [],
       appearance: other.appearance,
       isSelf: self,
+      canJoin: !self && this.cards.canJoin(viewer, id),
       xp: self ? other.xp : undefined,
       ...this.buffCard(other.buffUntil),
       // The Player chose to share it, so every viewer (and they themselves) sees "In a meeting until …".

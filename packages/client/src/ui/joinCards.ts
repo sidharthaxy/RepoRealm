@@ -13,16 +13,16 @@ export function removeCard(queue: readonly JoinCard[], id: string): JoinCard[] {
 }
 
 /** The line saying what kind of request it is. */
-const TITLE: Record<CardKind, string> = { invite: "Invite", flare: "Signal Flare", knock: "Knock at your door" };
-const YES: Record<CardKind, string> = { invite: "Accept", flare: "Accept", knock: "Accept" };
+const TITLE: Record<CardKind, string> = { invite: "Invite", flare: "Signal Flare", knock: "Knock at your door", join: "Request to join you" };
 
 export function cardWords(c: JoinCard): { title: string; text: string; yes: string; no: string } {
   const text: Record<CardKind, string> = {
     invite: `${c.fromName} invites you to join them ${c.place}.`,
     flare: `${c.fromName} needs a hand ${c.place}.`,
     knock: `${c.fromName} is ${c.place} and would like to come in.`,
+    join: `${c.fromName} would like to join you ${c.place}.`,
   };
-  return { title: TITLE[c.kind], text: text[c.kind], yes: YES[c.kind], no: "Not now" };
+  return { title: TITLE[c.kind], text: text[c.kind], yes: "Accept", no: "Not now" };
 }
 
 /** Y and N answer the card on screen, unless a permission prompt needs them or the Player is typing. */
