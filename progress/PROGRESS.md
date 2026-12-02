@@ -22,7 +22,7 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked · ✂️
 
 ## Now
 
-- **Next `[Claude]` task:** 1.5 Room_Map inside a Crypt
+- **Next `[Claude]` task:** 1.6 Clear navigation
 - **Working on:** —
 - **Blocked by:** —
 
@@ -146,3 +146,4 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 3 Dec, 03:39 | 1.1 | `MapView` request, `mapLayout`, 15 unit tests; baseline recorded; repo-local pnpm | (this commit) |
 | 3 Dec, 03:42 | 1.3 | Realm Map panel (own chunk), Tab/Esc, arrow keys, travel, locked places with reasons, Waystones open it; checked offline | (this commit) |
 | 3 Dec, 03:43 | 1.4 | Guilds & People tab replaces the Waystone Directory panel (T opens it); search waits for a pause in typing | (this commit) |
+| 3 Dec, 03:45 | 1.5 | Room_Map: Rooms by health, markers, exit, you; click or Enter to walk there; checked offline | (this commit) |

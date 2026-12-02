@@ -1,7 +1,7 @@
-import type { MapPlace } from "@reporealm/shared";
+import type { MapPlace, MapRoom } from "@reporealm/shared";
 import { describe, expect, it } from "vitest";
 import { icon } from "../src/forge/ui.ts";
-import { chipsOf, chooseAction, healthOf, nextCell, placeLabel, tabKey } from "../src/ui/mapModel.ts";
+import { chipsOf, chooseAction, floorPath, healthOf, mapView, nextCell, placeLabel, roomAt, roomHealth, roomLabel, tabKey } from "../src/ui/mapModel.ts";
 
 /** Task 1.3: the Realm_Map's clicks, keys, and labels (Requirements 37.1, 37.5–37.7). */
 
@@ -81,4 +81,36 @@ describe("arrow keys", () => {
 it("the map icon is drawn by the Sprite Forge, the same every time", () => {
   expect(icon("map").data.some((c) => c >>> 24 > 0)).toBe(true);
   expect(icon("map").data).toEqual(icon("map").data);
+});
+
+describe("the Room_Map", () => {
+  const room = (over: Partial<MapRoom> = {}): MapRoom => ({ id: "src", label: "src", i: 2, j: 2, w: 7, d: 7, counts: { ghosts: 0, gremlins: 0, liches: 0, spikes: 0 }, ...over });
+
+  it("colours a Room by what stands in it", () => {
+    expect(roomHealth(room())).toBe("clean");
+    expect(roomHealth(room({ counts: { ghosts: 0, gremlins: 0, liches: 0, spikes: 1 } }))).toBe("haunted");
+  });
+
+  it("names Rooms for screen readers", () => {
+    expect(roomLabel(room({ counts: { ghosts: 2, gremlins: 0, liches: 0, spikes: 0 } }), false)).toBe("src, Walk here, 2 Ghosts");
+    expect(roomLabel(room({ id: "" }), true)).toBe("Lobby, You are here, clean");
+  });
+
+  it("finds the Room a spot is in; corridors are in none", () => {
+    const rooms = [room(), room({ id: "lib", i: 12 })];
+    expect(roomAt(rooms, 12, 2)?.id).toBe("lib");
+    expect(roomAt(rooms, 10, 4)).toBeUndefined();
+  });
+
+  it("turns a tall Crypt on its side without mirroring it", () => {
+    expect(mapView({ w: 30, h: 20 }).rect(room())).toEqual({ x: 2, y: 2, w: 7, h: 7 });
+    const tall = mapView({ w: 20, h: 30 });
+    expect([tall.w, tall.h, tall.transform]).toEqual([30, 20, "matrix(0 1 -1 0 30 0)"]);
+    expect(tall.rect({ i: 0, j: 0, w: 2, d: 3 })).toEqual({ x: 27, y: 0, w: 3, h: 2 });
+  });
+
+  it("draws the floor as one path, a rectangle per run", () => {
+    const f = (s: string) => [...s].map((c) => (c === "#" ? ("crypt" as const) : ("none" as const)));
+    expect(floorPath({ w: 4, h: 2, floor: f("##.#....") })).toBe("M0 0h2v1h-2zM3 0h1v1h-1z");
+  });
 });

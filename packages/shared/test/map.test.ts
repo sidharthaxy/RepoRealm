@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { canEnter, canSeeGuild } from "../src/access.ts";
-import { mapKey, mapLayout } from "../src/layout/map.ts";
+import { mapKey, mapLayout, roomWalkTarget } from "../src/layout/map.ts";
 import { RequestSchema } from "../src/schemas.ts";
 import type { MapPlace, MapView } from "../src/protocol.ts";
+import { findPath } from "../src/physics/path.ts";
 import { RealmSim } from "../src/sim/realm.ts";
 import type { WorldDef, WorldGuild } from "../src/sim/world.ts";
 
@@ -200,5 +201,27 @@ describe("mapLayout", () => {
     const g = mapLayout({ places: v.places.filter((p) => p.group === "tavern") });
     expect(g.cells.map((c) => [c.col, c.row])).toEqual([[0, 1]]);
     expect(g.rows).toBe(2);
+  });
+});
+
+describe("roomWalkTarget", () => {
+  it("picks a free tile in the Room that the shared path finder can reach from the entrance", () => {
+    const layout = new RealmSim({}).layout("crypt:hollowmere-web");
+    for (const r of layout.rooms) {
+      const t = roomWalkTarget(layout, r)!;
+      expect(t.x).toBeGreaterThan(r.i);
+      expect(t.x).toBeLessThan(r.i + r.w);
+      expect(t.y).toBeGreaterThan(r.j);
+      expect(t.y).toBeLessThan(r.j + r.d);
+      expect(layout.solid[Math.floor(t.y) * layout.w + Math.floor(t.x)]).toBe(0);
+      expect(findPath(layout, layout.spawn.x, layout.spawn.y, t.x, t.y, layout.w * layout.h).length, r.id).toBeGreaterThan(0);
+    }
+  });
+
+  it("avoids solid tiles and gives up on a solid Room", () => {
+    const room = { i: 0, j: 0, w: 3, d: 3 };
+    const solid = [0, 0, 0, 0, 1, 0, 0, 0, 0];
+    expect(roomWalkTarget({ w: 3, h: 3, solid }, room)).toEqual({ x: 1.5, y: 0.5 });
+    expect(roomWalkTarget({ w: 3, h: 3, solid: solid.map(() => 1) }, room)).toBeNull();
   });
 });

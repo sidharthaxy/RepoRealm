@@ -9,6 +9,7 @@ import {
   MOVE,
   normalizeHour,
   planWalk,
+  roomWalkTarget,
   screenInputToWorld,
   type AreaDelta,
   type AreaLayout,
@@ -751,15 +752,16 @@ export class Game {
 
   /**
    * Walk to (x, y) along a straightened route, or as near as the floor allows. `marker`
-   * shows where the walk ends (mouse walks; the demo guide's walks show none).
+   * shows where the walk ends (mouse walks; the demo guide's walks show none). `maxNodes`
+   * lets a walk across a whole Crypt search further than a click on screen needs.
    */
-  walkTo(x: number, y: number, marker = false): void {
+  walkTo(x: number, y: number, marker = false, maxNodes?: number): void {
     if (this.replay) return;
     if (this.selfSrc?.seat) {
       this.act({ type: "stand" });
       return;
     }
-    const plan = planWalk(this.grid, this.me.x, this.me.y, x, y, CONFIG.radius);
+    const plan = planWalk(this.grid, this.me.x, this.me.y, x, y, CONFIG.radius, maxNodes);
     this.me.path = plan.path.length > 0 ? plan.path : undefined;
     this.walk.best = { d: Infinity, at: this.state.time };
     if (!marker) return;
@@ -767,6 +769,14 @@ export class Game {
     const m = this.state.walkMarker;
     const at = this.walk.hold && m && m.doneAt === undefined ? m.at : this.state.time;
     this.state.walkMarker = { x: plan.end.x, y: plan.end.y, exact: plan.exact, at };
+  }
+
+  /** Walk to a Room of this Crypt, picked on the Room_Map (Requirement 38.3). */
+  walkToRoom(roomId: string): void {
+    const layout = this.state.layout;
+    const room = layout.rooms.find((r) => r.id === roomId);
+    const to = room && roomWalkTarget(this.grid, room);
+    if (to) this.walkTo(to.x, to.y, true, layout.w * layout.h);
   }
 
   /** Stop a mouse walk: the route, the steering, and anything waiting to open on arrival. */

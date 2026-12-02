@@ -11,7 +11,7 @@ export { generateHallLayout, portalOrder, warDoorOrder, type HallInput } from ".
 export { generateCryptLayout, roomSlot, roomIdForFile, findRoomForFile, DEFAULT_CRYPT_CONFIG, type CryptConfig } from "./layout/crypt.ts";
 export { cryptLayout, enemiesFromState, lichSpot, nearestSnapshot, NO_ENEMIES, replayEntities, snapshotEnemies, sortEnemies } from "./layout/replay.ts";
 export { commitList, demoSnapshots, DEMO_SNAPSHOT_AT, generateHistory, type HistoryCommit } from "./demo/history.ts";
-export { mapKey, mapLayout, type MapCell, type MapGrid } from "./layout/map.ts";
+export { mapKey, mapLayout, roomWalkTarget, type MapCell, type MapGrid } from "./layout/map.ts";
 export { generateForestLayout, forestSpawnPoints } from "./layout/forest.ts";
 export { generateWarRoomLayout, WAR_TABLE_ZONE, type WarRoomInput } from "./layout/warroom.ts";
 export * from "./physics/movement.ts";

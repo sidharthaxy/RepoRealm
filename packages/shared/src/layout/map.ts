@@ -1,4 +1,5 @@
 import type { MapPlace, MapView } from "../protocol.ts";
+import { isSolidTile, type WalkGrid } from "../physics/movement.ts";
 import type { AreaRef } from "../types.ts";
 
 /**
@@ -54,4 +55,24 @@ export function mapLayout(view: Pick<MapView, "places">): MapGrid {
     rows: 1 + Math.max(1, left.length, Math.ceil(halls.length / HALLS_PER_ROW), guilds.length),
     cells,
   };
+}
+
+/**
+ * Where a click on a Room of the Room_Map walks to (Requirement 38.3): the free tile nearest
+ * the Room's middle, its first in reading order on a tie. Null when the whole Room is solid.
+ */
+export function roomWalkTarget(grid: WalkGrid, room: { i: number; j: number; w: number; d: number }): { x: number; y: number } | null {
+  const ci = room.i + room.w / 2;
+  const cj = room.j + room.d / 2;
+  let best: { x: number; y: number } | null = null;
+  let bestD = Infinity;
+  for (let j = room.j; j < room.j + room.d; j++)
+    for (let i = room.i; i < room.i + room.w; i++) {
+      if (isSolidTile(grid, i, j)) continue;
+      const d = Math.hypot(i + 0.5 - ci, j + 0.5 - cj);
+      if (d >= bestD - 1e-9) continue;
+      best = { x: i + 0.5, y: j + 0.5 };
+      bestD = d;
+    }
+  return best;
 }

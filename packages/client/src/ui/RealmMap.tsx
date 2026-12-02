@@ -8,7 +8,8 @@ import { portraitUrl } from "./art.ts";
 import { chipsOf, chooseAction, healthOf, isHere, nextCell, placeLabel } from "./mapModel.ts";
 import { close, Modal } from "./Panels.tsx";
 import { PeopleTab } from "./PeopleTab.tsx";
-import { Icon, Panel } from "./Pixel.tsx";
+import { Btn, Icon, Panel } from "./Pixel.tsx";
+import { RoomMap } from "./RoomMap.tsx";
 
 /**
  * The Realm_Map (Requirement 37): every place the Player can reach, laid out like their Guild
@@ -90,10 +91,17 @@ function PlaceCard({ cell, view, first }: { cell: MapCell; view: MapView; first:
 
 function RealmTab() {
   const view = useMapView();
-  return view ? <RealmPlaces view={view} /> : <p className="px-2 py-6 text-center text-[15px]">Unrolling the map…</p>;
+  // Inside a Crypt the map opens on its Rooms (Requirement 38.1).
+  const [whole, setWhole] = useState(false);
+  if (view?.rooms && !whole) return <RoomMap rooms={view.rooms} onWhole={() => setWhole(true)} />;
+  return view ? (
+    <RealmPlaces view={view} onRooms={view.rooms ? () => setWhole(false) : undefined} />
+  ) : (
+    <p className="px-2 py-6 text-center text-[15px]">Unrolling the map…</p>
+  );
 }
 
-function RealmPlaces({ view }: { view: MapView }) {
+function RealmPlaces({ view, onRooms }: { view: MapView; onRooms?: () => void }) {
   const grid = useMemo(() => mapLayout(view), [view]);
   const floor = useRef<HTMLDivElement>(null);
   const start = grid.cells.find((c) => isHere(c.place, view.current)) ?? grid.cells[0];
@@ -106,6 +114,11 @@ function RealmPlaces({ view }: { view: MapView }) {
   };
   return (
     <>
+      {onRooms && (
+        <div className="mb-2 flex justify-end">
+          <Btn onClick={onRooms}>This Crypt's Rooms</Btn>
+        </div>
+      )}
       <div className="max-h-[60vh] overflow-auto border-[3px] border-ink bg-wood-800 p-3 scrollbar-pixel" onKeyDown={arrows}>
         <div ref={floor} className="relative grid gap-3" style={{ gridTemplateColumns: `repeat(${grid.cols}, minmax(136px, 1fr))`, gridTemplateRows: `repeat(${grid.rows}, auto)` }}>
           {/* The Hall's back wall behind the Crypts and its left wall behind the doors. */}

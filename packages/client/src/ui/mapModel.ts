@@ -1,4 +1,4 @@
-import { mapKey, type AreaRef, type ClientAction, type MapPlace } from "@reporealm/shared";
+import { mapKey, type AreaLayout, type AreaRef, type ClientAction, type MapPlace, type MapRoom } from "@reporealm/shared";
 import type { IconName } from "../forge/ui.ts";
 
 /** The Realm_Map's logic without React (Requirement 37): what each place shows and what a click does. */
@@ -80,4 +80,50 @@ export function nextCell<T extends { key: string; col: number; row: number }>(ce
     }
   }
   return best;
+}
+
+/* ---------------- Room_Map (Requirement 38) ---------------- */
+
+const total = (r: MapRoom): number => r.counts.ghosts + r.counts.gremlins + r.counts.liches + r.counts.spikes;
+
+/** A Room is haunted while anything stands in it. */
+export const roomHealth = (r: MapRoom): Health => (total(r) > 0 ? "haunted" : "clean");
+
+export function roomChips(r: MapRoom): Chip[] {
+  return chipsOf({ ...r.counts, forest: 0, horsemen: 0, mummies: 0, banshee: 0, here: 0 });
+}
+
+export function roomLabel(r: MapRoom, here: boolean): string {
+  const chips = roomChips(r).map((c) => c.label);
+  return [r.id === "" ? "Lobby" : r.id, here ? "You are here" : "Walk here", ...(chips.length ? chips : ["clean"])].join(", ");
+}
+
+/** The Room a spot is in, if any (corridors are in none). */
+export function roomAt<T extends { i: number; j: number; w: number; d: number }>(rooms: readonly T[], x: number, y: number): T | undefined {
+  return rooms.find((r) => x >= r.i && x < r.i + r.w && y >= r.j && y < r.j + r.d);
+}
+
+/** Every floor tile as one SVG path (a rectangle per run of tiles), so big Crypts stay one element. */
+export function floorPath(layout: Pick<AreaLayout, "w" | "h" | "floor">): string {
+  let out = "";
+  for (let j = 0; j < layout.h; j++)
+    for (let i = 0; i < layout.w; ) {
+      if (layout.floor[j * layout.w + i] === "none") {
+        i++;
+        continue;
+      }
+      const from = i;
+      while (i < layout.w && layout.floor[j * layout.w + i] !== "none") i++;
+      out += `M${from} ${j}h${i - from}v1h${from - i}z`;
+    }
+  return out;
+}
+
+/**
+ * How the Room_Map turns a Crypt: as it is when wide, a quarter turn when tall (the entrance
+ * at the top, the Rooms branching down). A rotation, never a mirror image.
+ */
+export function mapView(layout: Pick<AreaLayout, "w" | "h">): { w: number; h: number; transform?: string; rect: (r: { i: number; j: number; w: number; d: number }) => { x: number; y: number; w: number; h: number } } {
+  if (layout.w >= layout.h) return { w: layout.w, h: layout.h, rect: (r) => ({ x: r.i, y: r.j, w: r.w, h: r.d }) };
+  return { w: layout.h, h: layout.w, transform: `matrix(0 1 -1 0 ${layout.h} 0)`, rect: (r) => ({ x: layout.h - r.j - r.d, y: r.i, w: r.d, h: r.w }) };
 }
