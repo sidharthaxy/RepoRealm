@@ -51,7 +51,7 @@ integration tests skip themselves until Phase 5.
   - _Requirements: 42.1–42.4_
 - [x] 1.8 `[Claude]` Ask to join: `join:ask` action, from the People tab and Adventurer_Cards [P0]
   - _Requirements: 40.1–40.4_
-- [ ] 1.9 `[Claude]` Meet: Spot picker, people picker (≤ 8), `meet` action, seat on accept [P1]
+- [x] 1.9 `[Claude]` Meet: Spot picker, people picker (≤ 8), `meet` action, seat on accept [P1]
   - _Requirements: 41.1–41.5_
 - [ ] 1.10 `[Kiro]` Write the property test for Join and Meet [P0]
   - **Property 18: Join and Meet never move anyone where they can't go**

@@ -161,9 +161,10 @@ export function RoomLabel() {
 export function Prompt() {
   const prompt = useUi((s) => s.prompt);
   const panel = useUi((s) => s.panel);
+  const encounter = useUi((s) => !!s.encounter);
   if (!prompt || panel) return null;
   return (
-    <div className="pointer-events-auto absolute bottom-[26%] left-1/2 flex -translate-x-1/2 cursor-pointer items-center gap-2 bg-ink/80 px-3 py-1.5 shadow-[0_0_0_2px_#1a1220]" onClick={() => game.interact()} role="button" aria-label={prompt.label}>
+    <div className="pointer-events-auto absolute left-1/2 flex -translate-x-1/2 cursor-pointer items-center gap-2 bg-ink/80 px-3 py-1.5 shadow-[0_0_0_2px_#1a1220]" style={{ bottom: encounter ? "max(26%, 270px)" : "26%" }} onClick={() => game.interact()} role="button" aria-label={prompt.label}>
       <Kbd>{prompt.key}</Kbd>
       <span className="ink-text-sm text-[15px] font-semibold text-glint">{prompt.label}</span>
     </div>
@@ -204,6 +205,7 @@ const ACTIONS: { key: string; icon: Parameters<typeof Icon>[0]["name"]; label: s
   { key: "Q", icon: "emote", label: "Emote", run: () => useUi.getState().set({ panel: { kind: "emotes" } }) },
   { key: "F", icon: "familiar", label: "Familiar", run: () => game.act({ type: "summon" }), tone: "spirit" },
   { key: "C", icon: "card", label: "Card", run: () => useUi.getState().set({ panel: { kind: "card", personId: "you" } }) },
+  { key: "Meet", icon: "meet", label: "Meet: gather people", run: () => useUi.getState().set({ panel: { kind: "meet" } }), tone: "moss" },
   { key: "K", icon: "calendar", label: "Almanac", run: openAlmanac },
 ];
 
@@ -221,7 +223,7 @@ const HISTORY_ACTION: (typeof ACTIONS)[number] = {
 function HudButton({ a }: { a: (typeof ACTIONS)[number] }) {
   return (
     <div className="hud-named">
-      <button onClick={a.run} className={`btn btn-${a.tone ?? "wood"} flex h-auto flex-col items-center !px-1 py-1`} style={{ width: "calc(22 * var(--px))" }} aria-label={`${a.label} (${a.key})`}>
+      <button onClick={a.run} className={`btn btn-${a.tone ?? "wood"} flex h-auto flex-col items-center !px-1 py-1`} style={{ width: "calc(22 * var(--px))" }} aria-label={a.key === "Meet" ? a.label : `${a.label} (${a.key})`}>
         <span className="flex flex-col items-center gap-1">
           <Icon name={a.icon} size={26} />
           <span className="ink-text-sm font-pixel text-[9px] text-parch-100">{a.key}</span>

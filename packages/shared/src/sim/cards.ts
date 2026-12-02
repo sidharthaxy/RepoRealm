@@ -1,5 +1,5 @@
 import { CONFIG } from "../config.ts";
-import type { CardKind, JoinCard } from "../protocol.ts";
+import type { CardKind, JoinCard, SpotRef } from "../protocol.ts";
 import type { RealmSim, SimPlayer } from "./realm.ts";
 
 /**
@@ -20,6 +20,8 @@ interface SimCard {
   until: number;
   /** A knock's Guild. */
   guildId?: string;
+  /** Where a Meet gathers. */
+  spot?: SpotRef;
   /** Where a flare was fired. */
   at?: { areaId: string; x: number; y: number };
 }
@@ -47,8 +49,8 @@ export class CardBoard {
       fromName: from.name,
       cls: from.cls,
       appearance: from.appearance,
-      // A join request is about where its receiver is; the others, about the sender.
-      place: c.kind === "join" ? this.sim.placeFor(to, to.areaId) : c.kind === "knock" ? `at the ${this.sim.guildOf(c.guildId ?? "")?.name ?? ""} Foyer` : this.sim.placeFor(to, c.at?.areaId ?? from.areaId),
+      // A join request is about where its receiver is, a Meet about its Spot; the others, about the sender.
+      place: c.spot ? this.sim.spotName(to, c.spot) : c.kind === "join" ? this.sim.placeFor(to, to.areaId) : c.kind === "knock" ? `at the ${this.sim.guildOf(c.guildId ?? "")?.name ?? ""} Foyer` : this.sim.placeFor(to, c.at?.areaId ?? from.areaId),
     };
   }
 
@@ -162,6 +164,37 @@ export class CardBoard {
     });
   }
 
+  /**
+   * Gather people at a Spot (Requirement 41): a Join_Card each, and the organiser goes there at
+   * once. Calling another Meet withdraws the cards of the one before.
+   */
+  meet(p: SimPlayer, spot: SpotRef, people: readonly string[]): void {
+    if (!this.sim.canReach(p, spot)) return this.toast(p.id, "You can't hold a Meet there.", "door");
+    const guests = [...new Set(people)].filter((id) => id !== p.id).slice(0, CONFIG.meetMaxPeople);
+    for (const c of [...this.cards.values()]) if (c.kind === "meet" && c.fromId === p.id) this.drop(c);
+    const group = this.newGroup();
+    const cast: string[] = [];
+    const missed: string[] = [];
+    let sent = 0;
+    for (const id of guests) {
+      const to = this.sim.players.get(id);
+      if (!to && this.sim.castSpot(id)) cast.push(id);
+      else if (this.send({ kind: "meet", fromId: p.id, toId: id, group, spot, until: this.sim.time + CONFIG.inviteTtlMs / 1000 })) sent++;
+      else missed.push(to?.name ?? "someone who left");
+    }
+    if (missed.length) this.toast(p.id, `Couldn't reach ${missed.join(", ")} right now.`);
+    if (sent + cast.length === 0) return;
+    this.sim.placeAtSpot(p, spot);
+    this.toast(p.id, `You called a Meet ${this.sim.spotName(p, spot)}: ${sent + cast.length} ${sent + cast.length === 1 ? "person" : "people"} asked.`, "flag");
+    // In the Demo_Realm the cast come one after another, if GitHub would let them in.
+    cast.forEach((id, k) =>
+      this.sim.after(1.5 + k * 0.8, () => {
+        const name = this.sim.people.get(id)?.name ?? "They";
+        this.toast(p.id, this.sim.moveCast(id, spot) ? `${name} came to your Meet.` : `${name} can't enter there.`, "star");
+      }),
+    );
+  }
+
   /* ================= Answering ================= */
 
   answer(p: SimPlayer, cardId: string, accept: boolean): void {
@@ -193,6 +226,21 @@ export class CardBoard {
         } else this.toast(p.id, `${from.name} can't enter the place you're in.`, "door");
         return;
       }
+      case "meet":
+        if (!c.spot) return;
+        if (!accept) {
+          if (from) this.toast(from.id, `${p.name} can't come to your Meet right now.`);
+          return;
+        }
+        // The Spot's Area must let them in now; a Meet never grants access (Requirement 41.5).
+        if (this.sim.canReach(p, c.spot)) {
+          this.sim.placeAtSpot(p, c.spot);
+          if (from) this.toast(from.id, `${p.name} came to your Meet.`, "star");
+        } else {
+          this.toast(p.id, "You can't go there: GitHub doesn't give you access.", "door");
+          if (from) this.toast(from.id, `${p.name} can't enter there.`, "door");
+        }
+        return;
       case "flare":
         // A dismissed flare says nothing to whoever fired it.
         if (accept && c.at && this.sim.placeNear(p, c.at.areaId, c.at.x, c.at.y) && from) this.toast(from.id, `${p.name} answered your Signal Flare.`, "star");

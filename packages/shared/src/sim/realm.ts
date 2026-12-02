@@ -17,12 +17,13 @@ import type { ReplayEnemies } from "../protocol.ts";
 import type { VoicePeer } from "../protocol.ts";
 import { forestSpawnPoints, generateForestLayout } from "../layout/forest.ts";
 import { generateHallLayout, portalOrder, warDoorOrder } from "../layout/hall.ts";
+import { roomWalkTarget } from "../layout/map.ts";
 import { generateTavernLayout } from "../layout/tavern.ts";
 import { generateWarRoomLayout } from "../layout/warroom.ts";
 import { moveCircle, MOVE, type WalkGrid } from "../physics/movement.ts";
 import { findPath } from "../physics/path.ts";
-import type { AllianceProposal, AreaSnapshot, BridgeAction, BridgePermission, Card, ChatLine, ClientAction, Counts, Directory, DirectoryPerson, DirectoryWarRoom, Hunt, InputMsg, Leaderboard, MapCounts, MapPlace, MapRoom, MapView, Notice, Notify, PoolItem, Request, ResponseOf, SummonTarget, WarRoomInfo } from "../protocol.ts";
-import type { AreaLayout, AreaRef, ClassName, Zone } from "../types.ts";
+import type { AllianceProposal, AreaSnapshot, BridgeAction, BridgePermission, Card, ChatLine, ClientAction, Counts, Directory, DirectoryPerson, DirectoryWarRoom, Hunt, InputMsg, Leaderboard, MapCounts, MapPlace, MapRoom, MapView, MeetSpots, Notice, Notify, PoolItem, Request, ResponseOf, SpotRef, SummonTarget, WarRoomInfo } from "../protocol.ts";
+import type { AreaLayout, AreaRef, ClassName, RoomInfo, Zone } from "../types.ts";
 import { FamiliarBrain } from "./familiar.ts";
 import { runDemoStep } from "./script.ts";
 import { StreamBoard } from "./stream.ts";
@@ -1327,13 +1328,23 @@ export class RealmSim {
     if (a.layout.kind === "tavern") this.setChannel(p, "#tavern");
   }
 
+  /** The seats of a Table someone sits on, as tiles. */
+  private takenSeats(a: AreaState, zone: Zone): Set<string> {
+    const taken = new Set<string>();
+    for (const e of a.entities.values()) if ((e.kind === "npc" || e.kind === "player") && e.seat?.zone === zone.id) taken.add(`${Math.floor(e.x)},${Math.floor(e.y)}`);
+    return taken;
+  }
+
+  private freeSeat(a: AreaState, zone: Zone): NonNullable<Zone["seats"]>[number] | undefined {
+    const taken = this.takenSeats(a, zone);
+    return zone.seats?.find((s) => !taken.has(`${Math.floor(s.x)},${Math.floor(s.y)}`));
+  }
+
   private sit(p: SimPlayer, me: CharacterEntity, a: AreaState, zoneId: string): void {
     const zone = a.layout.zones.find((z) => z.id === zoneId && z.kind === "table");
     if (!zone) return;
     if (Math.hypot(me.x - (zone.i + zone.w / 2), me.y - (zone.j + zone.d / 2)) > Math.max(zone.w, zone.d) + 1.5) return;
-    const taken = new Set<string>();
-    for (const e of a.entities.values()) if ((e.kind === "npc" || e.kind === "player") && e.seat?.zone === zone.id) taken.add(`${Math.floor(e.x)},${Math.floor(e.y)}`);
-    const seat = zone.seats?.find((s) => !taken.has(`${Math.floor(s.x)},${Math.floor(s.y)}`));
+    const seat = this.freeSeat(a, zone);
     if (!seat) {
       this.notify(p.id, { kind: "toast", text: "This Table is full.", icon: "chat" });
       return;
@@ -1800,6 +1811,124 @@ export class RealmSim {
     const inFoyer = !foyer || (x >= foyer.i && x < foyer.i + foyer.w && y >= foyer.j && y < foyer.j + foyer.d);
     const spot = inFoyer ? nearestFree(grid, x + 1, y + 0.5) : (a.layout.arrivals["from:foyer"] ?? a.layout.spawn);
     this.place(p, areaId, "from:waystone", !member, spot);
+    return true;
+  }
+
+  /* ================= Meet (Requirement 41) ================= */
+
+  /** The Area and zone or Room a Spot names, if it exists. */
+  private spotTarget(spot: SpotRef): { areaId: string; ref: AreaRef; zone?: Zone; room?: RoomInfo } | null {
+    if (spot.kind === "table") {
+      const zone = this.layout(this.tavernId).zones.find((z) => z.id === spot.zoneId && z.kind === "table");
+      return zone ? { areaId: this.tavernId, ref: { kind: "tavern", id: this.world.realmId }, zone } : null;
+    }
+    if (spot.kind === "warroom") return this.allianceOf(spot.id) ? { areaId: `warroom:${spot.id}`, ref: { kind: "warroom", id: spot.id } } : null;
+    if (!Object.hasOwn(this.world.repos, spot.repo)) return null;
+    const room = this.layout(`crypt:${spot.repo}`).rooms.find((r) => r.id === spot.room);
+    return room ? { areaId: `crypt:${spot.repo}`, ref: { kind: "crypt", id: spot.repo }, room } : null;
+  }
+
+  /** Whether a Player may go to a Spot right now: it exists and `canEnter` says so. */
+  canReach(p: SimPlayer, spot: SpotRef): boolean {
+    // Access first, so a repository the Player can't read is never even looked up.
+    if (spot.kind === "room" && !canEnter(this.facts(p), { kind: "crypt", id: spot.repo })) return false;
+    const t = this.spotTarget(spot);
+    return !!t && canEnter(this.facts(p), t.ref);
+  }
+
+  /** A Spot as one viewer may know it: a Crypt or War_Room they can't enter isn't named. */
+  spotName(viewer: SimPlayer, spot: SpotRef): string {
+    if (!this.canReach(viewer, spot)) return spot.kind === "room" ? "in a Crypt" : spot.kind === "warroom" ? "in a War Room" : "in the Tavern";
+    const t = this.spotTarget(spot)!;
+    if (t.zone) return `at ${/\d$/.test(t.zone.label) ? t.zone.label : `the ${t.zone.label}`} in the Tavern`;
+    if (t.room) return t.room.id === "" ? `in the Lobby of ${t.ref.id}` : `in ${t.room.id} of ${t.ref.id}`;
+    return `in the ${this.allianceOf(t.ref.id)?.name ?? ""} War Room`;
+  }
+
+  /** Where the next person stands at a Spot: by a Table's free seat, in the middle of a Room, at a War_Room's Waystone, each on a tile of their own. */
+  private spotPoint(t: { areaId: string; zone?: Zone; room?: RoomInfo }): { x: number; y: number } {
+    const a = this.area(t.areaId);
+    if (t.zone) {
+      const seat = this.freeSeat(a, t.zone) ?? { x: t.zone.i + t.zone.w / 2, y: t.zone.j + t.zone.d / 2 };
+      return this.openTile(a, seat.x, seat.y);
+    }
+    const at = (t.room && roomWalkTarget(a.layout, t.room)) ?? a.layout.arrivals["from:waystone"] ?? a.layout.spawn;
+    return this.openTile(a, at.x, at.y);
+  }
+
+  /** The free tile nearest (x, y) that nobody stands on. */
+  private openTile(a: AreaState, x: number, y: number): { x: number; y: number } {
+    const solid = [...a.layout.solid];
+    for (const e of a.entities.values()) if (e.kind === "npc" || e.kind === "player") solid[Math.floor(e.y) * a.layout.w + Math.floor(e.x)] = 1;
+    return nearestFree({ w: a.layout.w, h: a.layout.h, solid }, x, y);
+  }
+
+  /** Put a Player at a Spot, seated when it is a Table with room. False when they can't go there. */
+  placeAtSpot(p: SimPlayer, spot: SpotRef): boolean {
+    const t = this.canReach(p, spot) ? this.spotTarget(spot) : null;
+    if (!t) return false;
+    this.place(p, t.areaId, "from:waystone", false, this.spotPoint(t));
+    const a = this.area(t.areaId);
+    const me = a.entities.get(p.id) as CharacterEntity | undefined;
+    if (t.zone && me) this.sit(p, me, a, t.zone.id);
+    return true;
+  }
+
+  /** The Spots a Player can pick; the Rooms of one Crypt at a time, so no other layout is built. */
+  private meetSpots(p: SimPlayer, repo?: string): MeetSpots {
+    const tavern = this.area(this.tavernId);
+    const facts = this.facts(p);
+    const rooms = repo !== undefined && Object.hasOwn(this.world.repos, repo) && canEnter(facts, { kind: "crypt", id: repo }) ? this.layout(`crypt:${repo}`).rooms.map((r) => ({ id: r.id, label: r.id === "" ? "Lobby" : r.id })) : undefined;
+    return {
+      tables: tavern.layout.zones.filter((z) => z.kind === "table").map((z) => ({ zoneId: z.id, label: z.label, topic: tavern.topics.get(z.id) ?? z.topic ?? "", free: (z.seats ?? []).length - this.takenSeats(tavern, z).size })),
+      crypts: portalOrder([...p.readable].filter((r) => Object.hasOwn(this.world.repos, r) && canEnter(facts, { kind: "crypt", id: r })).map((r) => ({ repo: r }))).map((x) => x.repo),
+      warRooms: warDoorOrder(this.warRoomsFor(p)).map((a) => ({ id: a.id, name: a.name })),
+      ...(rooms ? { rooms } : {}),
+    };
+  }
+
+  /** Where cast members called to a Meet came from, to go back to. */
+  private castHomes = new Map<string, { areaId: string; e: CharacterEntity }>();
+  private castMeets = new Map<string, number>();
+
+  /** A Demo_Realm cast member walks to a Spot, by the same access rules as a Player of their Guild, and goes back after a few minutes. */
+  moveCast(id: string, spot: SpotRef): boolean {
+    const person = this.people.get(id);
+    const at = this.castSpot(id);
+    const t = this.spotTarget(spot);
+    if (!person || !at || !t) return false;
+    const guildsOf = new Set([person.guild]);
+    const facts: AccessFacts = { isGuest: false, realmIsDemo: true, realmMember: true, guildsOf, readableRepos: new Set(this.guildOf(person.guild)?.repos ?? []), foyer: this.foyers(), admittedByKnock: new Set(), warRooms: warRoomsOf(guildsOf, this.alliances) };
+    if (!canEnter(facts, t.ref)) return false;
+    const old = this.area(at.areaId);
+    const home = old.entities.get(id) as CharacterEntity;
+    if (!this.castHomes.has(id)) this.castHomes.set(id, { areaId: at.areaId, e: { ...home, bubble: undefined } });
+    // Not only where they stand: some of the cast are drawn in a Hall and at a Table.
+    for (const a of this.areas.values()) if (a.entities.get(id)?.kind === "npc") a.entities.delete(id);
+    const a = this.area(t.areaId);
+    const seat = t.zone && this.freeSeat(a, t.zone);
+    const p = seat ?? this.spotPoint(t);
+    const e = this.npc(person, p.x, p.y, seat ? { pose: "sit", seat: { zone: t.zone!.id, facing: seat.facing } } : {});
+    if (seat) applySeatFacing(e, seat.facing);
+    a.entities.set(id, e);
+    this.where.set(id, t.areaId);
+    this.areaFx(t.areaId, "teleport", p.x, p.y);
+    const meet = (this.castMeets.get(id) ?? 0) + 1;
+    this.castMeets.set(id, meet);
+    this.after(240, () => {
+      // Unless another Meet called them since.
+      if (this.castMeets.get(id) !== meet) return;
+      const h = this.castHomes.get(id);
+      this.castHomes.delete(id);
+      if (!h || !this.hasArea(h.areaId)) return;
+      for (const b of this.areas.values()) if (b.entities.get(id)?.kind === "npc") b.entities.delete(id);
+      // Someone may have taken their chair: then they stand beside it.
+      const back = this.area(h.areaId);
+      const zone = h.e.seat && back.layout.zones.find((z) => z.id === h.e.seat!.zone);
+      const taken = !!zone && this.takenSeats(back, zone).has(`${Math.floor(h.e.x)},${Math.floor(h.e.y)}`);
+      back.entities.set(id, taken ? { ...h.e, seat: undefined, pose: "idle", ...nearestFree(back.layout, h.e.x, h.e.y + 1) } : h.e);
+      this.where.set(id, h.areaId);
+    });
     return true;
   }
 
@@ -2396,6 +2525,9 @@ export class RealmSim {
       case "join:ask":
         this.cards.join(p, action.id);
         break;
+      case "meet":
+        this.cards.meet(p, action.spot, action.people);
+        break;
       case "card:answer":
         this.cards.answer(p, action.cardId, action.accept);
         break;
@@ -2496,6 +2628,8 @@ export class RealmSim {
         return this.directory(p, (req as Extract<Request, { kind: "directory" }>).q ?? "") as ResponseOf[K];
       case "map":
         return this.mapView(p) as ResponseOf[K];
+      case "spots":
+        return this.meetSpots(p, (req as Extract<Request, { kind: "spots" }>).repo) as ResponseOf[K];
       case "card":
         return this.card(p, (req as Extract<Request, { kind: "card" }>).id) as ResponseOf[K];
       case "notices": {

@@ -22,7 +22,7 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked · ✂️
 
 ## Now
 
-- **Next `[Claude]` task:** 1.9 Meet
+- **Next `[Claude]` task:** 1.11 Demo guide steps
 - **Working on:** —
 - **Blocked by:** —
 
@@ -34,7 +34,7 @@ A task is ready once the `[Claude]` task it depends on is done.
 | Task | Ready after | Status |
 |---|---|---|
 | 1.2 Property 17 (map) | 1.1 | ✅ ready |
-| 1.10 Property 18 (join and meet) | 1.7, 1.8, 1.9 | ⬜ waiting |
+| 1.10 Property 18 (join and meet) | 1.7, 1.8, 1.9 | ✅ ready |
 | 2.3 Property 21 (Keepers) | 2.1, 2.2 | ⬜ waiting |
 | 2.5 Custom agents | now | ⬜ ready |
 | 2.6 RepoRealm Power | now | ⬜ ready |
@@ -150,3 +150,4 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 3 Dec, 03:48 | 1.6 | Map button, HUD names and groups, leave-to-title in Settings, signposts at every door/Portal/exit, guest voice and Google rows hidden; checked offline | (this commit) |
 | 3 Dec, 03:51 | 1.7 | One Join_Card: `sim/cards.ts`, `card` notification, `card:answer`, client queue with Y/N; invites, flares, knocks moved; visitors brought by a card land in the Foyer | (this commit) |
 | 3 Dec, 03:54 | 1.8 | `join:ask`: one open request, always asks first, from People tab and cards; demo cast answer offline | (this commit) |
+| 3 Dec, 03:56 | 1.9 | `meet` action with its Spot and people pickers; seats on accept; demo cast come by their own access and go home; checked offline | (this commit) |

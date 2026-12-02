@@ -13,7 +13,7 @@ export function removeCard(queue: readonly JoinCard[], id: string): JoinCard[] {
 }
 
 /** The line saying what kind of request it is. */
-const TITLE: Record<CardKind, string> = { invite: "Invite", flare: "Signal Flare", knock: "Knock at your door", join: "Request to join you" };
+const TITLE: Record<CardKind, string> = { invite: "Invite", flare: "Signal Flare", knock: "Knock at your door", join: "Request to join you", meet: "Meet" };
 
 export function cardWords(c: JoinCard): { title: string; text: string; yes: string; no: string } {
   const text: Record<CardKind, string> = {
@@ -21,6 +21,7 @@ export function cardWords(c: JoinCard): { title: string; text: string; yes: stri
     flare: `${c.fromName} needs a hand ${c.place}.`,
     knock: `${c.fromName} is ${c.place} and would like to come in.`,
     join: `${c.fromName} would like to join you ${c.place}.`,
+    meet: `${c.fromName} is gathering people ${c.place}.`,
   };
   return { title: TITLE[c.kind], text: text[c.kind], yes: "Accept", no: "Not now" };
 }

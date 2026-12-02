@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { CONFIG } from "./config.ts";
 import { isDiffPath } from "./diff.ts";
-import type { BridgeAction, BridgePermission, ClientAction, InputMsg, ReplayEnemies, Request, VoiceSignal } from "./protocol.ts";
+import type { BridgeAction, BridgePermission, ClientAction, InputMsg, ReplayEnemies, Request, SpotRef, VoiceSignal } from "./protocol.ts";
 
 /**
  * Validation for everything that crosses a trust boundary. Invalid input changes nothing:
@@ -53,6 +53,13 @@ export const InputSchema = z.object({
   fence: z.number().int().nonnegative(),
 }) satisfies z.ZodType<InputMsg>;
 
+/** A place to meet. A Room id may be empty: that is the Crypt's Lobby. */
+export const SpotRefSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("table"), zoneId: id }),
+  z.object({ kind: z.literal("room"), repo: id, room: z.string().max(300) }),
+  z.object({ kind: z.literal("warroom"), id }),
+]) satisfies z.ZodType<SpotRef>;
+
 export const ClientActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("travel"), to: AreaRefSchema, visitor: z.boolean().optional() }),
   z.object({ type: z.literal("claim"), id }),
@@ -83,6 +90,7 @@ export const ClientActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("invite"), id }),
   z.object({ type: z.literal("flare") }),
   z.object({ type: z.literal("join:ask"), id }),
+  z.object({ type: z.literal("meet"), spot: SpotRefSchema, people: z.array(id).min(1).max(CONFIG.meetMaxPeople) }),
   z.object({ type: z.literal("card:answer"), cardId: id, accept: z.boolean() }),
   z.object({ type: z.literal("alliance:propose"), guildId: id, name: AllianceNameSchema, label: AllianceLabelSchema.optional() }),
   z.object({ type: z.literal("alliance:answer"), allianceId: id, accept: z.boolean() }),
@@ -108,6 +116,7 @@ export const RequestSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("dice"), size: z.enum(["S", "M", "L"]).optional() }),
   z.object({ kind: z.literal("directory"), q: z.string().max(100).optional() }),
   z.object({ kind: z.literal("map") }),
+  z.object({ kind: z.literal("spots"), repo: id.optional() }),
   z.object({ kind: z.literal("card"), id }),
   z.object({ kind: z.literal("notices") }),
   z.object({ kind: z.literal("leaderboard"), guildId: id }),

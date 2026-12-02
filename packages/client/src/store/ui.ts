@@ -13,6 +13,8 @@ export type Panel =
   | { kind: "card"; personId: string }
   /** The Realm_Map (Requirement 37). */
   | { kind: "map"; tab: "realm" | "people" }
+  /** Gather people at a Spot (Requirement 41). */
+  | { kind: "meet" }
   | { kind: "bounty" }
   | { kind: "settings" }
   | { kind: "emotes" }

@@ -54,9 +54,21 @@ export interface ChatLine {
 
 /**
  * What a Join_Card asks. `invite`: come to me; `flare`: my Guild needs help here; `knock`: let
- * me into your Foyer; `join`: may I come to you?
+ * me into your Foyer; `join`: may I come to you; `meet`: let's gather at this Spot.
  */
-export type CardKind = "invite" | "flare" | "knock" | "join";
+export type CardKind = "invite" | "flare" | "knock" | "join" | "meet";
+
+/** A place to meet (Requirement 41.1): a Tavern Table, a Room of a Crypt ("" is the Lobby), or a War_Room. */
+export type SpotRef = { kind: "table"; zoneId: string } | { kind: "room"; repo: string; room: string } | { kind: "warroom"; id: string };
+
+/** The Spots a Player may pick for a Meet. Rooms are listed for one Crypt at a time. */
+export interface MeetSpots {
+  tables: { zoneId: string; label: string; topic: string; free: number }[];
+  crypts: string[];
+  warRooms: { id: string; name: string }[];
+  /** The Rooms of the asked Crypt, when the Player can read it. */
+  rooms?: { id: string; label: string }[];
+}
 
 /** A request to be somewhere together (Requirement 42): the one prompt for all of them. */
 export interface JoinCard {
@@ -298,7 +310,9 @@ export type ClientAction =
   | { type: "flare" }
   /** "May I come to you?" (Requirement 40): sends a Join_Card; nothing moves until they accept. */
   | { type: "join:ask"; id: string }
-  /** Answer a Join_Card: an invite, a flare, a knock, or a request to join. */
+  /** Gather people at a Spot (Requirement 41): one Join_Card each; the organiser goes there at once. */
+  | { type: "meet"; spot: SpotRef; people: string[] }
+  /** Answer a Join_Card: an invite, a flare, a knock, a request to join, or a Meet. */
   | { type: "card:answer"; cardId: string; accept: boolean }
   /** Manual Alliances (Requirement 31): Guildmasters only; the host checks again. */
   | { type: "alliance:propose"; guildId: string; name: string; label?: string }
@@ -467,13 +481,14 @@ export interface Card {
   busyUntil?: number;
 }
 
-export type Request = { kind: "board" } | { kind: "dice"; size?: "S" | "M" | "L" } | { kind: "directory"; q?: string } | { kind: "map" } | { kind: "card"; id: string } | { kind: "notices" } | { kind: "leaderboard"; guildId: string };
+export type Request = { kind: "board" } | { kind: "dice"; size?: "S" | "M" | "L" } | { kind: "directory"; q?: string } | { kind: "map" } | { kind: "spots"; repo?: string } | { kind: "card"; id: string } | { kind: "notices" } | { kind: "leaderboard"; guildId: string };
 
 export interface ResponseOf {
   board: PoolItem[];
   dice: PoolItem | null;
   directory: Directory;
   map: MapView;
+  spots: MeetSpots;
   card: Card | null;
   notices: Notice[];
   /** Null when the viewer may not see it (Requirement 29.5). */

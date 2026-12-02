@@ -226,12 +226,13 @@ export function TopicPanel({ zoneId }: { zoneId: string }) {
 export function SeatBar() {
   const panel = useUi((s) => s.panel);
   const channel = useUi((s) => s.channel);
+  const encounter = useUi((s) => !!s.encounter);
   useUi((s) => s.topicTick);
   const zoneId = channel.startsWith("#table-") || channel === "#feast" ? channel.slice(1) : "";
   const zone = zoneId ? game.state.layout.zones.find((z) => z.id === zoneId && z.kind === "table") : undefined;
   if (!zone || panel) return null;
   return (
-    <div className="pointer-events-auto absolute bottom-[26%] left-1/2 flex -translate-x-1/2 items-center gap-3 bg-ink/80 px-3 py-1.5 shadow-[0_0_0_2px_#1a1220]">
+    <div className="pointer-events-auto absolute left-1/2 flex -translate-x-1/2 items-center gap-3 bg-ink/80 px-3 py-1.5 shadow-[0_0_0_2px_#1a1220]" style={{ bottom: encounter ? "max(26%, 270px)" : "26%" }}>
       <span className="ink-text-sm text-[14px] text-parch-100">
         {zone.label} · <b>{zone.topic ?? "open"}</b>
       </span>

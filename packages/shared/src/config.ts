@@ -25,6 +25,8 @@ export const CONFIG = {
   chatWindowMs: 10_000,
   inviteTtlMs: 2 * 60_000,
   flareTtlMs: 5 * 60_000,
+  /** People one Meet may call (Requirement 41.1). */
+  meetMaxPeople: 8,
   /** Two Players high-fiving each other within this window (and 1.5 tiles) get a joint high-five. */
   jointHighFiveMs: 3_000,
   noticeLimit: 30,

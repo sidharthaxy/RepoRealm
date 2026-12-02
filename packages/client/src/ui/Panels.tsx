@@ -619,7 +619,7 @@ export function EncounterPrompt() {
     game.act({ type: "encounter:done" });
   };
   return (
-    <div className="pointer-events-auto absolute bottom-4 left-1/2 w-[min(460px,34vw)] min-w-[340px] -translate-x-1/2">
+    <div className="pointer-events-auto absolute bottom-[92px] left-1/2 w-[min(460px,34vw)] min-w-[340px] -translate-x-1/2">
       <Panel style="parchment">
         <div className="flex items-center gap-3">
           <img src={portraitUrl(enc.personId, lookFor(enc.appearance))} alt="" className="pixel h-14 w-14 border-[3px] border-ink" />

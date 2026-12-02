@@ -179,6 +179,7 @@ export type IconName =
   | "dice"
   | "back"
   | "map"
+  | "meet"
   | "chat"
   | "close"
   | "flag"
@@ -338,6 +339,18 @@ export function icon(name: IconName): PixelBuffer {
         b.put(11 + k, 5 + k, P.crimson[3]!);
         b.put(13 - k, 5 + k, P.crimson[3]!);
       }
+      b.outline(P.ink);
+      break;
+    case "meet":
+      // Two people at a table.
+      b.ellipse(1, 2, 5, 5, P.paper[4]!);
+      b.ellipse(10, 2, 5, 5, P.paper[4]!);
+      b.rect(1, 7, 5, 4, P.crimson[3]!);
+      b.rect(10, 7, 5, 4, P.violet[3]!);
+      b.rect(3, 10, 10, 2, P.wood[3]!);
+      b.rect(4, 12, 2, 3, P.wood[2]!);
+      b.rect(10, 12, 2, 3, P.wood[2]!);
+      b.rect(7, 8, 2, 2, P.gold[4]!);
       b.outline(P.ink);
       break;
     case "chat":
