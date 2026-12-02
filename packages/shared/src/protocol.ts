@@ -253,7 +253,7 @@ export type Notify =
   | { kind: "snap"; x: number; y: number; fence: number }
   /** Ask the Client to walk somewhere on its own (the demo guide). */
   | { kind: "walkTo"; x: number; y: number }
-  | { kind: "panel"; panel: "bounty" }
+  | { kind: "panel"; panel: "bounty" | "map" }
   /** A Guild calendar event was added, changed, or removed: refetch the Almanac. */
   | { kind: "calendar"; guildId: string; text: string }
   | { kind: "channel"; channel: string }

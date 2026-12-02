@@ -97,7 +97,7 @@ export const ClientActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("alliance:dissolve"), allianceId: id }),
   z.object({ type: z.literal("hunt:start"), minutes: z.number().int().min(5).max(240) }),
   z.object({ type: z.literal("hunt:end") }),
-  z.object({ type: z.literal("demo"), step: z.number().int().min(0).max(6) }),
+  z.object({ type: z.literal("demo"), step: z.number().int().min(0).max(9) }),
   z.object({ type: z.literal("replay:open"), repo: id }),
   z.object({ type: z.literal("replay:pick"), repo: id, sha: CommitShaSchema }),
   z.object({ type: z.literal("replay:close") }),

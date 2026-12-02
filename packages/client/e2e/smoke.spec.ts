@@ -56,12 +56,24 @@ test("the demo guide plays through offline", async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto("/?offline=1&guest=1");
   await page.waitForFunction(() => window.__game?.ready, null, { timeout: 90_000 });
-  for (let step = 0; step <= 6; step++) {
-    await page.evaluate((s) => {
+  const play = (step: number) =>
+    page.evaluate((s) => {
       window.__act({ type: "demo", step: s });
       window.__step(240);
     }, step);
-  }
+  for (let step = 0; step <= 6; step++) await play(step);
   await expect.poll(() => page.evaluate(() => window.__game.areaId)).toMatch(/^forest:/);
+  // v2: the map, asking to join, and a Meet's Join_Card.
+  await page.keyboard.press("Escape");
+  await play(7);
+  await expect(page.getByRole("dialog", { name: "Realm Map" })).toContainText("The Haunted Tavern");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("dialog", { name: "Realm Map" })).toBeHidden();
+  await play(8);
+  await expect.poll(() => page.evaluate(() => window.__game.areaId)).toMatch(/^tavern:/);
+  await play(9);
+  await expect(page.getByRole("alertdialog")).toContainText("Mira Vex is gathering people");
+  await page.keyboard.press("y");
+  await expect(page.getByRole("alertdialog")).toBeHidden();
   expect(errors).toEqual([]);
 });

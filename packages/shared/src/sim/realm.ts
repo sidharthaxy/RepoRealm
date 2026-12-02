@@ -701,7 +701,7 @@ export class RealmSim {
     for (const q of this.players.values()) if (q.guilds.some((g) => guilds.includes(g))) this.notify(q.id, { kind: "toast", text, icon: "door" });
   }
 
-  private appearanceOf(p: DemoPerson): Appearance {
+  appearanceOf(p: DemoPerson): Appearance {
     return { cls: p.cls, seed: p.name, hair: p.hair, hairStyle: p.hairStyle, skin: p.skin };
   }
 

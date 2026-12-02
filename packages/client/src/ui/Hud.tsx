@@ -173,6 +173,7 @@ export function Prompt() {
 
 export function Toasts() {
   const toasts = useUi((s) => s.toasts);
+  const card = useUi((s) => s.cards.length > 0);
   const [now, setNow] = useState(performance.now());
   useEffect(() => {
     const t = window.setInterval(() => setNow(performance.now()), 500);
@@ -181,7 +182,7 @@ export function Toasts() {
   // Calendar reminders stay a little longer: they're worth reading.
   const live = toasts.filter((t) => now - t.at < (t.open ? 9000 : 5200));
   return (
-    <div className="pointer-events-none absolute left-1/2 top-[70px] flex -translate-x-1/2 flex-col items-center gap-2" aria-live="polite">
+    <div className="pointer-events-none absolute left-1/2 flex -translate-x-1/2 flex-col items-center gap-2" style={{ top: card ? 250 : 70 }} aria-live="polite">
       {live.map((t) =>
         t.open ? (
           <button key={t.id} onClick={() => openAlmanac(t.open)} className="toast-anim frame frame-parchment pointer-events-auto flex cursor-pointer items-center gap-2 px-1 py-0 text-left font-ui text-[15px] font-semibold text-ink hover:brightness-105 focus-visible:outline-2 focus-visible:outline-gold-300" style={{ borderWidth: "calc(5 * var(--px))" }}>

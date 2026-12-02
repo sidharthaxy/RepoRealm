@@ -155,7 +155,8 @@ Haunted Rooms dim by up to 85 %, turn green, and fill with fog, and their torche
 - **Adventurer Cards** (**C**): name, Class, Guild, local time, status line, current quest, and trophies. A quest in a repo the viewer can't read shows as "On a quest".
 - **High-fives:** two people standing next to each other who both press **4** within 3 seconds get a joint high-five. **Q** opens the emotes (wave, cheer, dance, high-five) and the **Signal Flare**, which lets your Guild teleport to your side.
 - **Chat** (**Enter**): one channel per Crypt Room, Hall, Tavern, and Table, the last 50 messages on entry. A Guildmaster can add the Guild's Slack link to the Hall.
-- **Sealed Chamber:** focus mode from Settings. No encounters, invites, or flares reach you. The Almanac can seal you automatically during "Focus time" events.
+- **Getting together:** **Ask to join** someone from the Realm Map or their card (nothing moves until they accept), or **Call a Meet** at a Tavern Table, a Crypt Room, or a War Room for up to 8 people. Invites, flares, knocks, joins, and Meets all arrive as one **Join Card**: **Y** to accept, **N** for not now. GitHub access is checked again when a card is accepted.
+- **Sealed Chamber:** focus mode from Settings. No encounters, cards, or flares reach you. The Almanac can seal you automatically during "Focus time" events.
 - **Foyers and Alliances:** visit another Guild's Foyer from the Realm Map (**Tab**, or **T** for Guilds and people). Guildmasters set it to open, knock, or hidden. Guilds that share a repo are allies, and Guildmasters can also form a manual Alliance with a **War Room**: a lantern-lit map room with a war table and a Bounty Board of issues carrying the Alliance's label.
 - **Proximity voice** (**V**, signed-in Players): WebRTC to the nearest people in the same Room or at the same Table (at most 6 peers, 10-tile radius), with volume that falls off with distance. Nothing about voice is stored.
 
@@ -189,6 +190,7 @@ The Demo Realm runs the **same simulation and the same event paths** as a real R
 | WASD / arrows, or click | Move |
 | E | Interact with what's in front of you (doors, Portals, enemies, windows, people) |
 | Tab | Realm Map (fast travel) |
+| Y / N | Answer a Join Card (or a Familiar's permission request) |
 | T | Guilds and people (search, Foyers, Alliances) |
 | B | Bounty Board and Roll the Dice |
 | F | Summon your Kiro Familiar (in a Crypt) |

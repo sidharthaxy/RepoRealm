@@ -56,7 +56,7 @@ integration tests skip themselves until Phase 5.
 - [ ] 1.10 `[Kiro]` Write the property test for Join and Meet [P0]
   - **Property 18: Join and Meet never move anyone where they can't go**
   - _Requirements: 40.3, 40.4, 41.3, 41.5, 42.4_
-- [ ] 1.11 `[Claude]` Demo Realm: Demo guide steps for the map, a join, and a Meet; checked offline [P0]
+- [x] 1.11 `[Claude]` Demo Realm: Demo guide steps for the map, a join, and a Meet; checked offline [P0]
   - _Requirements: 37.9_
 
 ### Phase 2: Keepers and deeper Kiro [P0]

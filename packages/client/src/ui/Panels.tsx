@@ -733,9 +733,9 @@ export function DemoGuide() {
           </button>
         </div>
         {!min && (
-          <ol className="m-0 list-none p-0">
+          <ol className="m-0 max-h-[max(180px,calc(100vh-330px))] list-none overflow-auto p-0 scrollbar-pixel">
             {DEMO_STEPS.map((s, k) => (
-              <li key={s.title} className="mb-1">
+              <li key={s.title} className="mb-1" ref={k === step ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}>
                 <button onClick={() => game.act({ type: "demo", step: k })} className={`flex w-full cursor-pointer items-start gap-2 border-0 px-1.5 py-1 text-left ${k === step ? "bg-crimson-700/70" : "bg-transparent hover:bg-wood-600/60"}`}>
                   <span className={`mt-0.5 font-pixel text-[11px] ${k < step ? "text-ok" : "text-gold-300"}`}>{k < step ? "✓" : k + 1}</span>
                   <span>

@@ -11,6 +11,9 @@ export const DEMO_STEPS = [
   { title: "Summon your Familiar", hint: "Approve its test run in the world" },
   { title: "Walk into the Tavern", hint: "One door, chance encounters, high-fives" },
   { title: "Roll the Dice in the Forest", hint: "Pick up a small open bug" },
+  { title: "Open the Realm Map", hint: "Tab: every place, what haunts it, one click to go" },
+  { title: "Ask to join a teammate", hint: "Nothing moves until Juno says yes" },
+  { title: "Answer a Meet", hint: "Mira's card arrives: Y sits you at the Table" },
 ] as const;
 
 const WEB = "hollowmere-web";
@@ -105,6 +108,15 @@ export function runDemoStep(sim: RealmSim, p: SimPlayer, step: number): void {
     case 6:
       if (!p.areaId.startsWith("forest:")) sim.travel(p, { kind: "forest", id: "home" });
       sim.after(0.6, () => sim.notify(p.id, { kind: "panel", panel: "bounty" }));
+      return;
+    case 7:
+      sim.notify(p.id, { kind: "panel", panel: "map" });
+      return;
+    case 8:
+      sim.cards.join(p, "juno");
+      return;
+    case 9:
+      sim.cards.castMeet(p, "mira", { kind: "table", zoneId: "table-5" });
       return;
   }
 }

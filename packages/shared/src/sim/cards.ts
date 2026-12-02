@@ -1,5 +1,7 @@
 import { CONFIG } from "../config.ts";
+import type { Appearance } from "../entities.ts";
 import type { CardKind, JoinCard, SpotRef } from "../protocol.ts";
+import type { ClassName } from "../types.ts";
 import type { RealmSim, SimPlayer } from "./realm.ts";
 
 /**
@@ -26,6 +28,15 @@ interface SimCard {
   at?: { areaId: string; x: number; y: number };
 }
 
+/** Who a card is from: a Player, or a Demo_Realm cast member. */
+interface Sender {
+  id: string;
+  name: string;
+  cls: ClassName;
+  appearance: Appearance;
+  areaId: string;
+}
+
 export class CardBoard {
   private cards = new Map<string, SimCard>();
   private seq = 0;
@@ -41,7 +52,15 @@ export class CardBoard {
     this.sim.notify(playerId, { kind: "toast", text, icon });
   }
 
-  private view(c: SimCard, from: SimPlayer, to: SimPlayer): JoinCard {
+  private sender(id: string): Sender | null {
+    const p = this.sim.players.get(id);
+    if (p) return p;
+    const cast = this.sim.people.get(id);
+    const at = cast && this.sim.castSpot(id);
+    return cast && at ? { id, name: cast.name, cls: cast.cls, appearance: this.sim.appearanceOf(cast), areaId: at.areaId } : null;
+  }
+
+  private view(c: SimCard, from: Sender, to: SimPlayer): JoinCard {
     return {
       id: c.id,
       kind: c.kind,
@@ -56,7 +75,7 @@ export class CardBoard {
 
   /** Send one card. A newer card of the same kind between the same two people replaces the older one. */
   private send(card: Omit<SimCard, "id">): SimCard | null {
-    const from = this.sim.players.get(card.fromId);
+    const from = this.sender(card.fromId);
     const to = this.sim.players.get(card.toId);
     if (!from || !to || to.sealed || from.id === to.id) return null;
     for (const old of this.cards.values()) if (old.kind === card.kind && old.fromId === card.fromId && old.toId === card.toId) this.drop(old);
@@ -195,6 +214,13 @@ export class CardBoard {
     );
   }
 
+  /** The Demo_Realm only: a cast member calls a Meet and asks this Player to come. */
+  castMeet(p: SimPlayer, castId: string, spot: SpotRef): void {
+    if (!this.sim.world.isDemo || !this.sim.moveCast(castId, spot)) return;
+    const sent = this.send({ kind: "meet", fromId: castId, toId: p.id, group: this.newGroup(), spot, until: this.sim.time + CONFIG.inviteTtlMs / 1000 });
+    if (!sent) this.toast(p.id, "You're in a Sealed Chamber, so no cards reach you. Leave it in Settings to try this.");
+  }
+
   /* ================= Answering ================= */
 
   answer(p: SimPlayer, cardId: string, accept: boolean): void {
@@ -288,8 +314,8 @@ export class CardBoard {
   /** A reconnecting Player sees their waiting cards again. */
   resend(p: SimPlayer): void {
     for (const c of this.cards.values()) {
-      const from = this.sim.players.get(c.fromId);
-      if (c.toId === p.id && from) this.sim.notify(p.id, { kind: "card", card: this.view(c, from, p) });
+      const from = c.toId === p.id ? this.sender(c.fromId) : null;
+      if (from) this.sim.notify(p.id, { kind: "card", card: this.view(c, from, p) });
     }
   }
 }

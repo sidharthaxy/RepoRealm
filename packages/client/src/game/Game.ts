@@ -381,7 +381,7 @@ export class Game {
         this.walkTo(n.x, n.y);
         break;
       case "panel":
-        s.set({ panel: { kind: n.panel } });
+        s.set({ panel: n.panel === "map" ? { kind: "map", tab: "realm" } : { kind: n.panel } });
         break;
       case "channel":
         s.set({ channel: n.channel });

@@ -12,7 +12,7 @@
 | Phase | What | Priority | Status | Target (IST) |
 |---|---|---|---|---|
 | 0 | Set-up: rules, spec, progress | P0 | ✅ Done | 3 Dec, 3 AM |
-| 1 | Realm Map, Room Map, clear navigation, Join_Card, Ask to join, Meet | P0 | 🟨 In progress | 3 Dec, 6 PM |
+| 1 | Realm Map, Room Map, clear navigation, Join_Card, Ask to join, Meet | P0 | ✅ Built (1.2 and 1.10 are in the Kiro queue) | 3 Dec, 6 PM |
 | 2 | Keeper, `rr note`; Kiro: agents, Power, hooks, steering | P0 | ⬜ Not started | 3 Dec, 11 PM |
 | 3 | Creatures, wisps, glowing portals, Spookiness, Bestiary, keepers' props | P1 | ⬜ Not started | 4 Dec, 11 AM |
 | 4 | Town Crier, `post_notice`, Crew job | P1 | ⬜ Not started | 4 Dec, 2 PM |
@@ -22,7 +22,7 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked · ✂️
 
 ## Now
 
-- **Next `[Claude]` task:** 1.11 Demo guide steps
+- **Next `[Claude]` task:** 2.1 Keeper domain (waits for the owner to say "continue")
 - **Working on:** —
 - **Blocked by:** —
 
@@ -129,6 +129,10 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 3 Dec | Category stays Frankenstein | Matches the story |
 | 3 Dec | pnpm runs repo-local through corepack; stay on pnpm, not bun | Lockfile, CI, Render, and hooks all use pnpm; owner chose it |
 | 3 Dec | Performance: keep new work fast (lazy chunks, cheap map); no rewrites of existing code | Owner's choice; deadline |
+| 3 Dec | A visitor brought by a card lands in the Foyer, never past the velvet rope | Found while moving invites onto cards; `canEnter` only allows the Foyer |
+| 3 Dec | Cards never name a Crypt or War_Room their receiver can't enter ("in a Crypt") | Matches Property 21 |
+| 3 Dec | Offline demo: the cast answer joins and Meets by their own Guild's access and go home after 4 minutes | Judges can try both without a second person |
+| 3 Dec | The map's Tab key is taken only when no other panel is open; Shift+Tab still moves focus; arrow keys move on the map | Keyboard access |
 | 3 Dec | Map `here` counts leave out Players who hide their location; a Guild's unreadable Crypt shows only "Private repository" with an opaque id | A count of 1 would reveal a hidden Player; matches Property 21 |
 
 ## Risks
@@ -151,3 +155,4 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 3 Dec, 03:51 | 1.7 | One Join_Card: `sim/cards.ts`, `card` notification, `card:answer`, client queue with Y/N; invites, flares, knocks moved; visitors brought by a card land in the Foyer | (this commit) |
 | 3 Dec, 03:54 | 1.8 | `join:ask`: one open request, always asks first, from People tab and cards; demo cast answer offline | (this commit) |
 | 3 Dec, 03:56 | 1.9 | `meet` action with its Spot and people pickers; seats on accept; demo cast come by their own access and go home; checked offline | (this commit) |
+| 3 Dec, 03:58 | 1.11 | Demo guide steps 8–10 (map, join, Meet), played offline in the browser; smoke test extended (runs in CI); README | (this commit) |
