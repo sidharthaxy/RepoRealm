@@ -115,6 +115,21 @@ Nothing here adds a runtime service, writes to GitHub, or stores per-person acti
   `get_dungeon_state` per repo and `post_notice` once per Guild. Without it, the Witch shows the
   Server's own digest.
 
+### Keeper (Req 50)
+
+- **Default.** On sync and on default-branch pushes that touch a CODEOWNERS file, read CODEOWNERS
+  through the existing `GitHubApi` interface (`server/src/github/api.ts`, implemented by the App client and the fixture; read-only) and pick the first `*` owner who is a Realm
+  member; fall back to a team maintainer. Pure function `defaultKeeper(codeowners, members, teams)`
+  in `shared/src/domain/keeper.ts`.
+- **Storage.** `Repo.keeperId` (nullable) and `Repo.keeperSetBy` (`"codeowners" | "team" | "manual"`),
+  one Prisma migration. A manual choice survives re-syncs until cleared.
+- **Change.** Action `{ type: "keeper:set", repo, playerId | null }`, allowed for a Guildmaster of a
+  Guild that can read the repo or a Realm admin; the new Keeper must pass `canEnter` for the Crypt.
+- **Display.** Portal signpost, Lobby plaque, Realm_Map place card, "Ask the Keeper".
+- **Locked Portals.** For a Player who cannot read the repo, the Hall shows a locked Portal labelled
+  "Private repository" (no name, no counts) and the Keeper only.
+- **Fixtures.** `server/src/github/fixture.ts` and `shared/src/demo/data.ts` get CODEOWNERS and Keepers.
+
 ### Kiro (Req 47, 48, 49)
 
 - **Power.** `powers/reporealm/POWER.md`, `powers/reporealm/mcp.json`,
@@ -155,6 +170,26 @@ never exceed the cap.
 For any event history: the digest contains no Player id or name and its counts equal the
 Guild-level counts in the 24-hour window.
 **Validates: Requirements 46.1, 46.2**
+
+### Property 21: Keepers and admin settings never change access
+For any Keeper assignments, Guildmaster settings, and access facts: `canEnter` gives the same answer
+as without them; a Keeper is always someone who can read the repository; a Player who cannot read a
+repository receives no name, counts, or files of it, only "Private repository" and its Keeper.
+**Validates: Requirements 50.2, 50.5**
+
+## Building without accounts or keys
+
+Until Phase 5 there are no API keys, no Neon, and no GitHub App:
+
+- UI and simulation work runs in the offline Demo Realm (`LocalSource`), which uses the same
+  `RealmSim` and handlers as the Server.
+- Server code uses the fixture GitHub organization (`GITHUB_FIXTURE=1`).
+- Prisma migrations are written without a database: change `schema.prisma`, then generate the SQL
+  with `prisma migrate diff` between the old and new schema (check the flags with
+  `pnpm --filter @reporealm/server exec prisma migrate diff --help`), save it as a new folder in
+  `prisma/migrations/`, and run `prisma generate`. The migration is applied in Phase 5.
+- Database integration tests are written now and skip themselves without `TEST_DATABASE_URL`;
+  they run in Phase 5.
 
 ## Configuration defaults (add to `shared/src/config.ts`)
 

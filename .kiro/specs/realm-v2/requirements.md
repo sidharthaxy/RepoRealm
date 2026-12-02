@@ -21,7 +21,7 @@ and nothing tracks individuals.
 
 ### Scope
 
-In scope: Requirements 37–49 and the ship tasks in `tasks.md`. Out of scope: new runtime services,
+In scope: Requirements 37–50 and the launch tasks in `tasks.md`. Out of scope: new runtime services,
 paid services, anything that writes to GitHub, per-person activity data.
 
 ### Decisions (3 Dec 2026)
@@ -29,6 +29,10 @@ paid services, anything that writes to GitHub, per-person activity data.
 - The map opens with **Tab** (M stays mute).
 - Joining a person **always asks them first**.
 - No film or game characters. Public-domain folklore only, in original designs.
+- Each repository gets one **Keeper** (Requirement 50). A full admin "build your own Guilds" set-up is
+  roadmap only: it does not fit the deadline.
+- All accounts and API keys are added at the end (Phase 5). Development runs on the offline Demo
+  Realm and the fixture GitHub organization.
 
 ---
 
@@ -50,6 +54,8 @@ paid services, anything that writes to GitHub, per-person activity data.
 - **Spookiness**: A per-device setting, Low, Normal, or Max, for fog, particles, and motion.
 - **Bestiary**: A tab of the Realm_Map with one picture and one line per creature.
 - **RepoRealm_Power**: A Kiro Power bundling the RepoRealm MCP server, steering, and hooks.
+- **Keeper**: The one Player responsible for a repository's Crypt. A label and a notification target,
+  never a permission.
 
 ---
 
@@ -253,3 +259,24 @@ know-how in one install.
 3. A hook on Agent Stop SHALL report "done" through `rr` so the Familiar shows it in the world.
 4. Steering SHALL add file-scoped files (art rules for `packages/client/src/forge/**`, security
    rules for `packages/server/**`) and one manual file with the demo script.
+
+### Requirement 50: Keeper of each Crypt
+
+**User Story:** As a developer, I want to know who looks after each repository, so I know whom to
+ask; as an admin, I want to set that person.
+
+#### Acceptance Criteria
+
+1. Each Crypt SHALL have at most one Keeper. By default THE Server SHALL take the first user listed
+   for `*` in the repository's CODEOWNERS file (`.github/CODEOWNERS`, `CODEOWNERS`, or
+   `docs/CODEOWNERS`) who is a member of the Realm; otherwise a maintainer of a GitHub team that can
+   read the repository; otherwise none.
+2. A Guildmaster of a Guild that can read the repository, or a Realm admin (a GitHub organization
+   owner), SHALL be able to change the Keeper to any Realm member who can read the repository.
+3. THE Keeper's name and portrait SHALL show on the Crypt's Portal signpost, in the Lobby, and on the
+   Realm_Map, with an "Ask the Keeper" button that sends a Join_Card (Requirement 40).
+4. Headless_Horseman and Banshee notices for a repository SHALL go to its Keeper when online.
+5. Being a Keeper SHALL never grant access: entering a Crypt SHALL still depend only on `canEnter`,
+   and a Player who cannot read a repository SHALL see its Portal as locked with "Ask the Keeper
+   for GitHub access" and no repository details (Property 21).
+6. THE Demo_Realm SHALL give each demo Crypt a Keeper.

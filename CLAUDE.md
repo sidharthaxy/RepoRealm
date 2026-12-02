@@ -11,8 +11,33 @@ files there before changing code). This file adds the rules for the v2 work.
 - **Status board, decisions, session log:** `progress/PROGRESS.md`
 
 At the start of every session: read `progress/PROGRESS.md`, then the next unticked task in `tasks.md`.
-At the end of every task: tick it in `tasks.md`, update the status board and add a line to the
+At the end of every task: tick it in `tasks.md`, update the status board, "Now", the queues, and the
 session log in `progress/PROGRESS.md`, then commit.
+
+## How to work through the plan
+
+- Tasks are tagged. **Build only `[Claude]` tasks.** For a `[Kiro]` task, do not write it: mark it
+  "ready" in the Kiro queue in `progress/PROGRESS.md` once its dependencies are done, and move on.
+  `[You]` tasks belong to the owner; never do them (no accounts, keys, pushes, or recordings).
+- Work in order, one task at a time, one commit per task.
+- **Stop at the end of each phase.** Report what was built, what is in the Kiro and owner queues,
+  test results, anything cut, and wait for the owner to say "continue".
+- If a task is bigger than expected, split it into sub-tasks in `tasks.md` before building.
+- If something in the spec is wrong or impossible, write the problem under "Blocked by" in
+  `progress/PROGRESS.md` and ask, instead of guessing.
+- Every `[Claude]` task adds unit tests for its own code. Property tests 17–21 are `[Kiro]` tasks.
+- Respect the cut line and the 4 Dec, 2 PM IST start of Phase 5 in `tasks.md`.
+
+## No keys until Phase 5
+
+- There are no API keys, accounts, Neon database, or GitHub App until Phase 5. Never ask for them
+  before then, and never put real values in any file.
+- Build and check UI and simulation work in the offline Demo Realm (`pnpm dev`, `?guest=1`) and
+  server work against the fixture GitHub organization (`GITHUB_FIXTURE=1`).
+- Write Prisma migrations without a database (`prisma migrate diff` between schema files; see
+  `design.md`, "Building without accounts or keys"), then `prisma generate`.
+- Database integration tests are written now; they skip themselves without `TEST_DATABASE_URL`
+  and run in Phase 5.
 
 ## Hard rules
 

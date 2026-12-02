@@ -2,120 +2,142 @@
 
 ## Overview
 
-Five phases, on branch `feat/realm-map`, committed after every task and never pushed until the
-owner decides (see Phase 5). Rules: `CLAUDE.md` and `.kiro/steering/workflow-rules.md`.
-Status board and session log: `progress/PROGRESS.md`.
+Five phases on branch `feat/realm-map`. Commit after every task; never push (the owner pushes in
+Phase 5). Rules: `CLAUDE.md` and `.kiro/steering/workflow-rules.md`. Status board, Kiro queue, and
+session log: `progress/PROGRESS.md`.
 
 **Deadline:** 4 Dec 2026, 2:00 PM PT = **5 Dec, 3:30 AM IST**. Target submission: **4 Dec, 10 PM IST**.
-**Priorities:** `[P0]` must ship, `[P1]` should ship, `[P2]` only if time is left.
-**Every task ends with:** `pnpm typecheck && pnpm lint && pnpm test`, tick the box, update
-`progress/PROGRESS.md`, commit `P<phase>.<task>: …`.
+**Phase 5 (keys and launch) must start no later than 4 Dec, 2 PM IST.**
+
+**Who does each task**
+- `[Claude]` Claude Code builds it.
+- `[Kiro]` Run it in Kiro (click "Start task" on the sub-task, model Auto), so the Kiro write-up is true.
+  Claude Code skips these and adds them to the Kiro queue in `progress/PROGRESS.md`.
+- `[You]` The owner does it (accounts, keys, recordings, pushing).
+
+**Priorities:** `[P0]` must ship · `[P1]` should ship · `[P2]` only if time is left.
+
+**Every `[Claude]` task ends with:** `pnpm typecheck && pnpm lint && pnpm test` green, the box ticked,
+`progress/PROGRESS.md` updated, and a commit `P<phase>.<task>: …`.
+
+**No keys until Phase 5.** Build against the offline Demo Realm and the fixture GitHub organization;
+write migrations without a database (see design, "Building without accounts or keys"); database
+integration tests skip themselves until Phase 5.
 
 ## Tasks
 
-### Phase 0: Set-up (3 Dec, done)
+### Phase 0: Set-up (done)
 
 - [x] 0.1 Branch `feat/realm-map`; local `packages/server/.env` from the example (git-ignored)
-- [x] 0.2 Rules: `CLAUDE.md`, `.claude/settings.json` (deny push and global installs), `.kiro/steering/workflow-rules.md`, architecture rule 13 updated for agent-prompt hooks
-- [x] 0.3 Spec `realm-v2` (requirements 37–49, design, properties 17–20) and `progress/PROGRESS.md`
+- [x] 0.2 Rules: `CLAUDE.md`, `.claude/settings.json`, `.kiro/steering/workflow-rules.md`; architecture rule 13 updated
+- [x] 0.3 Spec `realm-v2` (requirements 37–50, design, properties 17–21), task plan, `progress/PROGRESS.md`
 
-### Phase 1: One way to travel, one way to meet (3 Dec, ~10 h) [P0]
+### Phase 1: One way to travel, one way to meet [P0]
 
-- [ ] 1.1 `MapView` request in the shared `RealmSim` (places, counts, `enter` from `canEnter`, people, rooms) and `mapLayout` in `shared/src/layout/map.ts` [P0]
+- [ ] 1.1 `[Claude]` `MapView` request in the shared `RealmSim` (places, counts, `enter` from `canEnter`, people, rooms) and `mapLayout` in `shared/src/layout/map.ts`, with unit tests [P0]
   - _Requirements: 37.2–37.7, 38.2_
-- [ ] 1.2 Write the property test for the map (Property 17) [P0]
+- [ ] 1.2 `[Kiro]` Write the property test for the map [P0]
   - **Property 17: The map never offers what access denies**
   - _Requirements: 37.6, 37.7, 40.1_
-- [ ] 1.3 `RealmMap.tsx` panel: Realm tab, "You are here", click to travel, greyed places with reasons; Tab and Esc in `WorldView.tsx`; Waystones open it [P0]
+- [ ] 1.3 `[Claude]` `RealmMap.tsx`: Realm tab, "You are here", click to travel, greyed places with reasons; Tab and Esc in `WorldView.tsx`; Waystones open it [P0]
   - _Requirements: 37.1, 37.5, 37.6, 37.7, 37.9_
-- [ ] 1.4 People tab: move `DirectoryPanel` in (search, Visit Foyer, Knock, Alliances) [P0]
+- [ ] 1.4 `[Claude]` People tab: move `DirectoryPanel` in (search, Visit Foyer, Knock, Alliances) [P0]
   - _Requirements: 37.8_
-- [ ] 1.5 Room_Map inside a Crypt: Rooms by health, markers, click to walk [P0]
+- [ ] 1.5 `[Claude]` Room_Map inside a Crypt: Rooms by health, markers, click to walk [P0]
   - _Requirements: 38.1–38.3_
-- [ ] 1.6 Clear navigation: HUD names and groups, "Map" button, leave-to-title in Settings, door and portal signposts, hide guest dead ends [P0]
+- [ ] 1.6 `[Claude]` Clear navigation: HUD names and groups, "Map" button, leave-to-title in Settings, door and portal signposts, hide guest dead ends [P0]
   - _Requirements: 39.1–39.4_
-- [ ] 1.7 One Join_Card: `cards` on the Server, `card` notification, `JoinCard.tsx` with a queue; invites, flares, and knocks moved onto it [P0]
+- [ ] 1.7 `[Claude]` One Join_Card: `cards` on the Server side of `RealmSim`, `card` notification, `JoinCard.tsx` with a queue; invites, flares, and knocks moved onto it [P0]
   - _Requirements: 42.1–42.4_
-- [ ] 1.8 Ask to join: `join:ask` action, from the People tab and Adventurer_Cards [P0]
+- [ ] 1.8 `[Claude]` Ask to join: `join:ask` action, from the People tab and Adventurer_Cards [P0]
   - _Requirements: 40.1–40.4_
-- [ ] 1.9 Meet: Spot picker, people picker (≤ 8), `meet` action, seat on accept [P1]
+- [ ] 1.9 `[Claude]` Meet: Spot picker, people picker (≤ 8), `meet` action, seat on accept [P1]
   - _Requirements: 41.1–41.5_
-- [ ] 1.10 Write the property test for Join and Meet (Property 18) [P0]
+- [ ] 1.10 `[Kiro]` Write the property test for Join and Meet [P0]
   - **Property 18: Join and Meet never move anyone where they can't go**
   - _Requirements: 40.3, 40.4, 41.3, 41.5, 42.4_
-- [ ] 1.11 Demo Realm: Demo guide steps for the map, a join, and a Meet; check offline in `LocalSource` [P0]
+- [ ] 1.11 `[Claude]` Demo Realm: Demo guide steps for the map, a join, and a Meet; checked offline [P0]
   - _Requirements: 37.9_
 
-### Phase 2: Deeper Kiro (3 Dec evening, ~5 h) [P0]
+### Phase 2: Keepers and deeper Kiro [P0]
 
-- [ ] 2.1 Custom agents `.kiro/agents/ghost-hunter.md`, `lich-raider.md`, `realm-oracle.md` with scoped tools and write paths [P0]
-  - _Requirements: 48.1, 48.2_
-- [ ] 2.2 RepoRealm Power: `powers/reporealm/POWER.md`, `mcp.json`, `steering/` (hunt Ghosts, fight the Lich, world rules); README install steps [P0]
-  - _Requirements: 47.1, 47.2_
-- [ ] 2.3 `rr note <text>` CLI command (through the existing `report_progress` route) [P0]
+- [ ] 2.1 `[Claude]` Keeper domain: `defaultKeeper` in `shared/src/domain/keeper.ts`, CODEOWNERS read through `GitHubApi`, `Repo.keeperId` and `keeperSetBy` (migration written without a database), fixture and demo Keepers [P0]
+  - _Requirements: 50.1, 50.6_
+- [ ] 2.2 `[Claude]` Keeper in the world: `keeper:set` action with its permission check, Portal signpost, Lobby plaque, map card, "Ask the Keeper", locked "Private repository" Portals [P0]
+  - _Requirements: 50.2–50.5_
+- [ ] 2.3 `[Kiro]` Write the property test for Keepers [P0]
+  - **Property 21: Keepers and admin settings never change access**
+  - _Requirements: 50.2, 50.5_
+- [ ] 2.4 `[Claude]` `rr note <text>` CLI command through the existing `report_progress` route, with tests [P0]
   - _Requirements: 49.3_
-- [ ] 2.4 Hooks: `guard-domain.json` (Pre Tool Use, agent prompt), `pbt-after-task.json` (Post Task Execution), `familiar-done.json` (Stop → `rr note`) [P0]
+- [ ] 2.5 `[Kiro]` Custom agents `.kiro/agents/ghost-hunter.md`, `lich-raider.md`, `realm-oracle.md` with scoped tools and write paths [P0]
+  - _Requirements: 48.1, 48.2_
+- [ ] 2.6 `[Kiro]` RepoRealm Power: `powers/reporealm/POWER.md`, `mcp.json`, `steering/`; README install steps [P0]
+  - _Requirements: 47.1, 47.2_
+- [ ] 2.7 `[Kiro]` Hooks `guard-domain.json` (Pre Tool Use, agent prompt, narrow matcher), `pbt-after-task.json` (Post Task Execution), `familiar-done.json` (Stop → `rr note`) [P0]
   - _Requirements: 49.1–49.3_
-- [ ] 2.5 Scoped steering: `forge-art.md` (fileMatch), `server-security.md` (fileMatch), `demo-script.md` (manual) [P0]
+- [ ] 2.8 `[Kiro]` Scoped steering: `forge-art.md` (fileMatch), `server-security.md` (fileMatch), `demo-script.md` (manual) [P0]
   - _Requirements: 49.4_
-- [ ] 2.6 Summon prompts name an agent when `kiro-cli acp` supports it; otherwise document it [P1]
+- [ ] 2.9 `[Claude]` Summon prompts name an agent when `kiro-cli acp` supports it (check the Kiro docs; never run `kiro-cli` in tests); otherwise document it [P1]
   - _Requirements: 48.3_
-- [ ] 2.7 Try one real task in Kiro Web with a custom agent as a sub-agent; notes for the write-up (you) [P1]
+- [ ] 2.10 `[You]` One real task in Kiro Web with a custom agent as a sub-agent; notes for the write-up [P1]
 
-### Phase 3: A more haunted world that stays calm (4 Dec morning, ~8 h) [P1]
+### Phase 3: A more haunted world that stays calm [P1]
 
-- [ ] 3.1 `domain/creatures.ts` facts reducer and `creaturesAt`; config defaults; `Repo.creatureFacts` migration; webhook routing for `pull_request`, `pull_request_review`, `check_suite`; manifest event [P1]
+- [ ] 3.1 `[Claude]` `domain/creatures.ts` facts reducer and `creaturesAt`; config defaults; `Repo.creatureFacts` migration (no database); webhook routing for `pull_request`, `pull_request_review`, `check_suite`; manifest event; `familiarImports.test.ts` covers it [P1]
   - _Requirements: 43.1–43.4, 43.7_
-- [ ] 3.2 Write the property test for creatures (Property 19); add `creatures.ts` to `familiarImports.test.ts` [P1]
+- [ ] 3.2 `[Kiro]` Write the property test for creatures [P1]
   - **Property 19: Creatures follow GitHub facts exactly**
   - _Requirements: 43.1, 43.2, 43.3, 43.6_
-- [ ] 3.3 Headless Horseman sprite and Hall ride loop; opens the PR on interact; map counts [P1]
-  - _Requirements: 43.5, 43.6_
-- [ ] 3.4 Will-o'-wisp guide to claims and card destinations [P1]
+- [ ] 3.3 `[Claude]` Headless Horseman sprite (original design) and Hall ride loop; opens the PR; map counts; notice to the Keeper [P1]
+  - _Requirements: 43.5, 43.6, 50.4_
+- [ ] 3.4 `[Claude]` Will-o'-wisp guide to claims and Join_Card destinations [P1]
   - _Requirements: 44.1_
-- [ ] 3.5 Portal glow by Crypt health [P1]
+- [ ] 3.5 `[Claude]` Portal glow by Crypt health [P1]
   - _Requirements: 45.2_
-- [ ] 3.6 Spookiness setting (Low default with reduced motion) and Bestiary tab [P1]
+- [ ] 3.6 `[Claude]` Spookiness setting (Low default with reduced motion) and the Bestiary tab [P1]
   - _Requirements: 45.3, 45.4_
-- [ ] 3.7 Mummy sprite and placement [P1]
+- [ ] 3.7 `[Claude]` Mummy sprite and placement [P1]
   - _Requirements: 43.2, 43.5_
-- [ ] 3.8 Witch (Town Crier) and Scarecrow (Bounty_Board) props and zones [P1]
+- [ ] 3.8 `[Claude]` Witch (Town Crier) and Scarecrow (Bounty_Board) props and zones [P1]
   - _Requirements: 44.2, 44.3_
-- [ ] 3.9 Banshee sprite; tense music and green fog while main is red [P2]
-  - _Requirements: 43.3_
-- [ ] 3.10 Ambience: moonlight shafts, floor fog, bats, candle flicker, scaled by Spookiness [P2]
+- [ ] 3.9 `[Claude]` Banshee sprite; tense music and green fog while main is red; notice to the Keeper [P2]
+  - _Requirements: 43.3, 50.4_
+- [ ] 3.10 `[Claude]` Ambience: moonlight shafts, floor fog, bats, candle flicker, scaled by Spookiness [P2]
   - _Requirements: 45.1_
-- [ ] 3.11 Demo Realm: one of each creature; Sprite Forge snapshot hashes for new sprites [P1]
+- [ ] 3.11 `[Claude]` Demo Realm: one of each creature; Sprite Forge snapshot hashes for every new sprite [P1]
   - _Requirements: 43.8_
 
-### Phase 4: Town Crier and Kiro Crew (4 Dec midday, ~3 h) [P1]
+### Phase 4: Town Crier and Kiro Crew [P1]
 
-- [ ] 4.1 `domain/crier.ts` digest and the Witch's panel [P1]
+- [ ] 4.1 `[Claude]` `domain/crier.ts` digest and the Witch's panel [P1]
   - _Requirements: 46.1, 46.2_
-- [ ] 4.2 Write the property test for the digest (Property 20) [P1]
+- [ ] 4.2 `[Kiro]` Write the property test for the digest [P1]
   - **Property 20: The Town Crier carries no personal data**
   - _Requirements: 46.1, 46.2_
-- [ ] 4.3 MCP `post_notice` tool and Server route (Zod, rate limit, membership) [P1]
+- [ ] 4.3 `[Claude]` MCP `post_notice` tool and Server route (Zod, rate limit, membership), with tests [P1]
   - _Requirements: 46.3_
-- [ ] 4.4 Kiro Crew scheduled job (`docs/crew/town-crier.md`), run once for real (you) [P1]
+- [ ] 4.4 `[Kiro]` `docs/crew/town-crier.md`: the Crew scheduled-job prompt and set-up steps [P1]
   - _Requirements: 46.4_
 
-### Phase 5: Ship (4 Dec, ~10 h) [P0]
+### Phase 5: Keys and launch [P0]
 
-The owner decides when to push. Deploys build from GitHub, so 5.1 is the first push.
+Starts when development is done, and no later than 4 Dec, 2 PM IST. The env checklist is in `progress/PROGRESS.md`.
 
-- [ ] 5.1 Owner review and push of `feat/realm-map`; merge to `main` (you) [P0]
-- [ ] 5.2 Deploy: Neon, Render Blueprint, Vercel; wire URLs and secrets; keep-alive on (original task 34) [P0]
-- [ ] 5.3 GitHub App and test organization; live check of sign-in, sync, webhooks, `rr` (original tasks 13, 39) [P0]
-- [ ] 5.4 Live Familiar on the test organization, recorded for the video (original task 40) [P0]
-- [ ] 5.5 Rewrite `docs/kiro.md` with one section per judging question (IDE/CLI/Web/Crew, custom agents, hooks, spec, steering, MCP, PBT, Powers) [P0]
-- [ ] 5.6 README and Devpost: guest link, new features, a "how we differ" line (Gather, Pixel Agents, CodeCity), screenshots [P0]
-- [ ] 5.7 Demo video under 3 minutes (original task 36) [P0]
-- [ ] 5.8 Submission checklist: public repo, MIT, `.kiro/` committed, app URL, video, category Frankenstein, bonus prizes; submit by 4 Dec 10 PM IST (original task 38) [P0]
+- [ ] 5.1 `[You]` Neon project with branches `dev`, `test`, `main`; fill `packages/server/.env` and `TEST_DATABASE_URL` [P0]
+- [ ] 5.2 `[Claude]` Apply migrations to `dev` and `test`; run the database integration tests; fix what fails [P0]
+- [ ] 5.3 `[You]` GitHub test organization (3 teams, 3 repos, one shared, a CODEOWNERS file); dev GitHub App with `setup:github-app --org <org>`; live check of sign-in, sync, webhooks, `rr login`, `rr test`, `rr lint` with `GITHUB_FIXTURE` off [P0]
+- [ ] 5.4 `[You]` Push `feat/realm-map` (`ALLOW_PUSH=1 git push -u origin feat/realm-map`) and merge to `main` after review [P0]
+- [ ] 5.5 `[You]` Deploy: Render Blueprint (Neon `main`, production GitHub App), Vercel (`VITE_SERVER_URL`), repository variable `SERVER_URL`; `RR_SERVER_URL` and `RR_TOKEN` secrets in the test-org repos [P0]
+- [ ] 5.6 `[You]` Live Familiar with `ghost-hunter` and `lich-raider` on the test organization, recorded for the video; Kiro Crew job run once for real [P0]
+- [ ] 5.7 `[Claude]` Draft `docs/kiro.md` with one section per judging question (IDE/CLI/Web/Crew, custom agents, hooks, spec, steering, MCP, PBT, Powers), using the session log; state honestly which work Claude Code did and which Kiro did [P0]
+- [ ] 5.8 `[Claude]` README and `docs/devpost.md`: guest link placeholder, new features, how RepoRealm differs (Gather, Pixel Agents, CodeCity), Keeper, roadmap (admin-built Guilds) [P0]
+- [ ] 5.9 `[You]` Demo video under 3 minutes [P0]
+- [ ] 5.10 `[You]` Submission checklist: public repo, MIT, `.kiro/` committed, app URL, video, category Frankenstein, bonus prizes; submit by 4 Dec, 10 PM IST [P0]
 
 ## Notes
 
-- **Cut line:** drop `[P2]` first (3.9, 3.10), then in this order: 4.4, 3.8, 3.7, 1.9, 3.3–3.6. Never cut Phase 1's map and Join_Card, Phase 2, or Phase 5.
+- **Cut line:** drop `[P2]` first (3.9, 3.10), then 4.4, 3.8, 3.7, 1.9, 3.3–3.6. Never cut Phase 1's map and Join_Card, the Keeper, the Kiro tasks, or Phase 5.
 - **Offline first:** every UI task must work in the offline Demo Realm (`pnpm dev`, `?guest=1`).
-- **No installs** beyond project dependencies; the browser smoke test runs only in CI.
-- **Properties:** 17 (1.2), 18 (1.10), 19 (3.2), 20 (4.2).
+- **No installs** beyond project dependencies; the browser smoke test runs only in CI after the push.
+- **Properties:** 17 (1.2), 18 (1.10), 19 (3.2), 20 (4.2), 21 (2.3), all `[Kiro]`. `[Claude]` tasks still add unit tests for their own code.

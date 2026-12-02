@@ -1,37 +1,106 @@
 # RepoRealm v2: progress
 
-> Update this file at the end of every task: the status board, "Now", and one line in the
-> session log. The task list itself is `.kiro/specs/realm-v2/tasks.md`.
+> Update at the end of every task: the status board, "Now", the queues, and one line in the
+> session log. The task list is `.kiro/specs/realm-v2/tasks.md`.
 
-**Branch:** `feat/realm-map` (commit only, never push)
+**Branch:** `feat/realm-map` (commit only; the owner pushes in Phase 5)
 **Deadline:** 5 Dec 2026, 3:30 AM IST (4 Dec, 2:00 PM PT). Target submission: 4 Dec, 10 PM IST.
+**Phase 5 (keys and launch) starts no later than 4 Dec, 2 PM IST.**
 
 ## Status board
 
 | Phase | What | Priority | Status | Target (IST) |
 |---|---|---|---|---|
 | 0 | Set-up: rules, spec, progress | P0 | ✅ Done | 3 Dec, 3 AM |
-| 1 | Realm Map, Room Map, clear navigation, Join_Card, Ask to join, Meet | P0 | ⬜ Not started | 3 Dec, 4 PM |
-| 2 | Custom agents, Power, hooks, scoped steering, `rr note` | P0 | ⬜ Not started | 3 Dec, 10 PM |
-| 3 | Creatures (Horseman, Mummy, Banshee), wisps, keepers, Spookiness, Bestiary | P1 | ⬜ Not started | 4 Dec, 1 PM |
-| 4 | Town Crier, `post_notice`, Kiro Crew job | P1 | ⬜ Not started | 4 Dec, 3 PM |
-| 5 | Push, deploy, live checks, write-up, video, submit | P0 | ⬜ Not started | 4 Dec, 10 PM |
+| 1 | Realm Map, Room Map, clear navigation, Join_Card, Ask to join, Meet | P0 | ⬜ Not started | 3 Dec, 6 PM |
+| 2 | Keeper, `rr note`; Kiro: agents, Power, hooks, steering | P0 | ⬜ Not started | 3 Dec, 11 PM |
+| 3 | Creatures, wisps, glowing portals, Spookiness, Bestiary, keepers' props | P1 | ⬜ Not started | 4 Dec, 11 AM |
+| 4 | Town Crier, `post_notice`, Crew job | P1 | ⬜ Not started | 4 Dec, 2 PM |
+| 5 | Keys, live checks, push, deploy, recording, write-up, video, submit | P0 | ⬜ Not started | 4 Dec, 10 PM |
 
 Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked · ✂️ cut
 
 ## Now
 
-- **Next task:** 1.1 `MapView` request and `mapLayout`
+- **Next `[Claude]` task:** 1.1 `MapView` request and `mapLayout`
 - **Working on:** —
 - **Blocked by:** —
 
-## Rules (short version; full rules in `CLAUDE.md`)
+## Kiro queue (`[Kiro]` tasks ready to run in Kiro)
+
+Run each by clicking **Start task** on the sub-task in `tasks.md` (not by typing in chat), model **Auto**.
+A task is ready once the `[Claude]` task it depends on is done.
+
+| Task | Ready after | Status |
+|---|---|---|
+| 1.2 Property 17 (map) | 1.1 | ⬜ waiting |
+| 1.10 Property 18 (join and meet) | 1.7, 1.8, 1.9 | ⬜ waiting |
+| 2.3 Property 21 (Keepers) | 2.1, 2.2 | ⬜ waiting |
+| 2.5 Custom agents | now | ⬜ ready |
+| 2.6 RepoRealm Power | now | ⬜ ready |
+| 2.7 Hooks | 2.4 (`rr note`) | ⬜ waiting |
+| 2.8 Scoped steering | now | ⬜ ready |
+| 3.2 Property 19 (creatures) | 3.1 | ⬜ waiting |
+| 4.2 Property 20 (digest) | 4.1 | ⬜ waiting |
+| 4.4 Crew job doc | 4.1, 4.3 | ⬜ waiting |
+
+## Owner queue (`[You]`)
+
+| Task | When | Status |
+|---|---|---|
+| 2.10 One task in Kiro Web with a custom agent as a sub-agent | after 2.5 | ⬜ |
+| 5.1 Neon branches and `.env` | start of Phase 5 | ⬜ |
+| 5.3 GitHub test org, dev App, live check | Phase 5 | ⬜ |
+| 5.4 Push and merge | Phase 5 | ⬜ |
+| 5.5 Deploy (Render, Vercel, variables, secrets) | Phase 5 | ⬜ |
+| 5.6 Live Familiar recording; Crew job run | Phase 5 | ⬜ |
+| 5.9 Video | Phase 5 | ⬜ |
+| 5.10 Submit | by 4 Dec, 10 PM IST | ⬜ |
+
+## Rules (short; full rules in `CLAUDE.md`)
 
 1. Work only on `feat/realm-map`. Commit after each task. **Never push.**
 2. **Install nothing on the laptop.** Only project dependencies into `node_modules`. If a tool is missing, stop and ask.
-3. No local Postgres: use the offline Demo Realm, or Neon branches for `DATABASE_URL` / `TEST_DATABASE_URL`.
+3. **No keys or accounts until Phase 5.** Use the offline Demo Realm and the fixture GitHub org; write migrations without a database; database tests skip themselves.
 4. Before each commit: `pnpm typecheck && pnpm lint && pnpm test`.
 5. Architecture rules in `.kiro/steering/architecture-rules.md` always apply.
+
+## Env checklist (Phase 5; no paid AI keys anywhere)
+
+Put values straight into files and dashboards, never into chat.
+
+| Key | Where | From |
+|---|---|---|
+| `DATABASE_URL` | `packages/server/.env` | Neon branch `dev`, pooled URL (`-pooler`) |
+| `DIRECT_URL` | `packages/server/.env` | Neon branch `dev`, direct URL |
+| `TEST_DATABASE_URL` | shell when running tests | Neon branch `test`, direct URL |
+| `JWT_SECRET` | `.env` (optional locally) | `openssl rand -hex 32` |
+| `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_WEBHOOK_SECRET`, `SMEE_URL` | `.env` (dev App) | `pnpm --filter @reporealm/server setup:github-app --org <test-org>` writes them; then remove `GITHUB_FIXTURE=1` |
+| `DATABASE_URL`, `DIRECT_URL` | Render | Neon branch `main` |
+| `CLIENT_ORIGIN`, `SERVER_URL` | Render | Vercel URL, Render URL |
+| Production `GITHUB_APP_*`, `GITHUB_WEBHOOK_SECRET` | Render | A second App whose webhook is the Render URL; private key on one line with `\n` |
+| `JWT_SECRET` | Render | Generated by the Blueprint |
+| `VITE_SERVER_URL` | Vercel | Render URL |
+| `SERVER_URL` (repository variable) | RepoRealm repo settings | Render URL (turns on keep-alive) |
+| `RR_SERVER_URL`, `RR_TOKEN` | Secrets in the test-org repos | Render URL; `rr login` |
+| Kiro login | the Mac | `kiro-cli login` (check `kiro-cli` is already installed) |
+| Not needed | — | `TURN_URLS`, `TURN_SECRET`, `VITE_GOOGLE_CLIENT_ID`, `KIRO_API_KEY` |
+
+## Kiro credit plan (500 credits, model Auto)
+
+| Use | Credits |
+|---|---|
+| Spec refinement of `realm-v2` in Kiro spec mode (optional) | 30 |
+| Five property-test tasks (1.2, 1.10, 2.3, 3.2, 4.2) | 60 |
+| Kiro-native tasks (2.5–2.8, 4.4) | 60 |
+| Live Familiar runs with retakes for the video (5.6) | 120 |
+| Kiro Crew job set-up and 3–4 runs | 40 |
+| One Kiro Web task (2.10) | 25 |
+| Agent-prompt hooks firing (keep matchers narrow) | 25 |
+| Reserve | 140 |
+
+Saving credits: click **Start task** on sub-tasks (typing "Execute task X" in chat costs an extra
+request; clicking a parent task costs extra too); stay on Auto; check the usage panel after each phase.
 
 ## Decisions
 
@@ -41,18 +110,23 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked · ✂️
 | 3 Dec | Joining a person **always asks first** | "Fun, not surveillance" |
 | 3 Dec | No film or game characters; Headless Horseman as an original design of the 1820 folk figure | Copyright |
 | 3 Dec | Creatures come only from GitHub facts (unreviewed PRs, bot dependency PRs, red main) | "Real state only" |
-| 3 Dec | Architecture rule 13 now allows agent-prompt hooks for guidance only | Needed for Kiro hooks v2 |
+| 3 Dec | Architecture rule 13 allows agent-prompt hooks for guidance only | Needed for Kiro hooks v2 |
+| 3 Dec | One **Keeper** per repository (CODEOWNERS default, Guildmaster or admin can change); never a permission | Clear ownership without a second permission system |
+| 3 Dec | Admin-built Guilds (manual set-up) are roadmap only | Does not fit the deadline |
+| 3 Dec | All keys and accounts at the end (Phase 5) | Owner's choice; build offline first |
+| 3 Dec | Property tests and Kiro-native files are built in Kiro; features in Claude Code; the write-up says so | Honest Kiro story; credits |
 | 3 Dec | Skip TURN (task 41) and real Google OAuth (task 54) | Guests can't use either |
 | 3 Dec | Category stays Frankenstein | Matches the story |
 
-## Open questions for the owner
+## Risks
 
-- When to push and deploy (Phase 5.1). Deploys build from GitHub, so nothing can go live before the first push. Recommended: no later than 4 Dec morning.
-- Neon branches for `DATABASE_URL` (dev) and `TEST_DATABASE_URL` (test), so database tests run without a local Postgres.
-- Bonus prizes to enter: Best Student Project (every team member must be a student), Best Kiro Crew App, Best Demo.
+- **Keys at the end** compress Phase 5: push, deploy, live checks, recording, and video all fall on 4 Dec. Start Phase 5 by 2 PM IST even if Phase 3 or 4 is unfinished (cut line in `tasks.md`).
+- **`kiro-cli` missing** would block the live Familiar shot and Crew. Check today.
+- **Commit author:** set your own git name and email on the Mac before committing.
 
 ## Session log
 
 | When (IST) | Task | Result | Commit |
 |---|---|---|---|
-| 3 Dec, 02:50 | 0.1–0.3 | Branch, rules, v2 spec, progress file | (this commit) |
+| 3 Dec, 02:50 | 0.1–0.3 | Branch, rules, v2 spec, progress file | `576a73f` |
+| 3 Dec, 03:30 | 0.3 | Keeper (Req 50, Property 21), task owners (Claude/Kiro/You), keys moved to Phase 5, env checklist, credit plan | (this commit) |
