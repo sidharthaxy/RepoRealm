@@ -148,6 +148,8 @@ export class IsoRenderer {
   camY = 0;
   private camInit = false;
   reducedEffects = false;
+  /** The click-to-walk marker (in the glow layer, so it reads on dark floors). */
+  private walkMarkerSprite: Sprite | null = null;
   showNames = true;
   /** A Blood_Moon_Hunt is on in this Forest: everything turns red. */
   bloodMoon = false;
@@ -243,6 +245,7 @@ export class IsoRenderer {
     for (const c of [this.backdrop, this.backFx, this.objects, this.glowLayer, this.fogLayer, this.flyLayer, this.labelLayer]) {
       for (const child of c.removeChildren()) child.destroy({ children: true });
     }
+    this.walkMarkerSprite = null;
     for (const s of this.lightSprites) s.destroy();
     this.lightSprites = [];
     this.glowSprites = [];
@@ -1065,6 +1068,7 @@ export class IsoRenderer {
       fl[live++] = f;
     }
     fl.length = live;
+    this.drawWalkMarker(state, wx, wy);
 
     // Labels follow the world offset.
     for (const l of this.staticLabels) {
@@ -1089,6 +1093,29 @@ export class IsoRenderer {
     const clearColor = layout.theme === "forest" ? forestVoid(dl.weights) : SCENE_CLEAR;
     this.app.renderer.render({ container: this.world, target: this.sceneRT, clear: true, clearColor });
     this.app.renderer.render({ container: this.lightLayer, target: this.lightRT, clear: true, clearColor: LIGHT_CLEAR });
+  }
+
+  /** Where a mouse walk ends: it pops in, pulses while you walk, and fades once you arrive. */
+  private drawWalkMarker(state: WorldState, wx: number, wy: number): void {
+    const m = state.walkMarker;
+    let s = this.walkMarkerSprite;
+    if (!m) {
+      if (s) s.visible = false;
+      return;
+    }
+    if (!s) {
+      s = new Sprite();
+      this.glowLayer.addChild(s);
+      this.walkMarkerSprite = s;
+    }
+    const age = state.time - m.at;
+    const art = this.forge.walkMarker(m.exact, !this.reducedEffects && age < 0.12);
+    s.texture = art.tex;
+    s.visible = true;
+    s.position.set(Math.round(isoX(m.x, m.y) - art.ax + wx), Math.round(isoY(m.x, m.y) - art.ay + wy));
+    let a = this.reducedEffects ? 0.9 : 0.75 + Math.sin(age * 6) * 0.2;
+    if (m.doneAt !== undefined) a *= Math.max(0, 1 - (state.time - m.doneAt) / 0.35);
+    s.alpha = a;
   }
 
   private dynSprites: Sprite[] = [];
@@ -1218,6 +1245,12 @@ export class IsoRenderer {
     const a = wy / HH;
     const b = wx / HW;
     return { x: (a + b) / 2, y: (a - b) / 2 };
+  }
+
+  /** The canvas pixel where a world point (z pixels above the floor) is drawn; the inverse of `screenToWorld`. */
+  worldToScreen(x: number, y: number, z = 0): { x: number; y: number } {
+    const zoom = this.zoom;
+    return { x: (isoX(x, y) + this.world.x) * zoom + this.view.x, y: (isoY(x, y, z) + this.world.y) * zoom + this.view.y };
   }
 
   /** The entity under a pointer position, if any (topmost first). */

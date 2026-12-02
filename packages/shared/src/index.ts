@@ -14,7 +14,7 @@ export { commitList, demoSnapshots, DEMO_SNAPSHOT_AT, generateHistory, type Hist
 export { generateForestLayout, forestSpawnPoints } from "./layout/forest.ts";
 export { generateWarRoomLayout, WAR_TABLE_ZONE, type WarRoomInput } from "./layout/warroom.ts";
 export * from "./physics/movement.ts";
-export { findPath } from "./physics/path.ts";
+export { clearLine, findPath, planWalk, smoothPath, type WalkPlan } from "./physics/path.ts";
 export { roomHaunt } from "./domain/haunt.ts";
 export { applyTestRun, applyFileDeleted, claimGhost, releaseGhost, expireClaims, touchClaims, newerRun, clampRunAt, RUN_AT_WINDOW, EMPTY_GHOSTS, type GhostRec, type GhostState, type GhostChanges, type TestRunEvent, type FileRun, type ClaimResult } from "./domain/ghosts.ts";
 export { applyIssueEvent, claimIssue, releaseIssue, expireIssueClaims, openIssues, roomHintOf, EMPTY_GREMLINS, type IssueRec, type IssueEvent, type IssueMilestone, type GremlinState, type GremlinChanges } from "./domain/gremlins.ts";

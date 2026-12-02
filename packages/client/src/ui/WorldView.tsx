@@ -164,10 +164,30 @@ export function WorldView() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const onPointer = (e: React.MouseEvent<HTMLDivElement>) => {
+  /**
+   * Press to walk; hold to keep steering toward the pointer. Moves and the release are
+   * followed on the window, so dragging over the HUD keeps steering.
+   */
+  const onPointer = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
-    const r = e.currentTarget.getBoundingClientRect();
-    game.clickWorld(e.clientX - r.left, e.clientY - r.top);
+    const el = e.currentTarget;
+    const local = (ev: { clientX: number; clientY: number }): [number, number] => {
+      const r = el.getBoundingClientRect();
+      return [ev.clientX - r.left, ev.clientY - r.top];
+    };
+    game.clickWorld(...local(e));
+    const move = (ev: PointerEvent) => game.holdMove(...local(ev));
+    const up = () => {
+      game.release();
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      window.removeEventListener("blur", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+    window.addEventListener("blur", up);
   };
 
   const onWheel = (e: React.WheelEvent) => {
@@ -176,7 +196,7 @@ export function WorldView() {
 
   return (
     <div className="relative h-full w-full select-none">
-      <div ref={host} className="absolute inset-0" onMouseDown={onPointer} onWheel={onWheel} />
+      <div ref={host} className="absolute inset-0 touch-none" onPointerDown={onPointer} onWheel={onWheel} />
       <div className="pointer-events-none absolute inset-0" style={{ boxShadow: "inset 0 0 160px 40px rgb(5 4 10 / 0.75)" }} />
       {ready && (
         <div className="pointer-events-none absolute inset-0">

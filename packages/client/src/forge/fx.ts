@@ -189,6 +189,25 @@ export function heroRing(): Art {
   return { buf: b, ax: 11, ay: 5 };
 }
 
+/**
+ * The click-to-walk marker: a flat ring on the floor where the walk ends, gold when it is
+ * the spot you clicked, red-orange when it is the nearest reachable stand-in. `big` is the
+ * first frame, so the marker lands with a little pop.
+ */
+export function walkMarker(exact: boolean, big: boolean): Art {
+  const r = exact ? P.gold : P.crimson;
+  const w = big ? 18 : 14;
+  const h = big ? 9 : 7;
+  const b = new PixelBuffer(w, h);
+  b.ring(0, 0, w, h, r[4]!);
+  if (!big) {
+    b.ring(3, 2, w - 6, h - 4, r[2]!);
+    b.put(w / 2 - 1, h / 2 - 1, r[4]!);
+    b.put(w / 2, h / 2 - 1, r[4]!);
+  }
+  return { buf: b, ax: w / 2, ay: h / 2 };
+}
+
 /** Radial light texture (smooth; used with linear filtering in the lightmap). */
 export function lightTexture(size = 128): HTMLCanvasElement {
   const c = document.createElement("canvas");

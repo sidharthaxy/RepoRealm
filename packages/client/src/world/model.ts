@@ -40,4 +40,9 @@ export interface WorldState {
   memory?: boolean;
   /** Proximity voice: who this browser hears speaking right now (local level detection only, never sent). */
   speaking?: ReadonlySet<string>;
+  /**
+   * Where a mouse walk ends: `exact` when it is the spot clicked, not a nearest stand-in.
+   * `at` is when it appeared; `doneAt`, when the walk ended (the marker then fades).
+   */
+  walkMarker?: { x: number; y: number; exact: boolean; at: number; doneAt?: number };
 }

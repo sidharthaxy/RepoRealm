@@ -1,13 +1,14 @@
 import {
   applyDelta,
+  clearLine,
   CONFIG,
   easeVelocity,
-  findPath,
   faceVelocity,
   mirrorFromSnapshot,
   moveCircle,
   MOVE,
   normalizeHour,
+  planWalk,
   screenInputToWorld,
   type AreaDelta,
   type AreaLayout,
@@ -60,6 +61,35 @@ const EMPTY_LAYOUT: AreaLayout = {
 
 const SELF_HELD_POSES = new Set(["sit", "cast", "cheer", "wave"]);
 
+/** Mouse walking (click, hold to steer, walk up to something before opening it). */
+const WALK = {
+  /** How close (tiles) you must be to someone or something before its card or panel opens. */
+  reach: 1.8,
+  /** Holding the button this long (seconds) turns a click into steering toward the cursor. */
+  holdDelay: 0.25,
+  /** While steering, how often (seconds) the route is re-aimed at the cursor. */
+  retarget: 0.12,
+  /** Within this distance (tiles) of the end, the walk slows to a stop. */
+  ease: 0.5,
+  /** A walk that makes no progress for this long (seconds) gives up. */
+  stuck: 0.7,
+  /** A new facing must hold this long (seconds) before the sprite turns (no flicker). */
+  face: 0.12,
+  /** How long (seconds) the marker takes to fade once the walk ends. */
+  fade: 0.35,
+} as const;
+
+interface MouseWalk {
+  /** The button is held: the pointer, where it pointed in the world, when the route was last aimed. */
+  hold: { cx: number; cy: number; x: number; y: number; since: number; aimedAt: number } | null;
+  /** Someone or something clicked from afar: its card or panel opens on arrival. */
+  pending: { id: string; kind: "card" | "inspect"; tx: number; ty: number } | null;
+  /** Progress toward the current waypoint, to notice a walk that is stuck. */
+  best: { d: number; at: number };
+  /** A facing waiting to settle before the sprite turns. */
+  face: { view: "front" | "back"; flip: boolean; since: number } | null;
+}
+
 interface Predicted {
   x: number;
   y: number;
@@ -105,6 +135,7 @@ export class Game {
   private replay: { repo: string; sha: string; state: WorldState } | null = null;
   /** When the History_Slider last moved: picks wait a moment so a dragged slider asks once. */
   private pickTimer: ReturnType<typeof setTimeout> | null = null;
+  private walk: MouseWalk = { hold: null, pending: null, best: { d: Infinity, at: 0 }, face: null };
 
   /* ================= Connection ================= */
 
@@ -203,6 +234,7 @@ export class Game {
     this.grid = s.visitor ? visitorGrid(layout) : layout;
     const self = this.mirror.entities.get(s.self.id) as CharacterEntity | undefined;
     this.me = { x: self?.x ?? layout.spawn.x, y: self?.y ?? layout.spawn.y, vx: 0, vy: 0, view: "front", flip: false, moving: false };
+    this.walk = { hold: null, pending: null, best: { d: Infinity, at: 0 }, face: null };
     this.history.clear();
     this.fence = s.self.fence;
     this.lastSent = { x: this.me.x, y: this.me.y };
@@ -416,6 +448,7 @@ export class Game {
     this.source?.step?.(dt);
     if (!this.ready) return;
     if (this.replay) return this.tickReplay(dt);
+    this.updateMouseWalk();
     this.updateSelf(dt);
     this.sendInput();
     this.syncDisplay(dt);
@@ -471,23 +504,17 @@ export class Game {
       me.moving = false;
       return;
     }
-    if (dir.x !== 0 || dir.y !== 0) me.path = undefined;
-    else if (me.path && me.path.length > 0) {
-      const wp = me.path[0]!;
-      const dx = wp.x - me.x;
-      const dy = wp.y - me.y;
-      const d = Math.hypot(dx, dy);
-      if (d < 0.18) {
-        me.path.shift();
-        if (me.path.length === 0) me.path = undefined;
-      } else dir = { x: dx / d, y: dy / d };
-    }
+    const keyed = dir.x !== 0 || dir.y !== 0;
+    // The keys always win over a mouse walk.
+    if (keyed) {
+      if (me.path || this.walk.pending) this.cancelWalk();
+    } else if (me.path && me.path.length > 0) dir = this.steer(me.path);
     me.vx = easeVelocity(me.vx, dir.x * MOVE.speed, dt);
     me.vy = easeVelocity(me.vy, dir.y * MOVE.speed, dt);
     const r = moveCircle(this.grid, me.x, me.y, me.vx * dt, me.vy * dt, CONFIG.radius);
     me.x = r.x;
     me.y = r.y;
-    faceVelocity(me, me.vx, me.vy);
+    this.face(keyed);
     me.moving = Math.hypot(me.vx, me.vy) > 0.4;
   }
 
@@ -722,13 +749,178 @@ export class Game {
     this.interaction?.run();
   }
 
-  walkTo(x: number, y: number): void {
+  /**
+   * Walk to (x, y) along a straightened route, or as near as the floor allows. `marker`
+   * shows where the walk ends (mouse walks; the demo guide's walks show none).
+   */
+  walkTo(x: number, y: number, marker = false): void {
     if (this.replay) return;
     if (this.selfSrc?.seat) {
       this.act({ type: "stand" });
       return;
     }
-    this.me.path = findPath(this.grid, this.me.x, this.me.y, x, y);
+    const plan = planWalk(this.grid, this.me.x, this.me.y, x, y, CONFIG.radius);
+    this.me.path = plan.path.length > 0 ? plan.path : undefined;
+    this.walk.best = { d: Infinity, at: this.state.time };
+    if (!marker) return;
+    // While steering, the marker slides along with the route instead of popping again.
+    const m = this.state.walkMarker;
+    const at = this.walk.hold && m && m.doneAt === undefined ? m.at : this.state.time;
+    this.state.walkMarker = { x: plan.end.x, y: plan.end.y, exact: plan.exact, at };
+  }
+
+  /** Stop a mouse walk: the route, the steering, and anything waiting to open on arrival. */
+  private cancelWalk(): void {
+    this.me.path = undefined;
+    const p = this.walk.pending;
+    if (p?.kind === "inspect" && this.state.highlight === p.id) this.state.highlight = undefined;
+    this.walk.pending = null;
+    this.walk.hold = null;
+    this.endMarker();
+  }
+
+  private endMarker(): void {
+    const m = this.state.walkMarker;
+    if (m && m.doneAt === undefined) m.doneAt = this.state.time;
+  }
+
+  /**
+   * The direction to walk along `path` this frame. Waypoints are dropped as soon as the next
+   * one is in clear sight (so corners are taken in a smooth curve), and the walk slows as it
+   * reaches the end instead of stopping dead. A walk that stops making progress gives up.
+   */
+  private steer(path: { x: number; y: number }[]): { x: number; y: number } {
+    const me = this.me;
+    const t = this.state.time;
+    while (path.length > 1 && clearLine(this.grid, me.x, me.y, path[1]!.x, path[1]!.y, CONFIG.radius)) {
+      path.shift();
+      this.walk.best = { d: Infinity, at: t };
+    }
+    const wp = path[0]!;
+    const dx = wp.x - me.x;
+    const dy = wp.y - me.y;
+    const d = Math.hypot(dx, dy);
+    const last = path.length === 1;
+    if (d < (last ? 0.06 : 0.2)) {
+      path.shift();
+      this.walk.best = { d: Infinity, at: t };
+      if (path.length === 0) {
+        me.path = undefined;
+        this.endMarker();
+      }
+      return { x: 0, y: 0 };
+    }
+    if (d < this.walk.best.d - 0.05) this.walk.best = { d, at: t };
+    else if (t - this.walk.best.at > WALK.stuck) {
+      // Pushing against something the route didn't expect (a seated crowd, a moved prop).
+      me.path = undefined;
+      this.endMarker();
+      return { x: 0, y: 0 };
+    }
+    const k = last ? Math.max(0.25, Math.min(1, d / WALK.ease)) : 1;
+    return { x: (dx / d) * k, y: (dy / d) * k };
+  }
+
+  /**
+   * Turn the sprite to face where it is going. Keys turn it at once; on a mouse walk a new
+   * facing must hold for a moment first, so a curve through a corner never flickers. A
+   * walk starting from a standstill turns at once too.
+   */
+  private face(keyed: boolean): void {
+    const me = this.me;
+    if (keyed || !me.moving) {
+      faceVelocity(me, me.vx, me.vy);
+      this.walk.face = null;
+      return;
+    }
+    const next = { view: me.view, flip: me.flip };
+    faceVelocity(next, me.vx, me.vy);
+    if (next.view === me.view && next.flip === me.flip) {
+      this.walk.face = null;
+      return;
+    }
+    const f = this.walk.face;
+    const t = this.state.time;
+    if (!f || f.view !== next.view || f.flip !== next.flip) this.walk.face = { ...next, since: t };
+    else if (t - f.since >= WALK.face) {
+      me.view = next.view;
+      me.flip = next.flip;
+      this.walk.face = null;
+    }
+  }
+
+  /**
+   * Each frame, before moving: re-aim a held button at the cursor, open what was clicked
+   * once close enough to it, and let a finished walk's marker fade.
+   */
+  private updateMouseWalk(): void {
+    const w = this.walk;
+    const t = this.state.time;
+    const r = this.renderer;
+    const keyed = this.input.left || this.input.right || this.input.up || this.input.down;
+    if (w.hold && r && !keyed && t - w.hold.since >= WALK.holdDelay && t - w.hold.aimedAt >= WALK.retarget) {
+      w.hold.aimedAt = t;
+      const p = r.screenToWorld(w.hold.cx, w.hold.cy);
+      const far = Math.hypot(p.x - this.me.x, p.y - this.me.y) > 0.3;
+      if (far && (Math.hypot(p.x - w.hold.x, p.y - w.hold.y) > 0.2 || !this.me.path)) {
+        w.hold.x = p.x;
+        w.hold.y = p.y;
+        this.walkTo(p.x, p.y, true);
+      }
+    }
+    if (w.pending) {
+      const e = this.entity(w.pending.id);
+      if (!e) w.pending = null;
+      else if (Math.hypot(e.x - this.me.x, e.y - this.me.y) <= WALK.reach) {
+        this.me.path = undefined;
+        this.endMarker();
+        this.open(w.pending.id, w.pending.kind);
+      } else if (!this.me.path) {
+        // As close as the floor allows (behind a rope, across a table): open it anyway.
+        this.open(w.pending.id, w.pending.kind);
+      } else if (Math.hypot(e.x - w.pending.tx, e.y - w.pending.ty) > 1) {
+        // Someone walking away: follow them.
+        w.pending.tx = e.x;
+        w.pending.ty = e.y;
+        this.walkTo(e.x, e.y, true);
+      }
+    }
+    const m = this.state.walkMarker;
+    if (m) {
+      if (m.doneAt === undefined && !this.me.path && !w.hold) m.doneAt = t;
+      if (m.doneAt !== undefined && t - m.doneAt > WALK.fade) this.state.walkMarker = undefined;
+    }
+  }
+
+  /** The mouse button moved while held (canvas pixels). */
+  holdMove(cx: number, cy: number): void {
+    if (!this.walk.hold) return;
+    this.walk.hold.cx = cx;
+    this.walk.hold.cy = cy;
+  }
+
+  /** The mouse button came up: the walk in progress finishes; steering stops. */
+  release(): void {
+    this.walk.hold = null;
+  }
+
+  /** Walk up to someone or something, then open its card or panel; at once if already close. */
+  private approach(id: string, kind: "card" | "inspect"): void {
+    const e = this.entity(id);
+    if (!e) return;
+    if (Math.hypot(e.x - this.me.x, e.y - this.me.y) <= WALK.reach) return this.open(id, kind);
+    if (kind === "inspect") this.state.highlight = id;
+    this.walkTo(e.x, e.y, true);
+    this.walk.pending = { id, kind, tx: e.x, ty: e.y };
+  }
+
+  private open(id: string, kind: "card" | "inspect"): void {
+    this.walk.pending = null;
+    if (kind === "card") ui().set({ panel: { kind: "card", personId: id } });
+    else {
+      ui().set({ panel: { kind: "inspect", id } });
+      this.state.highlight = id;
+    }
   }
 
   emote(kind: EmoteKind): void {
@@ -740,25 +932,35 @@ export class Game {
     if (text) this.act({ type: "chat", body: text });
   }
 
+  /**
+   * A press of the mouse button on the world (canvas pixels). People and things are walked
+   * up to, then their card or panel opens; the floor is walked to, and holding the button
+   * keeps steering toward the cursor until it is released.
+   */
   clickWorld(cx: number, cy: number): void {
     const r = this.renderer;
     if (!r || !this.ready || this.replay) return;
+    const was = this.walk.pending;
+    if (was?.kind === "inspect" && this.state.highlight === was.id) this.state.highlight = undefined;
+    this.walk.pending = null;
+    this.walk.hold = null;
     const hit = r.pick(cx, cy, this.state);
     if (hit) {
       const e = this.entity(hit)!;
       if (e.kind === "npc" || e.kind === "player") {
-        if (e.kind === "player" || e.guild !== "resident") ui().set({ panel: { kind: "card", personId: e.id } });
-        else this.walkTo(e.x, e.y + 1);
+        if (e.kind === "player" || e.guild !== "resident") this.approach(e.id, "card");
+        else this.walkTo(e.x, e.y + 1, true);
         return;
       }
       if (e.kind !== "familiar" && e.kind !== "chest") {
-        ui().set({ panel: { kind: "inspect", id: hit } });
-        this.state.highlight = hit;
+        this.approach(hit, "inspect");
         return;
       }
     }
     const w = r.screenToWorld(cx, cy);
-    this.walkTo(w.x, w.y);
+    this.walkTo(w.x, w.y, true);
+    const t = this.state.time;
+    this.walk.hold = { cx, cy, x: w.x, y: w.y, since: t, aimedAt: t };
   }
 }
 
