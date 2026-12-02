@@ -16,5 +16,5 @@ inclusion: always
 10. **No surveillance data.** Never store or display location history, time online, or activity counts. XP only from finished work.
 11. **Rendering is separate from simulation.** The client world (PixiJS, `client/src/world`) only draws world state; movement uses `shared/src/physics` for prediction. React draws every UI panel; the PixiJS canvas draws only the world.
 12. **Generators are deterministic.** Layout and forest functions take every input explicitly (including time) and return the same output for the same input.
-13. **Kiro hooks use shell commands only.** No Agent Prompt hooks. Never run `kiro-cli` from automated tests; use the fake ACP agent.
+13. **Kiro hooks: shell commands for checks, agent prompts for guidance only.** Shell-command hooks report test and lint results. Agent-prompt hooks (v2) may only remind or ask Kiro to do something; they never change game state on their own. Never run `kiro-cli` from automated tests; use the fake ACP agent.
 14. **Assets must be licensed for public redistribution** and listed in `assets/LICENSES.md`. Nothing taken from commercial games. Prefer drawing art in code with the Sprite Forge; the Kiro ghost Familiar is a code-drawn homage to the Kiro mark, which stays a trademark of its owner.
