@@ -21,11 +21,12 @@ import { generateTavernLayout } from "../layout/tavern.ts";
 import { generateWarRoomLayout } from "../layout/warroom.ts";
 import { moveCircle, MOVE, type WalkGrid } from "../physics/movement.ts";
 import { findPath } from "../physics/path.ts";
-import type { AllianceProposal, AreaSnapshot, BridgeAction, BridgePermission, Card, ChatLine, ClientAction, Counts, Directory, DirectoryPerson, DirectoryWarRoom, Hunt, InputMsg, Invite, Knock, Leaderboard, MapCounts, MapPlace, MapRoom, MapView, Notice, Notify, PoolItem, Request, ResponseOf, SummonTarget, WarRoomInfo } from "../protocol.ts";
+import type { AllianceProposal, AreaSnapshot, BridgeAction, BridgePermission, Card, ChatLine, ClientAction, Counts, Directory, DirectoryPerson, DirectoryWarRoom, Hunt, InputMsg, Leaderboard, MapCounts, MapPlace, MapRoom, MapView, Notice, Notify, PoolItem, Request, ResponseOf, SummonTarget, WarRoomInfo } from "../protocol.ts";
 import type { AreaLayout, AreaRef, ClassName, Zone } from "../types.ts";
 import { FamiliarBrain } from "./familiar.ts";
 import { runDemoStep } from "./script.ts";
 import { StreamBoard } from "./stream.ts";
+import { CardBoard } from "./cards.ts";
 import { DiffBoard, type DiffContent } from "./diff.ts";
 import { selectVoicePeers, voicePeersChanged, type VoiceParticipant } from "./voice.ts";
 import { applySeatFacing, faceVelocity, nearestFree, shortTest, stepAlong } from "./util.ts";
@@ -188,9 +189,6 @@ export class RealmSim {
   readonly liches = new Map<string, LichEntity>();
   readonly chatLog = new Map<string, ChatLine[]>();
   notices: Notice[] = [];
-  private invites = new Map<string, { fromId: string; toId: string; until: number }>();
-  private flares = new Map<string, { fromId: string; areaId: string; x: number; y: number; until: number }>();
-  private knocks = new Map<string, { fromId: string; guildId: string; until: number }>();
   private hunts = new Map<string, { endsAt: number; counts: Map<string, number> }>();
   private idSeq = 0;
   private forestEpoch = 0;
@@ -231,6 +229,8 @@ export class RealmSim {
   readonly streams = new StreamBoard(this);
   /** Diff_Views (Requirement 33): one per Crypt Room, in memory only. */
   readonly diffs = new DiffBoard(this);
+  /** Join_Cards (Requirement 42): invites, flares, and knocks, in memory only. */
+  readonly cards = new CardBoard(this);
   /** When voice pairs are next recomputed (simulation seconds). */
   private nextVoice = 0;
 
@@ -335,21 +335,10 @@ export class RealmSim {
     }
   }
 
-  /** Expiring invites, flares, knocks, and hunts; Forest epochs. */
+  /** Lapsing Join_Cards and hunts; Forest epochs. */
   private tickSocial(): void {
     const t = this.time;
-    for (const [id, inv] of this.invites)
-      if (inv.until < t) {
-        this.invites.delete(id);
-        this.notify(inv.toId, { kind: "invite", invite: null });
-      }
-    for (const [id, f] of this.flares) if (f.until < t) this.flares.delete(id);
-    for (const [id, k] of this.knocks)
-      if (k.until < t) {
-        this.knocks.delete(id);
-        for (const q of this.players.values()) if (q.guilds.includes(k.guildId)) this.notify(q.id, { kind: "knock", knock: null });
-        this.notify(k.fromId, { kind: "toast", text: `Nobody answered at the ${this.guildOf(k.guildId)?.name ?? ""} Foyer.`, icon: "door" });
-      }
+    this.cards.tick();
     for (const [g, h] of this.hunts) if (h.endsAt <= t) this.endHunt(g);
     for (const [id, until] of this.npcBuffs)
       if (until <= t) {
@@ -918,6 +907,7 @@ export class RealmSim {
       this.setAccess(existing.id, { guilds, readable: input.readable ?? guilds.flatMap((g) => this.guildOf(g)?.repos ?? []), guild: input.guild, ...(input.guildmasterOf ? { guildmasterOf: input.guildmasterOf } : {}) });
       // The new connection hasn't seen its Room's Diff_View yet.
       this.diffs.resend(existing.id);
+      this.cards.resend(existing);
       return existing;
     }
     const guilds = input.guilds ?? (input.guild ? [input.guild] : []);
@@ -988,6 +978,7 @@ export class RealmSim {
     this.streams.leave(id);
     // So does the Diff_View they opened (Requirement 33.4).
     this.diffs.leave(id);
+    this.cards.leave(id);
     // Nothing of a busy time outlives the visit (Requirement 36.5).
     p.busyUntil = 0;
     const a = this.areas.get(p.areaId);
@@ -1022,7 +1013,7 @@ export class RealmSim {
   }
 
   /** Where someone is, as one viewer may know it: a Hall of a Guild the viewer can't see isn't named. */
-  private placeFor(viewer: SimPlayer, areaId: string | undefined, facts: AccessFacts = this.facts(viewer)): string {
+  placeFor(viewer: SimPlayer, areaId: string | undefined, facts: AccessFacts = this.facts(viewer)): string {
     if (areaId?.startsWith("hall:") && !canSeeGuild(facts, areaId.slice(5))) return "in a Guild Hall";
     return this.placeName(areaId);
   }
@@ -1121,7 +1112,7 @@ export class RealmSim {
   private knock(p: SimPlayer, guildId: string): void {
     const g = this.guildOf(guildId)!;
     if (!this.world.isDemo) {
-      this.realKnock(p, guildId);
+      this.cards.knock(p, guildId);
       return;
     }
     const answerer = this.world.people.find((x) => x.guild === guildId && x.guildmaster) ?? this.world.people.find((x) => x.guild === guildId);
@@ -1788,111 +1779,24 @@ export class RealmSim {
     return `${prefix}${++this.idSeq}`;
   }
 
-  private placeNear(p: SimPlayer, areaId: string, x: number, y: number): boolean {
+  /**
+   * Put a Player beside a spot in another Area, if `canEnter` lets them in at this moment.
+   * Someone visiting another Guild's Hall arrives in its Foyer, never past the velvet rope.
+   */
+  placeNear(p: SimPlayer, areaId: string, x: number, y: number): boolean {
     const [kind, key] = areaId.split(":") as [AreaRef["kind"], string];
     const member = kind !== "hall" || p.guilds.includes(key);
-    if (kind !== "tavern" && !canEnter(this.facts(p), { kind, id: key, foyer: !member })) {
+    if (!this.hasArea(areaId) || !canEnter(this.facts(p), { kind, id: key, foyer: !member })) {
       this.notify(p.id, { kind: "toast", text: "You can't go there: GitHub doesn't give you access.", icon: "door" });
       return false;
     }
     const a = this.area(areaId);
     const grid = !member && a.visitorGrid ? a.visitorGrid : a.layout;
-    const spot = nearestFree(grid, x + 1, y + 0.5);
+    const foyer = member ? undefined : a.layout.zones.find((z) => z.kind === "foyer");
+    const inFoyer = !foyer || (x >= foyer.i && x < foyer.i + foyer.w && y >= foyer.j && y < foyer.j + foyer.d);
+    const spot = inFoyer ? nearestFree(grid, x + 1, y + 0.5) : (a.layout.arrivals["from:foyer"] ?? a.layout.spawn);
     this.place(p, areaId, "from:waystone", !member, spot);
     return true;
-  }
-
-  private invite(p: SimPlayer, toId: string): void {
-    const to = this.players.get(toId);
-    if (!to || to.id === p.id) {
-      this.notify(p.id, { kind: "toast", text: "Invites go to people who are online.", icon: "chat" });
-      return;
-    }
-    if (to.sealed) {
-      this.notify(p.id, { kind: "toast", text: `${to.name} is in a Sealed Chamber. Try later.`, icon: "chat" });
-      return;
-    }
-    const id = this.newId("inv");
-    this.invites.set(id, { fromId: p.id, toId, until: this.time + CONFIG.inviteTtlMs / 1000 });
-    const invite: Invite = { id, fromId: p.id, fromName: p.name, place: this.placeFor(to, p.areaId) };
-    this.notify(toId, { kind: "invite", invite });
-    this.notify(p.id, { kind: "toast", text: `Invite sent to ${to.name}`, icon: "chat" });
-  }
-
-  private answerInvite(p: SimPlayer, inviteId: string, accept: boolean): void {
-    const inv = this.invites.get(inviteId);
-    this.notify(p.id, { kind: "invite", invite: null });
-    if (!inv || inv.toId !== p.id) return;
-    this.invites.delete(inviteId);
-    const from = this.players.get(inv.fromId);
-    if (!from) return;
-    if (!accept) {
-      this.notify(from.id, { kind: "toast", text: `${p.name} can't come right now.`, icon: "chat" });
-      return;
-    }
-    const me = this.areas.get(from.areaId)?.entities.get(from.id);
-    if (me && this.placeNear(p, from.areaId, me.x, me.y)) this.notify(from.id, { kind: "toast", text: `${p.name} joined you.`, icon: "star" });
-  }
-
-  private flare(p: SimPlayer): void {
-    const me = this.areas.get(p.areaId)?.entities.get(p.id);
-    if (!me || !p.guild) return;
-    const id = this.newId("flare");
-    this.flares.set(id, { fromId: p.id, areaId: p.areaId, x: me.x, y: me.y, until: this.time + CONFIG.flareTtlMs / 1000 });
-    let sent = 0;
-    for (const q of this.players.values()) {
-      if (q.id === p.id || q.sealed || !q.guilds.includes(p.guild)) continue;
-      const flare: Invite = { id, fromId: p.id, fromName: p.name, place: this.placeFor(q, p.areaId) };
-      this.notify(q.id, { kind: "flare", flare });
-      sent++;
-    }
-    this.areaFx(p.areaId, "sparkle", me.x, me.y, "Signal Flare!");
-    this.notify(p.id, { kind: "toast", text: sent ? `Signal Flare sent to ${sent} Guild member${sent === 1 ? "" : "s"}.` : "Signal Flare fired, but nobody from your Guild is online.", icon: "flag" });
-  }
-
-  private goToFlare(p: SimPlayer, flareId: string): void {
-    const f = this.flares.get(flareId);
-    this.notify(p.id, { kind: "flare", flare: null });
-    if (!f || f.until < this.time) {
-      this.notify(p.id, { kind: "toast", text: "That flare has burned out.", icon: "flag" });
-      return;
-    }
-    if (this.placeNear(p, f.areaId, f.x, f.y)) {
-      const from = this.players.get(f.fromId);
-      if (from) this.notify(from.id, { kind: "toast", text: `${p.name} answered your Signal Flare.`, icon: "star" });
-    }
-  }
-
-  /** A real knock: online members of the Guild answer (Requirement 13.3). */
-  private realKnock(p: SimPlayer, guildId: string): void {
-    const g = this.guildOf(guildId)!;
-    const id = this.newId("knock");
-    const members = [...this.players.values()].filter((q) => q.guilds.includes(guildId) && !q.sealed);
-    if (members.length === 0) {
-      this.notify(p.id, { kind: "toast", text: `You knock on the ${g.name} Guild's door, but nobody from ${g.name} is online.`, icon: "door" });
-      return;
-    }
-    this.knocks.set(id, { fromId: p.id, guildId, until: this.time + CONFIG.knockTimeoutMs / 1000 });
-    const knock: Knock = { id, fromId: p.id, fromName: p.name, guildName: g.name };
-    for (const q of members) this.notify(q.id, { kind: "knock", knock });
-    this.notify(p.id, { kind: "toast", text: `You knock on the ${g.name} Guild's door…`, icon: "door" });
-  }
-
-  private answerKnock(p: SimPlayer, knockId: string, accept: boolean): void {
-    const k = this.knocks.get(knockId);
-    if (!k || !p.guilds.includes(k.guildId)) return;
-    this.knocks.delete(knockId);
-    for (const q of this.players.values()) if (q.guilds.includes(k.guildId)) this.notify(q.id, { kind: "knock", knock: null });
-    const from = this.players.get(k.fromId);
-    if (!from) return;
-    const g = this.guildOf(k.guildId)!;
-    if (!accept) {
-      this.notify(from.id, { kind: "toast", text: `The ${g.name} Guild can't take visitors right now.`, icon: "door" });
-      return;
-    }
-    from.admitted.add(k.guildId);
-    this.notify(from.id, { kind: "toast", text: `${p.name} answered your knock. Welcome to the ${g.name} Foyer!`, icon: "door" });
-    this.travel(from, { kind: "hall", id: k.guildId }, { visitor: true });
   }
 
   /** Change a Table's topic sign; any Guild member may (Requirement 12.4). */
@@ -2467,6 +2371,7 @@ export class RealmSim {
         if (action.sealed !== undefined && action.sealed !== p.sealed) {
           p.sealed = action.sealed;
           me.sealed = p.sealed || undefined;
+          if (p.sealed) this.cards.sealed(p);
           if (p.sealed && p.encounterWith) {
             p.encounterWith = undefined;
             this.notify(p.id, { kind: "encounter", encounter: null });
@@ -2479,19 +2384,13 @@ export class RealmSim {
         this.setTopic(p, a, action.zoneId, action.topic);
         break;
       case "invite":
-        this.invite(p, action.id);
-        break;
-      case "invite:answer":
-        this.answerInvite(p, action.inviteId, action.accept);
+        this.cards.invite(p, action.id);
         break;
       case "flare":
-        this.flare(p);
+        this.cards.flare(p);
         break;
-      case "flare:go":
-        this.goToFlare(p, action.flareId);
-        break;
-      case "knock:answer":
-        this.answerKnock(p, action.knockId, action.accept);
+      case "card:answer":
+        this.cards.answer(p, action.cardId, action.accept);
         break;
       case "alliance:propose":
         this.propose(p, action.guildId, action.name, action.label);

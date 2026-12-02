@@ -52,19 +52,19 @@ export interface ChatLine {
   tone: "person" | "familiar" | "system";
 }
 
-export interface Invite {
-  id: string;
-  fromId: string;
-  fromName: string;
-  /** Where the inviter is, e.g. "in the Tavern". */
-  place: string;
-}
+/** What a Join_Card asks. `invite`: come to me; `flare`: my Guild needs help here; `knock`: let me into your Foyer. */
+export type CardKind = "invite" | "flare" | "knock";
 
-export interface Knock {
+/** A request to be somewhere together (Requirement 42): the one prompt for all of them. */
+export interface JoinCard {
   id: string;
+  kind: CardKind;
   fromId: string;
   fromName: string;
-  guildName: string;
+  cls: ClassName;
+  appearance: Appearance;
+  /** Where, as this receiver may know it, e.g. "in the Tavern". */
+  place: string;
 }
 
 /** A manual Alliance proposed to a Guild, shown to that Guild's Guildmasters (Requirement 31.1). */
@@ -224,9 +224,9 @@ export type Notify =
   | { kind: "self"; hp?: number; xp?: number; claimed?: string[]; sealed?: boolean; leaderboard?: boolean }
   /** The last messages of a channel, sent when the Player joins it. */
   | { kind: "history"; channel: string; lines: ChatLine[] }
-  | { kind: "invite"; invite: Invite | null }
-  | { kind: "flare"; flare: Invite | null }
-  | { kind: "knock"; knock: Knock | null }
+  /** A Join_Card to show (Requirement 42), or one to take off the screen (answered, lapsed, or withdrawn). */
+  | { kind: "card"; card: JoinCard }
+  | { kind: "card"; card: null; id: string }
   /** An Alliance proposal for a Guild this Player leads, or null when none is open (Requirement 31.1). */
   | { kind: "alliance"; proposal: AllianceProposal | null }
   | { kind: "topic"; zoneId: string; topic: string }
@@ -292,10 +292,9 @@ export type ClientAction =
   | { type: "settings"; encounters?: boolean; sealed?: boolean; hideLocation?: boolean; status?: string; timeZone?: string; leaderboard?: boolean; busy?: { until: number } | null }
   | { type: "topic"; zoneId: string; topic: string }
   | { type: "invite"; id: string }
-  | { type: "invite:answer"; inviteId: string; accept: boolean }
   | { type: "flare" }
-  | { type: "flare:go"; flareId: string }
-  | { type: "knock:answer"; knockId: string; accept: boolean }
+  /** Answer a Join_Card: an invite, a flare, or a knock. */
+  | { type: "card:answer"; cardId: string; accept: boolean }
   /** Manual Alliances (Requirement 31): Guildmasters only; the host checks again. */
   | { type: "alliance:propose"; guildId: string; name: string; label?: string }
   | { type: "alliance:answer"; allianceId: string; accept: boolean }

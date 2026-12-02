@@ -47,7 +47,7 @@ integration tests skip themselves until Phase 5.
   - _Requirements: 38.1–38.3_
 - [x] 1.6 `[Claude]` Clear navigation: HUD names and groups, "Map" button, leave-to-title in Settings, door and portal signposts, hide guest dead ends [P0]
   - _Requirements: 39.1–39.4_
-- [ ] 1.7 `[Claude]` One Join_Card: `cards` on the Server side of `RealmSim`, `card` notification, `JoinCard.tsx` with a queue; invites, flares, and knocks moved onto it [P0]
+- [x] 1.7 `[Claude]` One Join_Card: `cards` on the Server side of `RealmSim`, `card` notification, `JoinCard.tsx` with a queue; invites, flares, and knocks moved onto it [P0]
   - _Requirements: 42.1–42.4_
 - [ ] 1.8 `[Claude]` Ask to join: `join:ask` action, from the People tab and Adventurer_Cards [P0]
   - _Requirements: 40.1–40.4_

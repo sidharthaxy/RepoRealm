@@ -130,8 +130,8 @@ describe("secret Guilds stay hidden", () => {
   it("an invite from a secret Guild's Hall doesn't name the Hall", () => {
     const s = sim();
     s.act("n", { type: "invite", id: "w" });
-    const invite = notes(s.drain(), "w").find((x) => x.kind === "invite") as Extract<Notify, { kind: "invite" }> | undefined;
-    expect(invite?.invite).toMatchObject({ fromName: "Nox", place: "in a Guild Hall" });
+    const invite = notes(s.drain(), "w").find((x) => x.kind === "card") as Extract<Notify, { kind: "card" }> | undefined;
+    expect(invite?.card).toMatchObject({ fromName: "Nox", place: "in a Guild Hall" });
   });
 
   it("Adventurer_Cards redact a Guild the viewer can't see, with its trophies", () => {

@@ -22,7 +22,7 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked · ✂️
 
 ## Now
 
-- **Next `[Claude]` task:** 1.7 One Join_Card
+- **Next `[Claude]` task:** 1.8 Ask to join
 - **Working on:** —
 - **Blocked by:** —
 
@@ -148,3 +148,4 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 3 Dec, 03:43 | 1.4 | Guilds & People tab replaces the Waystone Directory panel (T opens it); search waits for a pause in typing | (this commit) |
 | 3 Dec, 03:45 | 1.5 | Room_Map: Rooms by health, markers, exit, you; click or Enter to walk there; checked offline | (this commit) |
 | 3 Dec, 03:48 | 1.6 | Map button, HUD names and groups, leave-to-title in Settings, signposts at every door/Portal/exit, guest voice and Google rows hidden; checked offline | (this commit) |
+| 3 Dec, 03:51 | 1.7 | One Join_Card: `sim/cards.ts`, `card` notification, `card:answer`, client queue with Y/N; invites, flares, knocks moved; visitors brought by a card land in the Foyer | (this commit) |

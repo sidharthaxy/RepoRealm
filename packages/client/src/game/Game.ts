@@ -32,6 +32,7 @@ import type { SourceStatus, WorldSource } from "../net/source.ts";
 import { useUi } from "../store/ui.ts";
 import type { WorldState } from "../world/model.ts";
 import type { IsoRenderer } from "../world/renderer.ts";
+import { addCard, removeCard } from "../ui/joinCards.ts";
 import { Input } from "./input.ts";
 import { describePrompt, type Interaction } from "./interact.ts";
 import { buildReplayState, type ReplayView } from "./replay.ts";
@@ -154,7 +155,7 @@ export class Game {
     this.state = blankState();
     this.entry = entry;
     this.replay = null;
-    ui().set({ chat: [], toasts: [], claimed: [], permission: null, encounter: null, panel: null, history: null, replaying: false });
+    ui().set({ chat: [], toasts: [], claimed: [], cards: [], permission: null, encounter: null, panel: null, history: null, replaying: false });
     resetStreams();
     voice.reset();
     voice.bind({
@@ -396,14 +397,8 @@ export class Game {
         for (const l of n.lines) s.say({ channel: n.channel, from: l.from, body: l.body, tone: l.tone });
         break;
       }
-      case "invite":
-        s.set({ invite: n.invite });
-        break;
-      case "flare":
-        s.set({ flare: n.flare });
-        break;
-      case "knock":
-        s.set({ knock: n.knock });
+      case "card":
+        s.set({ cards: n.card ? addCard(s.cards, n.card) : removeCard(s.cards, n.id) });
         break;
       case "alliance":
         s.set({ alliance: n.proposal });

@@ -8,7 +8,9 @@ import { IsoRenderer } from "../world/renderer.ts";
 import { AlmanacPanel } from "./Almanac.tsx";
 import { HistoryPanel, stepHistory } from "./History.tsx";
 import { ActionBar, AreaBanner, Counters, Prompt, RoomLabel, Toasts, TopLeft } from "./Hud.tsx";
-import { HallLinks, HuntBanner, LeaderboardPanel, NoticesPanel, SeatBar, SocialPrompts, TopicPanel, TrophiesPanel } from "./Social.tsx";
+import { HallLinks, HuntBanner, LeaderboardPanel, NoticesPanel, SeatBar, TopicPanel, TrophiesPanel } from "./Social.tsx";
+import { answerCard, JoinCards } from "./JoinCard.tsx";
+import { cardKey } from "./joinCards.ts";
 import { tabKey } from "./mapModel.ts";
 import { StreamOffer, StreamWindow } from "./Stream.tsx";
 import { voiceKey } from "./Voice.tsx";
@@ -103,6 +105,12 @@ export function WorldView() {
       if (tab) {
         e.preventDefault();
         if (!e.repeat) s.set({ panel: tab === "open" ? { kind: "map", tab: "realm" } : null });
+        return;
+      }
+      // Y and N answer the Join_Card on screen (Requirement 42.2); a permission prompt comes first.
+      const answer = e.repeat ? null : cardKey(k, s.cards, !!s.permission, e.ctrlKey || e.metaKey || e.altKey);
+      if (answer) {
+        answerCard(answer.card, answer.accept);
         return;
       }
       // The History_Slider (Requirement 34): only its own keys while a memory is on screen.
@@ -227,7 +235,6 @@ export function WorldView() {
           <Prompt />
           <EncounterPrompt />
           <PermissionPrompt />
-          <SocialPrompts />
           <StreamOffer />
           <StreamWindow />
           <DiffWindow />
@@ -253,6 +260,7 @@ export function WorldView() {
           {panel?.kind === "leaderboard" && <LeaderboardPanel guildId={panel.guildId} />}
           {panel?.kind === "topic" && <TopicPanel zoneId={panel.zoneId} />}
           {panel?.kind === "almanac" && <AlmanacPanel />}
+          <JoinCards />
           {panel?.kind === "file" && <FilePanel repo={panel.repo} path={panel.path} prop={panel.prop} />}
         </div>
       )}

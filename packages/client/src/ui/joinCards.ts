@@ -1,0 +1,33 @@
+import type { CardKind, JoinCard } from "@reporealm/shared";
+
+/** The Join_Card queue and words without React (Requirement 42). */
+
+/** A new card joins the end of the queue; one sent again (a reconnect) keeps its place. */
+export function addCard(queue: readonly JoinCard[], card: JoinCard): JoinCard[] {
+  const k = queue.findIndex((c) => c.id === card.id);
+  return k < 0 ? [...queue, card] : queue.map((c, i) => (i === k ? card : c));
+}
+
+export function removeCard(queue: readonly JoinCard[], id: string): JoinCard[] {
+  return queue.filter((c) => c.id !== id);
+}
+
+/** The line saying what kind of request it is. */
+const TITLE: Record<CardKind, string> = { invite: "Invite", flare: "Signal Flare", knock: "Knock at your door" };
+const YES: Record<CardKind, string> = { invite: "Accept", flare: "Accept", knock: "Accept" };
+
+export function cardWords(c: JoinCard): { title: string; text: string; yes: string; no: string } {
+  const text: Record<CardKind, string> = {
+    invite: `${c.fromName} invites you to join them ${c.place}.`,
+    flare: `${c.fromName} needs a hand ${c.place}.`,
+    knock: `${c.fromName} is ${c.place} and would like to come in.`,
+  };
+  return { title: TITLE[c.kind], text: text[c.kind], yes: YES[c.kind], no: "Not now" };
+}
+
+/** Y and N answer the card on screen, unless a permission prompt needs them or the Player is typing. */
+export function cardKey(key: string, queue: readonly JoinCard[], permissionOpen: boolean, modifier: boolean): { card: JoinCard; accept: boolean } | null {
+  const card = queue[0];
+  if (!card || permissionOpen || modifier || (key !== "y" && key !== "n")) return null;
+  return { card, accept: key === "y" };
+}
