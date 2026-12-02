@@ -15,8 +15,9 @@ function useVoiceAllowed(): boolean {
   return entry?.kind === "player" && connection !== "offline";
 }
 
-/** V: join voice, then mute and unmute. */
+/** V: join voice, then mute and unmute. Nothing for Guests, who have no voice. */
 export function voiceKey(): void {
+  if (useUi.getState().entry?.kind !== "player") return;
   if (voice.joined) voice.toggleMute();
   else void voice.join();
 }
@@ -27,9 +28,11 @@ export function VoiceButton() {
   const allowed = useVoiceAllowed();
   const on = v.status === "on";
   const silent = on && (v.muted || sealed);
-  const label = !allowed ? "Voice is for signed-in Players" : v.status === "joining" ? "Joining voice…" : !on ? "Join voice (V)" : sealed ? "Sealed Chamber: your microphone is off" : v.muted ? "Unmute microphone (V)" : "Mute microphone (V)";
+  // Guests don't see controls they can't use (Requirement 39.4).
+  if (!allowed) return null;
+  const label = v.status === "joining" ? "Joining voice…" : !on ? "Join voice (V)" : sealed ? "Sealed Chamber: your microphone is off" : v.muted ? "Unmute microphone (V)" : "Mute microphone (V)";
   return (
-    <div className="relative">
+    <div className="hud-named">
       {on && (
         <button type="button" onClick={() => voice.leave()} className="btn btn-crimson absolute -top-7 left-1/2 h-6 -translate-x-1/2 !px-1.5 !py-0" title="Leave voice and release the microphone" aria-label="Leave voice">
           <span className="ink-text-sm font-pixel text-[9px] text-parch-100">LEAVE</span>
@@ -40,8 +43,7 @@ export function VoiceButton() {
         onClick={voiceKey}
         aria-pressed={on ? !silent : false}
         aria-label={label}
-        title={label}
-        className={`btn ${on && !silent ? "btn-spirit" : "btn-wood"} flex h-auto flex-col items-center !px-1 py-1 ${allowed ? "" : "opacity-60"}`}
+        className={`btn ${on && !silent ? "btn-spirit" : "btn-wood"} flex h-auto flex-col items-center !px-1 py-1`}
         style={{ width: "calc(22 * var(--px))" }}
       >
         <span className="flex flex-col items-center gap-1">
@@ -49,6 +51,9 @@ export function VoiceButton() {
           <span className="ink-text-sm font-pixel text-[9px] text-parch-100">{on ? `V·${v.peers.length}` : "V"}</span>
         </span>
       </button>
+      <span className="hud-name" aria-hidden>
+        {label}
+      </span>
     </div>
   );
 }
@@ -69,9 +74,9 @@ export function VoiceSettings() {
       live = false;
     };
   }, [on]);
-  const status = !allowed
-    ? "Voice is for signed-in Players."
-    : v.status === "joining"
+  if (!allowed) return null;
+  const status =
+    v.status === "joining"
       ? "Waiting for microphone permission…"
       : on
         ? sealed
@@ -89,7 +94,7 @@ export function VoiceSettings() {
           <div className="flex-1 text-[13px] text-parch-700" role="status">
             {status}
           </div>
-          {allowed && (on ? <Btn tone="crimson" onClick={() => voice.leave()}>Leave voice</Btn> : <Btn tone="spirit" disabled={v.status === "joining"} onClick={() => void voice.join()} hint="V">Join voice</Btn>)}
+          {on ? <Btn tone="crimson" onClick={() => voice.leave()}>Leave voice</Btn> : <Btn tone="spirit" disabled={v.status === "joining"} onClick={() => void voice.join()} hint="V">Join voice</Btn>}
         </div>
         {on && (
           <>

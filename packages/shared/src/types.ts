@@ -137,6 +137,8 @@ export interface Prop {
   color?: string;
   /** The Table zone a topic sign belongs to. */
   zone?: string;
+  /** A signpost: the door, Portal, or exit zone whose destination its label names, always readable (Requirement 39.3). */
+  signpost?: string;
   /** Crypt Room id this prop belongs to (torches use it for Room health). */
   room?: string;
   /** The repository file a Pillar or Gravestone stands for (Diff_View "Latest change"). */

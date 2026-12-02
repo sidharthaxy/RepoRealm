@@ -338,23 +338,14 @@ export class IsoRenderer {
       }
     }
 
-    // Static world labels: topic signs, Room signs, portals, doors.
+    // Static world labels: topic signs and Room signs (as you come near), signposts at doors, Portals, and exits (always).
     for (const p of layout.props) {
       if (p.kind === "sign" && p.label) {
         const [x, y] = p.facing ? [isoX(p.i + 0.5, p.j + 1), isoY(p.i + 0.5, p.j + 1, 32)] : [isoX(p.i + 0.5, p.j + 0.5), isoY(p.i + 0.5, p.j + 0.5, 30)];
-        this.addStaticLabel(p.label, x, y, p.facing ? hex("#ffd870") : P.glint, { x: p.i + 0.5, y: p.j + 0.5, r: p.facing ? 7 : 3.5 });
+        if (p.signpost) this.addStaticLabel(p.label, x, y, p.signpost.startsWith("portal-") ? hex("#9ad8ff") : hex("#ffd870"));
+        else this.addStaticLabel(p.label, x, y, p.facing ? hex("#ffd870") : P.glint, { x: p.i + 0.5, y: p.j + 0.5, r: p.facing ? 7 : 3.5 });
       }
-      if (p.kind === "archway" && p.label) this.addStaticLabel(p.label, isoX(p.i + 1, p.j + 1), isoY(p.i + 1, p.j + 1, 40), hex("#ffd870"), { x: p.i + 1, y: p.j + 1, r: 7 });
     }
-    for (const wall of layout.backWalls)
-      for (const d of wall.decor) {
-        if (!d.label) continue;
-        const mid = d.at + d.width / 2;
-        const [wi, wj] = wall.side === "j0" ? [mid, 0] : [0, mid];
-        // Door and portal names fade in as you approach, so they never crowd the HUD.
-        const nearPt = wall.side === "j0" ? { x: mid, y: 1.5, r: 7 } : { x: 1.5, y: mid, r: 7 };
-        this.addStaticLabel(d.label, isoX(wi, wj), isoY(wi, wj, d.z1 + 6), d.kind === "portal" ? hex("#9ad8ff") : hex("#ffd870"), nearPt);
-      }
 
     // Fog.
     const fogCount = layout.theme === "forest" ? 26 : layout.theme === "crypt" ? 0 : 0;
@@ -1071,8 +1062,12 @@ export class IsoRenderer {
     this.drawWalkMarker(state, wx, wy);
 
     // Labels follow the world offset.
+    const titleBand = (96 - this.view.y) / this.zoom;
     for (const l of this.staticLabels) {
-      l.s.position.set(Math.round(l.x + this.world.x), Math.round(l.y + this.world.y));
+      let y = l.y + this.world.y;
+      // A signpost's name (always shown) dips below the Area title instead of running through it.
+      if (!l.near && y < titleBand && y > titleBand - 60) y = titleBand;
+      l.s.position.set(Math.round(l.x + this.world.x), Math.round(y));
       if (l.near) {
         const vis = !!self && Math.hypot(self.x - l.near.x, self.y - l.near.y) < l.near.r;
         l.s.alpha += ((vis ? 1 : 0) - l.s.alpha) * Math.min(1, dt * 6);

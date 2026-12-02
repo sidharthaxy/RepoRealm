@@ -96,6 +96,11 @@ export class LayoutBuilder {
     return prop;
   }
 
+  /** A signpost beside a door, Portal, or exit, naming where it leads (Requirement 39.3). */
+  signpost(zoneId: string, i: number, j: number, label: string): void {
+    this.prop({ kind: "sign", i, j, label, signpost: zoneId });
+  }
+
   /** A table made of one segment per tile, joined by connect masks, with seats around it. */
   table(
     id: string,

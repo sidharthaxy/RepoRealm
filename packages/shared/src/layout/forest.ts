@@ -133,6 +133,7 @@ export function generateForestLayout(guildId: string): AreaLayout {
   // Gate back to the Guild Hall.
   b.prop({ kind: "archway", i: 0, j: 14, w: 1, d: 2, facing: "+i", label: "Guild Hall", variant: 1 }, { solid: false });
   b.zone({ id: "forest-gate", kind: "exit", i: 0, j: 14, w: 1, d: 2, label: "Back to the Guild Hall", target: { kind: "hall", id: "home" } });
+  b.signpost("forest-gate", 0, 13, "Guild Hall");
   reserve(0, 12, 3, 6);
 
   // Trees: dense at the edges, sparse inside.

@@ -17,10 +17,11 @@ export function levelOf(xp: number): { level: number; pips: number } {
   return { level, pips };
 }
 
+const openMap = () => useUi.getState().set({ panel: { kind: "map", tab: "realm" } });
+
 export function TopLeft() {
   const hp = useUi((s) => s.hp);
   const xp = useUi((s) => s.xp);
-  const areaKind = useUi((s) => s.areaKind);
   const selfId = useUi((s) => s.selfId);
   const selfName = useUi((s) => s.selfName);
   const selfAppearance = useUi((s) => s.selfAppearance);
@@ -28,14 +29,16 @@ export function TopLeft() {
   const { level, pips } = levelOf(xp);
   const hearts = 6;
   const per = 100 / hearts;
-  const back = () => {
-    if (areaKind === "hall") useUi.getState().set({ screen: "title" });
-    else game.act({ type: "travel", to: { kind: "hall", id: "home" } });
-  };
   return (
     <div className="pointer-events-auto absolute left-4 top-4 flex items-start gap-3">
-      <button onClick={back} className="mt-3 cursor-pointer border-0 bg-transparent p-0" aria-label={areaKind === "hall" ? "Back to the title screen" : "Back to your Guild Hall"} title={areaKind === "hall" ? "Title screen" : "Back to your Guild Hall"}>
-        <Icon name="back" size={36} />
+      <button onClick={openMap} className="btn btn-wood mt-1 flex h-auto flex-col items-center !px-1.5 py-1" aria-label="Map (Tab)" title="The Realm Map: go anywhere you can enter (Tab)">
+        <span>
+          <span className="flex flex-col items-center gap-0.5">
+            <Icon name="map" size={30} />
+            <span className="ink-text-sm text-[14px] text-glint">Map</span>
+            <span className="ink-text-sm font-pixel text-[9px] text-parch-100">TAB</span>
+          </span>
+        </span>
       </button>
       <div className="frame frame-wood p-0" style={{ borderWidth: "calc(5 * var(--px))" }}>
         <img src={portraitUrl(selfId || "hero", lookFor(selfAppearance))} alt="Your Adventurer" className="pixel block" style={{ width: "calc(24 * var(--px) * 1.2)", height: "calc(24 * var(--px) * 1.2)" }} />
@@ -202,8 +205,9 @@ const ACTIONS: { key: string; icon: Parameters<typeof Icon>[0]["name"]; label: s
   { key: "F", icon: "familiar", label: "Familiar", run: () => game.act({ type: "summon" }), tone: "spirit" },
   { key: "C", icon: "card", label: "Card", run: () => useUi.getState().set({ panel: { kind: "card", personId: "you" } }) },
   { key: "K", icon: "calendar", label: "Almanac", run: openAlmanac },
-  { key: "Esc", icon: "gear", label: "Settings", run: () => useUi.getState().set({ panel: { kind: "settings" } }) },
 ];
+
+const SETTINGS_ACTION: (typeof ACTIONS)[number] = { key: "Esc", icon: "gear", label: "Settings", run: () => useUi.getState().set({ panel: { kind: "settings" } }) };
 
 /** In a Crypt: the History_Slider (Requirement 34), on H. */
 const HISTORY_ACTION: (typeof ACTIONS)[number] = {
@@ -214,20 +218,37 @@ const HISTORY_ACTION: (typeof ACTIONS)[number] = {
   tone: "moss",
 };
 
+function HudButton({ a }: { a: (typeof ACTIONS)[number] }) {
+  return (
+    <div className="hud-named">
+      <button onClick={a.run} className={`btn btn-${a.tone ?? "wood"} flex h-auto flex-col items-center !px-1 py-1`} style={{ width: "calc(22 * var(--px))" }} aria-label={`${a.label} (${a.key})`}>
+        <span className="flex flex-col items-center gap-1">
+          <Icon name={a.icon} size={26} />
+          <span className="ink-text-sm font-pixel text-[9px] text-parch-100">{a.key}</span>
+        </span>
+      </button>
+      <span className="hud-name" aria-hidden>
+        {a.label}
+      </span>
+    </div>
+  );
+}
+
+/** Things to do, then (apart) the system buttons. Every button shows its name on hover and focus (Requirement 39.1). */
 export function ActionBar() {
   const inCrypt = useUi((s) => s.areaKind === "crypt");
   return (
-    <div className="pointer-events-auto absolute bottom-4 right-4 flex gap-2" role="toolbar" aria-label="Actions">
-      {(inCrypt ? [HISTORY_ACTION, ...ACTIONS] : ACTIONS).map((a) => (
-        <button key={a.key} onClick={a.run} className={`btn btn-${a.tone ?? "wood"} flex h-auto flex-col items-center !px-1 py-1`} style={{ width: "calc(22 * var(--px))" }} title={`${a.label} (${a.key})`} aria-label={`${a.label} (${a.key})`}>
-          <span className="flex flex-col items-center gap-1">
-            <Icon name={a.icon} size={26} />
-            <span className="ink-text-sm font-pixel text-[9px] text-parch-100">{a.key}</span>
-          </span>
-        </button>
-      ))}
-      <VoiceButton />
-      <MuteButton />
+    <div className="pointer-events-auto absolute bottom-4 right-4 flex gap-5" role="toolbar" aria-label="Actions and system">
+      <div className="flex gap-2" role="group" aria-label="Actions">
+        {(inCrypt ? [HISTORY_ACTION, ...ACTIONS] : ACTIONS).map((a) => (
+          <HudButton key={a.key} a={a} />
+        ))}
+        <VoiceButton />
+      </div>
+      <div className="flex gap-2" role="group" aria-label="System">
+        <HudButton a={SETTINGS_ACTION} />
+        <MuteButton named />
+      </div>
     </div>
   );
 }

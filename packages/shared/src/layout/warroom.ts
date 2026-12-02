@@ -58,10 +58,12 @@ export function generateWarRoomLayout(input: WarRoomInput): AreaLayout {
     ],
   });
 
-  // A door back to each Guild_Hall, flanked by jack-o'-lanterns.
+  // A door back to each Guild_Hall, between a jack-o'-lantern and its signpost.
   b.zone({ id: `exit-${ga.id}`, kind: "exit", i: 0, j: 2, w: 1, d: 2, label: `${ga.name} Guild Hall`, target: { kind: "hall", id: ga.id } });
   b.zone({ id: `exit-${gb.id}`, kind: "exit", i: 0, j: 7, w: 1, d: 2, label: `${gb.name} Guild Hall`, target: { kind: "hall", id: gb.id } });
-  for (const j of [1, 4, 6, 9]) b.prop({ kind: "pumpkin", i: 0, j, variant: j % 2 === 0 ? 4 : 3 }, { solid: true });
+  for (const j of [1, 6]) b.prop({ kind: "pumpkin", i: 0, j, variant: j % 2 === 0 ? 4 : 3 }, { solid: true });
+  b.signpost(`exit-${ga.id}`, 0, 4, `${ga.name} Guild Hall`);
+  b.signpost(`exit-${gb.id}`, 0, 9, `${gb.name} Guild Hall`);
   b.prop({ kind: "sconce", i: 0, j: 5.5, facing: "+i" });
   b.prop({ kind: "sconce", i: 0, j: 10.6, facing: "+i" });
   b.prop({ kind: "sconce", i: 4.4, j: 0, facing: "+j" });

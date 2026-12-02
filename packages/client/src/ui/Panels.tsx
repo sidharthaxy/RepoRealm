@@ -442,6 +442,7 @@ export function SettingsPanel() {
   );
   const s = useUi((st) => st.settings);
   const set = useUi((st) => st.setSettings);
+  const player = useUi((st) => st.entry?.kind === "player");
   type Toggle = "reducedEffects" | "encounters" | "shareLocation" | "names" | "guide";
   const row = (label: string, desc: string, key: Toggle) => (
     <label className="mb-2 flex cursor-pointer items-center gap-3 bg-parch-50 px-2 py-2">
@@ -521,7 +522,11 @@ export function SettingsPanel() {
         {row("Name tags", "Show names above characters.", "names")}
         {row("Demo guide", "Show the judges' step-by-step demo panel.", "guide")}
         <div className="mt-2 text-[13px] text-parch-700">
-          Keys: <Kbd>WASD</Kbd> move · <Kbd>E</Kbd> interact · <Kbd>Tab</Kbd> map · <Kbd>T</Kbd> Guilds & people · <Kbd>B</Kbd> Bounty · <Kbd>F</Kbd> Familiar · <Kbd>C</Kbd> card · <Kbd>K</Kbd> Almanac · <Kbd>V</Kbd> voice · <Kbd>Enter</Kbd> chat · <Kbd>+</Kbd>/<Kbd>−</Kbd> zoom
+          Keys: <Kbd>WASD</Kbd> move · <Kbd>E</Kbd> interact · <Kbd>Tab</Kbd> map · <Kbd>T</Kbd> Guilds & people · <Kbd>B</Kbd> Bounty · <Kbd>F</Kbd> Familiar · <Kbd>C</Kbd> card · <Kbd>K</Kbd> Almanac{player && <> · <Kbd>V</Kbd> voice</>} · <Kbd>Enter</Kbd> chat · <Kbd>+</Kbd>/<Kbd>−</Kbd> zoom
+        </div>
+        <div className="mt-3 flex items-center gap-3 bg-parch-50 px-2 py-2">
+          <div className="flex-1 text-[13px] text-parch-700">Leave the world and go back to the title screen.</div>
+          <Btn onClick={() => (close(), useUi.getState().set({ screen: "title" }))}>Leave to title screen</Btn>
         </div>
         </div>
       </Panel>

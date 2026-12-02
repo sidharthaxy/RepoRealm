@@ -80,17 +80,20 @@ export function generateHallLayout(input: HallInput): AreaLayout {
     ],
   });
 
-  // Jack-o'-lanterns flank the Tavern door, the Forest gate, every War_Room door, and every Portal.
-  for (const j of [2, 5, 8, 11]) b.prop({ kind: "pumpkin", i: 0, j, variant: j % 2 === 0 ? 3 : 4 }, { solid: true });
+  // Every way out has a signpost on one side and a jack-o'-lantern on the other.
+  for (const j of [2, 8]) b.prop({ kind: "pumpkin", i: 0, j, variant: j % 2 === 0 ? 3 : 4 }, { solid: true });
   crypts.forEach((_, k) => {
     const i = 2 + k * 4 + 2;
     if (i < W - 1) b.prop({ kind: "pumpkin", i, j: 0, variant: 3 }, { solid: true });
+    b.signpost(`portal-${crypts[k]!.repo}`, i - 3, 0, crypts[k]!.repo);
   });
+  b.signpost("hall-tavern-door", 0, 5, "The Haunted Tavern");
+  b.signpost("hall-forest-gate", 0, 11, "The Haunted Forest");
 
   b.zone({ id: "hall-tavern-door", kind: "door", i: 0, j: 3, w: 1, d: 2, label: "The Haunted Tavern", target: { kind: "tavern", id: "realm" } });
   b.zone({ id: "hall-forest-gate", kind: "door", i: 0, j: 9, w: 1, d: 2, label: "The Haunted Forest", target: { kind: "forest", id: input.guildId } });
   wars.forEach((w, k) => {
-    b.prop({ kind: "pumpkin", i: 0, j: warDoorAt(k) + 2, variant: k % 2 === 0 ? 4 : 3 }, { solid: true });
+    b.signpost(`hall-warroom-${w.id}`, 0, warDoorAt(k) + 2, `War Room: ${w.name}`);
     b.zone({ id: `hall-warroom-${w.id}`, kind: "door", i: 0, j: warDoorAt(k), w: 1, d: 2, label: `War Room: ${w.name}`, target: { kind: "warroom", id: w.id } });
   });
 
