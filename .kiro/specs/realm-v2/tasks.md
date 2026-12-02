@@ -39,7 +39,7 @@ integration tests skip themselves until Phase 5.
 - [ ] 1.2 `[Kiro]` Write the property test for the map [P0]
   - **Property 17: The map never offers what access denies**
   - _Requirements: 37.6, 37.7, 40.1_
-- [ ] 1.3 `[Claude]` `RealmMap.tsx`: Realm tab, "You are here", click to travel, greyed places with reasons; Tab and Esc in `WorldView.tsx`; Waystones open it [P0]
+- [x] 1.3 `[Claude]` `RealmMap.tsx`: Realm tab, "You are here", click to travel, greyed places with reasons; Tab and Esc in `WorldView.tsx`; Waystones open it [P0]
   - _Requirements: 37.1, 37.5, 37.6, 37.7, 37.9_
 - [ ] 1.4 `[Claude]` People tab: move `DirectoryPanel` in (search, Visit Foyer, Knock, Alliances) [P0]
   - _Requirements: 37.8_

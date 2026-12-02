@@ -178,6 +178,7 @@ export type IconName =
   | "gear"
   | "dice"
   | "back"
+  | "map"
   | "chat"
   | "close"
   | "flag"
@@ -324,6 +325,19 @@ export function icon(name: IconName): PixelBuffer {
       break;
     case "back":
       b.poly([[1, 8], [8, 1], [8, 5], [15, 5], [15, 11], [8, 11], [8, 15]], P.glint);
+      b.outline(P.ink);
+      break;
+    case "map":
+      // A folded parchment map with a dotted trail to a red cross.
+      b.rect(1, 3, 14, 11, P.paper[3]!);
+      b.rect(6, 2, 4, 11, P.paper[4]!);
+      b.vline(5, 3, 13, P.paper[1]!);
+      b.vline(10, 2, 13, P.paper[1]!);
+      for (const [x, y] of [[3, 11], [4, 9], [6, 8], [8, 9]] as [number, number][]) b.put(x, y, P.wood[1]!);
+      for (let k = 0; k < 3; k++) {
+        b.put(11 + k, 5 + k, P.crimson[3]!);
+        b.put(13 - k, 5 + k, P.crimson[3]!);
+      }
       b.outline(P.ink);
       break;
     case "chat":

@@ -22,7 +22,7 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked · ✂️
 
 ## Now
 
-- **Next `[Claude]` task:** 1.3 `RealmMap.tsx`
+- **Next `[Claude]` task:** 1.4 People tab
 - **Working on:** —
 - **Blocked by:** —
 
@@ -144,3 +144,4 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 3 Dec, 02:50 | 0.1–0.3 | Branch, rules, v2 spec, progress file | `576a73f` |
 | 3 Dec, 03:30 | 0.3 | Keeper (Req 50, Property 21), task owners (Claude/Kiro/You), keys moved to Phase 5, env checklist, credit plan | (this commit) |
 | 3 Dec, 03:39 | 1.1 | `MapView` request, `mapLayout`, 15 unit tests; baseline recorded; repo-local pnpm | (this commit) |
+| 3 Dec, 03:42 | 1.3 | Realm Map panel (own chunk), Tab/Esc, arrow keys, travel, locked places with reasons, Waystones open it; checked offline | (this commit) |

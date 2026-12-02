@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { openAlmanac, startCalendar } from "../calendar/index.ts";
 import { game } from "../game/Game.ts";
 import { isTyping } from "../game/input.ts";
@@ -9,10 +9,15 @@ import { AlmanacPanel } from "./Almanac.tsx";
 import { HistoryPanel, stepHistory } from "./History.tsx";
 import { ActionBar, AreaBanner, Counters, Prompt, RoomLabel, Toasts, TopLeft } from "./Hud.tsx";
 import { HallLinks, HuntBanner, LeaderboardPanel, NoticesPanel, SeatBar, SocialPrompts, TopicPanel, TrophiesPanel } from "./Social.tsx";
+import { tabKey } from "./mapModel.ts";
 import { StreamOffer, StreamWindow } from "./Stream.tsx";
 import { voiceKey } from "./Voice.tsx";
 import { DiffWindow, FilePanel } from "./Diff.tsx";
 import { BountyPanel, CardPanel, ChatPanel, DemoGuide, DirectoryPanel, EmotePanel, EncounterPrompt, InspectPanel, PermissionPrompt, SettingsPanel } from "./Panels.tsx";
+
+// The Realm_Map loads when it is first opened (and is fetched ahead once the world is running).
+const loadMap = () => import("./RealmMap.tsx");
+const RealmMap = lazy(() => loadMap().then((m) => ({ default: m.RealmMap })));
 
 let renderer: IsoRenderer | null = null;
 
@@ -57,6 +62,13 @@ export function WorldView() {
     };
   }, []);
 
+  // Fetch the map's chunk once the world is up, so the first Tab opens it at once.
+  useEffect(() => {
+    if (!ready) return;
+    const t = window.setTimeout(() => void loadMap(), 2500);
+    return () => window.clearTimeout(t);
+  }, [ready]);
+
   // Presence settings the Server enforces (Requirements 12.2, 13.1).
   useEffect(() => {
     if (ready) game.act({ type: "settings", encounters: settings.encounters, hideLocation: !settings.shareLocation, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
@@ -86,6 +98,13 @@ export function WorldView() {
       if (isTyping(e)) return;
       const s = useUi.getState();
       const k = e.key.toLowerCase();
+      // Tab opens and closes the Realm_Map (Requirement 37.1); Shift+Tab still moves the focus.
+      const tab = s.history ? null : tabKey(e, false, s.panel?.kind ?? null);
+      if (tab) {
+        e.preventDefault();
+        if (!e.repeat) s.set({ panel: tab === "open" ? { kind: "map", tab: "realm" } : null });
+        return;
+      }
       // The History_Slider (Requirement 34): only its own keys while a memory is on screen.
       if (s.history && !s.panel && !(s.permission && (k === "y" || k === "n"))) {
         if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -222,6 +241,11 @@ export function WorldView() {
           {panel?.kind === "inspect" && <InspectPanel id={panel.id} />}
           {panel?.kind === "card" && <CardPanel personId={panel.personId} />}
           {panel?.kind === "directory" && <DirectoryPanel />}
+          {panel?.kind === "map" && (
+            <Suspense fallback={null}>
+              <RealmMap />
+            </Suspense>
+          )}
           {panel?.kind === "bounty" && <BountyPanel />}
           {panel?.kind === "settings" && <SettingsPanel />}
           {panel?.kind === "emotes" && <EmotePanel />}

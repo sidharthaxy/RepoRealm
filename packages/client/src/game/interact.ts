@@ -38,7 +38,7 @@ function entityLabel(e: Entity): string | null {
 function zoneLabel(z: Zone): string | null {
   switch (z.kind) {
     case "waystone":
-      return "Use the Waystone";
+      return "Open the Realm Map";
     case "board":
       return "Read the Bounty Board";
     case "table":
@@ -177,7 +177,7 @@ function runEntity(game: Game, e: Entity): void {
 function runZone(game: Game, z: Zone): void {
   switch (z.kind) {
     case "waystone":
-      ui().set({ panel: { kind: "directory" } });
+      ui().set({ panel: { kind: "map", tab: "realm" } });
       break;
     case "board":
       ui().set({ panel: { kind: "bounty" } });
