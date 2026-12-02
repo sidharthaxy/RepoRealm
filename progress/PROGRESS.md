@@ -24,7 +24,7 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked · ✂️
 
 - **Next `[Claude]` task:** 2.1 Keeper domain (waits for the owner to say "continue")
 - **Working on:** —
-- **Blocked by:** —
+- **Blocked by:** no `kiro-cli` on this Mac (owner's decision, 3 Dec, for now). This blocks only 5.6 (live Familiar recording, Crew job run) as written; no `[Claude]` task needs it.
 
 ## Kiro queue (`[Kiro]` tasks ready to run in Kiro)
 
@@ -126,6 +126,7 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 3 Dec | All keys and accounts at the end (Phase 5) | Owner's choice; build offline first |
 | 3 Dec | Property tests and Kiro-native files are built in Kiro; features in Claude Code; the write-up says so | Honest Kiro story; credits |
 | 3 Dec | Skip TURN (task 41) and real Google OAuth (task 54) | Guests can't use either |
+| 3 Dec | No Kiro CLI on this Mac for now | Owner's choice |
 | 3 Dec | Category stays Frankenstein | Matches the story |
 | 3 Dec | pnpm runs repo-local through corepack; stay on pnpm, not bun | Lockfile, CI, Render, and hooks all use pnpm; owner chose it |
 | 3 Dec | Performance: keep new work fast (lazy chunks, cheap map); no rewrites of existing code | Owner's choice; deadline |
@@ -138,7 +139,7 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 ## Risks
 
 - **Keys at the end** compress Phase 5: push, deploy, live checks, recording, and video all fall on 4 Dec. Start Phase 5 by 2 PM IST even if Phase 3 or 4 is unfinished (cut line in `tasks.md`).
-- **`kiro-cli` missing** would block the live Familiar shot and Crew. Check today.
+- **`kiro-cli` is not installed on the Mac, and the owner is not installing it for now (3 Dec).** It blocks the live Familiar shot and the Crew run in 5.6. `[Kiro]` tasks still need Kiro somewhere (not found on this Mac either); Claude Code does not write them. Never describe a fake-agent run as a live Kiro run in the video or write-up.
 - **Commit author:** set your own git name and email on the Mac before committing.
 
 ## Session log
