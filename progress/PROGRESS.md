@@ -24,6 +24,7 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked · ✂️
 
 - **Next `[Claude]` task:** 5.2 (apply migrations, run database tests), after the owner's 5.1
 - **Working on:** —
+- **Waiting for the owner's decision:** `docs/proposals/company-hierarchy.md` (company admin, projects, project managers, invites). It changes principle 1 and rule 5, so nothing is built until approved. Hold 2.3 (Property 21) until then.
 - **Blocked by:** nothing for `[Claude]` tasks. `[Kiro]` tasks and live Kiro testing run on a **teammate's laptop** (the owner has no Kiro credits and installs no Kiro here). The teammate needs the branch, so the owner pushes `feat/realm-map` by hand before 5.4 (a push only; nothing merges).
 
 ## Kiro queue (`[Kiro]` tasks ready to run in Kiro)
@@ -39,7 +40,7 @@ A task is ready once the `[Claude]` task it depends on is done.
 |---|---|---|
 | 1.2 Property 17 (map) | 1.1 | ✅ ready |
 | 1.10 Property 18 (join and meet) | 1.7, 1.8, 1.9 | ✅ ready |
-| 2.3 Property 21 (Keepers) | 2.1, 2.2 | ✅ ready |
+| 2.3 Property 21 (Keepers) | 2.1, 2.2 | ⏸ hold until the company-hierarchy decision |
 | 2.5 Custom agents | now | ⬜ ready |
 | 2.6 RepoRealm Power | now | ⬜ ready |
 | 2.7 Hooks | 2.4 (`rr note`) | ✅ ready |
