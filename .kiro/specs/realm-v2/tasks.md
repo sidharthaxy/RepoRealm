@@ -36,7 +36,7 @@ integration tests skip themselves until Phase 5.
 
 - [x] 1.1 `[Claude]` `MapView` request in the shared `RealmSim` (places, counts, `enter` from `canEnter`, people, rooms) and `mapLayout` in `shared/src/layout/map.ts`, with unit tests [P0]
   - _Requirements: 37.2–37.7, 38.2_
-- [ ] 1.2 `[Kiro]` Write the property test for the map [P0]
+- [x] 1.2 `[Kiro]` Write the property test for the map [P0]
   - **Property 17: The map never offers what access denies**
   - _Requirements: 37.6, 37.7, 40.1_
 - [x] 1.3 `[Claude]` `RealmMap.tsx`: Realm tab, "You are here", click to travel, greyed places with reasons; Tab and Esc in `WorldView.tsx`; Waystones open it [P0]

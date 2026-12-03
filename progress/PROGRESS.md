@@ -23,7 +23,7 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked · ✂️
 
 ## Now
 
-- **Next `[Claude]` task:** 5.2 (apply migrations, run database tests), after the owner's 5.1
+- **Next `[Claude]` task:** 2.5 Custom agents
 - **Working on:** —
 - **Owner's decisions, 3 Dec 23:30:** Claude Code builds everything, including the `[Kiro]` tasks; the teammate brings the keys and tests on their laptop; Phase 4b (company, projects, teams) is approved.
 - **Blocked by:** nothing for `[Claude]` tasks. `[Kiro]` tasks and live Kiro testing run on a **teammate's laptop** (the owner has no Kiro credits and installs no Kiro here). The teammate needs the branch, so the owner pushes `feat/realm-map` by hand before 5.4 (a push only; nothing merges).
@@ -201,3 +201,4 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 3 Dec, 22:31 | 5.7 | docs/kiro.md rewritten: eight sections by judging question, who built what (v1 Kiro, v2 Claude Code), and [TO FILL] marks for Kiro work not done yet | (this commit) |
 | 3 Dec, 22:32 | 5.8 | README and Devpost text: guest link placeholder, v2 features, how it differs from Gather, Pixel Agents, and CodeCity, Keeper, admin-built Guilds as roadmap, current counts | (this commit) |
 | 3 Dec, 23:40 | 4.5 | Requirements 51–53, Property 22, Phase 4b tasks; principle 1, rule 5, and CLAUDE.md updated by the owner's decision | (this commit) |
+| 3 Dec, 23:22 | 1.2 | Property 17 (map), written by Claude Code: 300 random worlds; a broken Guild filter fails it | (this commit) |
