@@ -3,7 +3,7 @@
 > Update at the end of every task: the status board, "Now", the queues, and one line in the
 > session log. The task list is `.kiro/specs/realm-v2/tasks.md`.
 
-**Branch:** `feat/realm-map` (commit only; the owner pushes in Phase 5)
+**Branch:** `feat/realm-map` (commit only; the owner pushes by hand, now also so the teammate can run the Kiro queue)
 **Deadline:** 5 Dec 2026, 3:30 AM IST (4 Dec, 2:00 PM PT). Target submission: 4 Dec, 10 PM IST.
 **Phase 5 (keys and launch) starts no later than 4 Dec, 2 PM IST.**
 
@@ -13,7 +13,7 @@
 |---|---|---|---|---|
 | 0 | Set-up: rules, spec, progress | P0 | ✅ Done | 3 Dec, 3 AM |
 | 1 | Realm Map, Room Map, clear navigation, Join_Card, Ask to join, Meet | P0 | ✅ Built (1.2 and 1.10 are in the Kiro queue) | 3 Dec, 6 PM |
-| 2 | Keeper, `rr note`; Kiro: agents, Power, hooks, steering | P0 | 🟨 In progress | 3 Dec, 11 PM |
+| 2 | Keeper, `rr note`; Kiro: agents, Power, hooks, steering | P0 | ✅ Built: 2.1, 2.2, 2.4, 2.9 (2.3, 2.5–2.8 are in the Kiro queue, 2.10 in the owner queue) | 3 Dec, 11 PM |
 | 3 | Creatures, wisps, glowing portals, Spookiness, Bestiary, keepers' props | P1 | ⬜ Not started | 4 Dec, 11 AM |
 | 4 | Town Crier, `post_notice`, Crew job | P1 | ⬜ Not started | 4 Dec, 2 PM |
 | 5 | Keys, live checks, push, deploy, recording, write-up, video, submit | P0 | ⬜ Not started | 4 Dec, 10 PM |
@@ -133,6 +133,8 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 3 Dec | Skip TURN (task 41) and real Google OAuth (task 54) | Guests can't use either |
 | 3 Dec | No Kiro CLI on this Mac | Owner's choice |
 | 3 Dec | `[Kiro]` tasks and live Kiro testing (2.10, 5.6) run on a teammate's laptop | The teammate has Kiro credits, the owner has none |
+| 3 Dec | A Keeper must be able to read the repository, whoever CODEOWNERS lists; setting a Keeper also needs `canEnter`; clearing a manual one returns to the default | Property 21; Req 50.1 wins only among readers |
+| 3 Dec | Keepers travel with the Area snapshot, not the layout; layouts carry a per-viewer key | A change redraws a label, not a Crypt; locked Portals differ per viewer |
 | 3 Dec | Category stays Frankenstein | Matches the story |
 | 3 Dec | pnpm runs repo-local through corepack; stay on pnpm, not bun | Lockfile, CI, Render, and hooks all use pnpm; owner chose it |
 | 3 Dec | Performance: keep new work fast (lazy chunks, cheap map); no rewrites of existing code | Owner's choice; deadline |
@@ -143,6 +145,10 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 3 Dec | Map `here` counts leave out Players who hide their location; a Guild's unreadable Crypt shows only "Private repository" with an opaque id | A count of 1 would reveal a hidden Player; matches Property 21 |
 
 ## Risks
+
+- **Haunted Forest creatures are shared by the whole Guild**, so a Guild member GitHub doesn't let read one of its repositories (unusual: teams grant read) could still see that repository's open issue there. Everything else is per viewer (2.2a). Property 21 (2.3) may flag it; say so and it gets a fix task.
+- **2.9 is built from the Kiro docs only.** Whether Kiro V3 lists custom agents as session modes is not documented; check it in the live run (5.6).
+- **Keeper migration `20261203160000_v2_keepers`** has not run on a database yet; it and the 91 skipped database tests run in Phase 5.
 
 - **Keys at the end** compress Phase 5: push, deploy, live checks, recording, and video all fall on 4 Dec. Start Phase 5 by 2 PM IST even if Phase 3 or 4 is unfinished (cut line in `tasks.md`).
 - **Kiro runs only on a teammate's laptop.** The `[Kiro]` queue, the live Familiar shot, and the Crew run (5.6) wait for that laptop and for a pushed branch. If it isn't available by 4 Dec, 2 PM IST, the property tests and agents are the first thing at risk, not the app. Claude Code does not write `[Kiro]` tasks. Never describe a fake-agent run as a live Kiro run in the video or write-up.
