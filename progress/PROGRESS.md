@@ -22,7 +22,7 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked · ✂️
 
 ## Now
 
-- **Next `[Claude]` task:** 5.8 README and Devpost text
+- **Next `[Claude]` task:** 5.2 (apply migrations, run database tests), after the owner's 5.1
 - **Working on:** —
 - **Blocked by:** nothing for `[Claude]` tasks. `[Kiro]` tasks and live Kiro testing run on a **teammate's laptop** (the owner has no Kiro credits and installs no Kiro here). The teammate needs the branch, so the owner pushes `feat/realm-map` by hand before 5.4 (a push only; nothing merges).
 
@@ -195,3 +195,4 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 3 Dec, 22:26 | 4.1 | Digest over stored news (repository, kind, time, no people), `CrierEvent` migration, per-viewer panel with the notice board; checked offline | (this commit) |
 | 3 Dec, 22:27 | 4.3 | MCP `post_notice` tool and route (Zod, 10 an hour per token, membership by `canPostNotice`), creatures and last-24-hour counts in `get_dungeon_state`; route tested without a database | (this commit) |
 | 3 Dec, 22:31 | 5.7 | docs/kiro.md rewritten: eight sections by judging question, who built what (v1 Kiro, v2 Claude Code), and [TO FILL] marks for Kiro work not done yet | (this commit) |
+| 3 Dec, 22:32 | 5.8 | README and Devpost text: guest link placeholder, v2 features, how it differs from Gather, Pixel Agents, and CodeCity, Keeper, admin-built Guilds as roadmap, current counts | (this commit) |

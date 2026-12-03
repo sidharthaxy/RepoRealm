@@ -8,7 +8,7 @@
 
 Your GitHub organization, turned into a haunted pixel-art world. Failing tests rise as Ghosts, a failing pull request summons the Merge Lich, and your Kiro agent works beside you as a Familiar. A **Kiroween 2026** hackathon entry in the **Frankenstein** category.
 
-**Live demo:** coming soon (a guest link, no sign-up). Until then, [run it locally](#-run-it-locally) in two commands.
+**Live demo:** `[APP URL]` (guest link, no sign-up; filled in at deploy). Until then, [run it locally](#-run-it-locally) in two commands.
 
 ![The Haunted Tavern at night: candles lit, the hearth burning, people at the feast table, chat on the left](docs/screenshots/tavern-night.png)
 
@@ -29,7 +29,7 @@ Your GitHub organization, turned into a haunted pixel-art world. Failing tests r
 
 ## Contents
 
-[The story](#-the-story) · [The pitch](#-the-pitch) · [Feature tour](#-feature-tour) · [Principles](#-principles-and-how-the-code-keeps-them) · [Tech stack](#-tech-stack) · [Run it locally](#-run-it-locally) · [CLI, Kiro and MCP](#-the-rr-cli-kiro-and-mcp) · [Testing](#-testing-and-the-16-correctness-properties) · [Built with Kiro](#-built-with-kiro) · [Status](#-status-and-roadmap) · [Licenses](#-licenses-and-credits)
+[The story](#-the-story) · [The pitch](#-the-pitch) · [How it differs](#-how-it-differs) · [Feature tour](#-feature-tour) · [Principles](#-principles-and-how-the-code-keeps-them) · [Tech stack](#-tech-stack) · [Run it locally](#-run-it-locally) · [CLI, Kiro and MCP](#-the-rr-cli-kiro-and-mcp) · [Testing](#-testing-and-the-16-correctness-properties) · [Built with Kiro](#-built-with-kiro) · [Status](#-status-and-roadmap) · [Licenses](#-licenses-and-credits)
 
 ---
 
@@ -112,8 +112,21 @@ The **Demo guide** panel plays these moments in the guest Demo Realm, one button
 
 6. **Walk through the Tavern door.** Bump into someone, swap Adventurer Cards (**C**), and high-five (**4**).
 7. **Roll the Dice in the Haunted Forest.** Open the Bounty Board (**B**) and let Morwen of the Wood pick your next small bug.
+8. **Open the Realm Map.** Press **Tab** to see every place you can go and what haunts it, then travel there.
+9. **Ask to join someone.** They get a Join Card, and nobody moves until they accept.
+10. **Answer a Meet.** Press **Y** to gather at a Spot, or **N** for not now.
 
 ![The Haunted Forest at night, with the path back to the Guild Hall, lanterns, a hut, and Morwen's campfire](docs/screenshots/haunted-forest-night.png)
+
+---
+
+## 🧩 How it differs
+
+| | What it does | What RepoRealm does differently |
+|---|---|---|
+| [**Gather**](https://www.gather.town/) | A virtual office: your avatar walks up to teammates to talk | The place is generated from your GitHub org. Rooms are folders, doors follow GitHub access, and the monsters are your real failing tests and pull requests |
+| [**Pixel Agents**](https://github.com/pablodelucca/pixel-agents) | A VS Code extension that shows your own AI agents as pixel characters in an office | The world is shared by the whole team. Agents and people stand in the same Room, you answer an agent's permission request there, and no agent can change an enemy |
+| [**CodeCity**](https://wettel.github.io/codecity.html) | Research from 2007: code as a 3D city, classes as buildings sized by metrics | It shows live state (tests, issues, PRs, reviews), not just structure, and you share it with other people |
 
 ---
 
@@ -329,17 +342,19 @@ flowchart LR
 
 ### The Sprite Forge
 
-There are no image files in this repo. About 5,500 lines of TypeScript in `packages/client/src/forge` draw every floor tile, wall, prop, character, monster, icon, and UI frame at start-up: a pixel buffer, an isometric box and cylinder rasterizer, material shaders that texture each pixel from world coordinates, wall decals, layered chibi characters with hats and poses, monsters (Ghost, Gremlin, Merge Lich, the Kiro Familiar, forest Creatures, the witch, bats), nine-slice UI frames, and an ink-outline pass. Noise comes from integer hashes, so the art is deterministic and can react to state (lit or unlit pumpkins, an open or sealed Vault). The renderer adds a multiply lightmap for candles, torches, and hearths, then scales by whole numbers so pixels stay crisp. See `design/art-direction.md` for the visual rules.
+There are no image files in this repo. About 7,000 lines of TypeScript in `packages/client/src/forge` draw every floor tile, wall, prop, character, monster, icon, and UI frame at start-up: a pixel buffer, an isometric box and cylinder rasterizer, material shaders that texture each pixel from world coordinates, wall decals, layered chibi characters with hats and poses, monsters (Ghost, Gremlin, Merge Lich, the Headless Horseman, the Mummy, the Banshee, the Kiro Familiar, forest Creatures, the witch, bats), nine-slice UI frames, and an ink-outline pass. Noise comes from integer hashes, so the art is deterministic and can react to state (lit or unlit pumpkins, an open or sealed Vault). The renderer adds a multiply lightmap for candles, torches, and hearths, then scales by whole numbers so pixels stay crisp. See `design/art-direction.md` for the visual rules.
 
 ### Repository layout
 
 ```
 .kiro/
-  specs/repo-realm/      requirements (36), design (16 properties), tasks
-  steering/              product, tech, and architecture rules
+  specs/repo-realm/      v1: requirements (1–36), design (16 properties), tasks
+  specs/realm-v2/        v2: requirements (37–50), design (Properties 17–21), tasks
+  steering/              product, tech, architecture, and workflow rules
   hooks/                 rr test and rr lint on save (shell commands)
   settings/mcp.json      the reporealm MCP server for this workspace
 .github/workflows/       ci.yml, familiar.yml (headless Familiar), keepalive.yml
+CLAUDE.md                rules for Claude Code (v2); progress/PROGRESS.md is its status board
 design/                  tokens.css and art-direction.md
 assets/                  audio/music/ and LICENSES.md
 docs/                    screenshots/, devpost.md, kiro.md
@@ -483,7 +498,7 @@ pnpm lint         # oxlint
 pnpm build
 ```
 
-The suite has **643 tests in 60 files**. Without `TEST_DATABASE_URL`, the database tests are skipped. CI (`.github/workflows/ci.yml`) runs typecheck, lint, tests against a Postgres 18 service, build, and the Playwright smoke test on every push and PR. `.github/workflows/keepalive.yml` pings the deployed server so it doesn't fall asleep (off until the `SERVER_URL` repository variable is set).
+The suite has **843 tests in 84 files**. Without `TEST_DATABASE_URL`, 95 of them (14 files) are skipped and the other 748 run. CI (`.github/workflows/ci.yml`) runs typecheck, lint, tests against a Postgres 18 service, build, and the Playwright smoke test on every push and PR. `.github/workflows/keepalive.yml` pings the deployed server so it doesn't fall asleep (off until the `SERVER_URL` repository variable is set).
 
 The design (`.kiro/specs/repo-realm/design.md`) names 16 correctness properties. Each one is a fast-check property test with at least 100 random runs (300 for Properties 1, 2, and 9).
 
@@ -508,17 +523,19 @@ The design (`.kiro/specs/repo-realm/design.md`) names 16 correctness properties.
 
 (Test paths are under `packages/`.)
 
+v2 (`.kiro/specs/realm-v2/design.md`) adds Properties 17–21: the Realm Map, Join and Meet, creatures, the Town Crier, and Keepers. They are specified and their property tests are still to be written in Kiro; until then the code has unit tests only.
+
 ---
 
 ## 🤖 Built with Kiro
 
-RepoRealm was built spec-first in Kiro. `.kiro/specs/repo-realm/` holds 36 requirements, a design with the 16 properties above, and a task plan in six layers. `.kiro/steering/` gives every session the product, the stack, and 14 architecture rules, and the important rules have tests that enforce them. Kiro's own hooks report its test and lint runs into the world, and Kiro shows up in the world as a Familiar over ACP with the RepoRealm MCP tools. The full story is in [docs/kiro.md](docs/kiro.md), and the Devpost draft is in [docs/devpost.md](docs/devpost.md).
+The first version was built spec-first in Kiro. `.kiro/specs/repo-realm/` holds 36 requirements, a design with the 16 properties above, and a task plan in six layers. `.kiro/steering/` gives every session the product, the stack, and 14 architecture rules, and the important rules have tests that enforce them. Kiro's own hooks report its test and lint runs into the world, and Kiro shows up in the world as a Familiar over ACP with the RepoRealm MCP tools. Version 2 (the Realm Map, Join Cards, Keepers, creatures, the Town Crier) was built with Claude Code from a spec in the same format, `.kiro/specs/realm-v2/`, with its property tests, custom agents, Power, and hooks set aside for Kiro. Who built what, and what isn't done yet, is in [docs/kiro.md](docs/kiro.md), and the Devpost draft is in [docs/devpost.md](docs/devpost.md).
 
 ---
 
 ## 🧭 Status and roadmap
 
-**Built and tested locally** against the fixture GitHub org and a local Postgres: the diorama client and Sprite Forge, the multiplayer server and `RealmSim`, GitHub sign-in and sync, Ghosts, Gremlins, the Merge Lich, spike traps, XP, the social layer, Familiars over ACP (interactive and headless), the MCP server, Terminal Streams, Diff View, History Replay, War Rooms, loot, the leaderboard, voice, music, and the Almanac.
+**Built and tested locally** against the fixture GitHub org and a local Postgres: the diorama client and Sprite Forge, the multiplayer server and `RealmSim`, GitHub sign-in and sync, Ghosts, Gremlins, the Merge Lich, spike traps, XP, the social layer, Familiars over ACP (interactive and headless), the MCP server, Terminal Streams, Diff View, History Replay, War Rooms, loot, the leaderboard, voice, music, and the Almanac. From v2, checked in the offline Demo Realm and by unit tests (its database tests haven't run yet): the Realm Map, Join Cards and Meets, Keepers, the Headless Horseman, Mummy, and Banshee, Spookiness, and the Town Crier.
 
 **Still to do** (Layer 6 in `.kiro/specs/repo-realm/tasks.md`):
 
@@ -528,6 +545,9 @@ RepoRealm was built spec-first in Kiro. `.kiro/specs/repo-realm/` holds 36 requi
 - [ ] A TURN relay for voice across networks
 - [ ] Deploy: Vercel (client), Render (server), Neon (database), plus the guest link and production setup in this README
 - [ ] The demo video (under 3 minutes) and the final Devpost submission
+- [ ] v2: run its three migrations and database tests; Property tests 17–21, custom agents, the Power, and new hooks in Kiro
+
+**Later, not in this entry:** Guilds an admin builds by hand, for orgs whose GitHub teams don't match how people work. Today every Guild is a GitHub team. Such a Guild could arrange Halls and people, but only GitHub would still decide who can read a Crypt.
 
 ---
 
