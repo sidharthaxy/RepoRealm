@@ -206,3 +206,4 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 3 Dec, 23:22 | 3.2 | Property 19 (creatures): 500 random event orders against an independent oracle | (this commit) |
 | 3 Dec, 23:22 | 4.2 | Property 20 (Town Crier): counts exact, no names, same whoever did it | (this commit) |
 | 3 Dec, 23:25 | 2.5 | Agents ghost-hunter, lich-raider, realm-oracle in Kiro's V3 Markdown format (permissions rules), by Claude Code; not run in Kiro yet | (this commit) |
+| 3 Dec, 23:25 | 2.6 | RepoRealm Power in Kiro's current plugin.json format; Requirement 47.1 updated; README install steps | (this commit) |

@@ -475,6 +475,10 @@ pnpm rr familiar --agent "node node_modules/tsx/dist/cli.mjs packages/cli/src/ac
 
 None of the tools can hurt an enemy. Only a real test run does.
 
+### The RepoRealm Power
+
+`powers/reporealm/` is a Kiro Power: the MCP server, two skills (hunting Ghosts, fighting the Merge Lich), and the world's rules. In Kiro's **Powers** panel choose **Add Custom Power**, then **Import power from a folder** and pick `powers/reporealm` in your checkout, or **Import power from a repository URL**. Its MCP path is relative to this repository; in another repository, make the path in `mcp.json` absolute.
+
 ### Headless Familiar in CI
 
 ```bash

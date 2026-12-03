@@ -74,7 +74,7 @@ integration tests skip themselves until Phase 5.
   - _Requirements: 49.3_
 - [x] 2.5 `[Kiro]` Custom agents `.kiro/agents/ghost-hunter.md`, `lich-raider.md`, `realm-oracle.md` with scoped tools and write paths [P0]
   - _Requirements: 48.1, 48.2_
-- [ ] 2.6 `[Kiro]` RepoRealm Power: `powers/reporealm/POWER.md`, `mcp.json`, `steering/`; README install steps [P0]
+- [x] 2.6 `[Kiro]` RepoRealm Power: `powers/reporealm/POWER.md`, `mcp.json`, `steering/`; README install steps [P0]
   - _Requirements: 47.1, 47.2_
 - [ ] 2.7 `[Kiro]` Hooks `guard-domain.json` (Pre Tool Use, agent prompt, narrow matcher), `pbt-after-task.json` (Post Task Execution), `familiar-done.json` (Stop → `rr note`) [P0]
   - _Requirements: 49.1–49.3_

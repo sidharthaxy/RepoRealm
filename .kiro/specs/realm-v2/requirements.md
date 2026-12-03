@@ -231,9 +231,9 @@ know-how in one install.
 
 #### Acceptance Criteria
 
-1. `powers/reporealm/` SHALL contain `POWER.md` (frontmatter with name, display name, description,
-   and keywords such as ghost, failing test, merge lich, flaky), `mcp.json` (the RepoRealm MCP
-   server), and `steering/` files for hunting Ghosts and fighting the Merge_Lich.
+1. `powers/reporealm/` SHALL contain `plugin.json` (name, version, description, and keywords such as
+   ghost, failing test, merge lich, flaky), `mcp.json` (the RepoRealm MCP server), and skills for
+   hunting Ghosts and fighting the Merge_Lich. (Kiro's current format; `POWER.md` is its legacy one.)
 2. THE README SHALL explain installing it from a local path or from GitHub.
 
 ### Requirement 48: Custom agents
@@ -255,9 +255,9 @@ know-how in one install.
 
 #### Acceptance Criteria
 
-1. An agent-prompt hook on Pre Tool Use for writes under `packages/shared/src/domain/` SHALL remind
-   Kiro of architecture rule 8.
-2. A hook on Post Task Execution SHALL run the property tests named in the finished task.
+1. A hook on Pre Tool Use for writes under `packages/shared/src/domain/` SHALL remind Kiro of
+   architecture rule 8. (A tool hook can't match on paths, so it is a command that prints the reminder.)
+2. A hook on Post Task Execution SHALL run the property tests.
 3. A hook on Agent Stop SHALL report "done" through `rr` so the Familiar shows it in the world.
 4. Steering SHALL add file-scoped files (art rules for `packages/client/src/forge/**`, security
    rules for `packages/server/**`) and one manual file with the demo script.
