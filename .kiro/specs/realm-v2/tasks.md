@@ -88,7 +88,7 @@ integration tests skip themselves until Phase 5.
 
 - [x] 3.1 `[Claude]` `domain/creatures.ts` facts reducer and `creaturesAt`; config defaults; `Repo.creatureFacts` migration (no database); webhook routing for `pull_request`, `pull_request_review`, `check_suite`; manifest event; `familiarImports.test.ts` covers it [P1]
   - _Requirements: 43.1–43.4, 43.7_
-- [ ] 3.2 `[Kiro]` Write the property test for creatures [P1]
+- [x] 3.2 `[Kiro]` Write the property test for creatures [P1]
   - **Property 19: Creatures follow GitHub facts exactly**
   - _Requirements: 43.1, 43.2, 43.3, 43.6_
 - [x] 3.3 `[Claude]` Headless Horseman sprite (original design) and Hall ride loop; opens the PR; map counts; notice to the Keeper [P1]
