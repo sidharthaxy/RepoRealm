@@ -209,3 +209,4 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 3 Dec, 23:25 | 2.6 | RepoRealm Power in Kiro's current plugin.json format; Requirement 47.1 updated; README install steps | (this commit) |
 | 3 Dec, 23:25 | 2.7 | Hooks guard-domain (a command: tool hooks can't match paths), pbt-after-task, familiar-done; not fired in Kiro yet | (this commit) |
 | 3 Dec, 23:25 | 2.8 | Scoped steering: forge-art, server-security, demo-script | (this commit) |
+| 3 Dec, 23:25 | 4.4 | Crew job prompt and steps; not run yet | (this commit) |

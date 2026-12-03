@@ -119,7 +119,7 @@ integration tests skip themselves until Phase 5.
   - _Requirements: 46.1, 46.2_
 - [x] 4.3 `[Claude]` MCP `post_notice` tool and Server route (Zod, rate limit, membership), with tests [P1]
   - _Requirements: 46.3_
-- [ ] 4.4 `[Kiro]` `docs/crew/town-crier.md`: the Crew scheduled-job prompt and set-up steps [P1]
+- [x] 4.4 `[Kiro]` `docs/crew/town-crier.md`: the Crew scheduled-job prompt and set-up steps [P1]
   - _Requirements: 46.4_
 
 ### Phase 4b: Company, projects, and teams [P1]
