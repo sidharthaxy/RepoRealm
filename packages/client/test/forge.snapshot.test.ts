@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { generateHallLayout, generateTavernLayout, type AreaLayout, type ClassName, type Facing, type FamiliarPose, type Pose, type Prop, type PropKind, type View } from "@reporealm/shared";
 import { describe, expect, it } from "vitest";
 import { drawCharacter, lookFor, POSE_FRAMES } from "../src/forge/characters.ts";
-import { spikeTrap, wisp } from "../src/forge/fx.ts";
+import { moonShaft, spikeTrap, wisp } from "../src/forge/fx.ts";
 import { bakeBackdrop, BAKED_PROPS } from "../src/forge/ground.ts";
 import { propArt } from "../src/forge/index.ts";
 import { banshee, horseman, HORSEMAN_FRAMES, mummy } from "../src/forge/haunts.ts";
@@ -191,6 +191,7 @@ describe("Sprite Forge monsters", () => {
   it("ghost", () => expect(hashAll(frames(4, ghost))).toMatchSnapshot());
   it("gremlin", () => expect(hashAll(frames(2, gremlin))).toMatchSnapshot());
   it("horseman", () => expect(hashAll(frames(HORSEMAN_FRAMES, horseman))).toMatchSnapshot());
+  it("moonlight", () => expect(hashAll({ z40: () => hashArt(moonShaft(40)) })).toMatchSnapshot());
   it("wisp", () => expect(hashAll(frames(4, wisp))).toMatchSnapshot());
   it("banshee", () => expect(hashAll(frames(4, banshee))).toMatchSnapshot());
   it("mummy", () => expect(hashAll(frames(2, mummy))).toMatchSnapshot());

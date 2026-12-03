@@ -105,7 +105,7 @@ integration tests skip themselves until Phase 5.
   - _Requirements: 44.2, 44.3_
 - [x] 3.9 `[Claude]` Banshee sprite; tense music and green fog while main is red; notice to the Keeper [P2]
   - _Requirements: 43.3, 50.4_
-- [ ] 3.10 `[Claude]` Ambience: moonlight shafts, floor fog, bats, candle flicker, scaled by Spookiness [P2]
+- [x] 3.10 `[Claude]` Ambience: moonlight shafts, floor fog, bats, candle flicker, scaled by Spookiness [P2]
   - _Requirements: 45.1_
 - [ ] 3.11 `[Claude]` Demo Realm: one of each creature; Sprite Forge snapshot hashes for every new sprite [P1]
   - _Requirements: 43.8_

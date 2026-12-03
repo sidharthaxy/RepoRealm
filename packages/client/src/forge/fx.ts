@@ -1,5 +1,5 @@
-import { pick } from "./color.ts";
-import { drawBox } from "./iso.ts";
+import { alpha, pick } from "./color.ts";
+import { drawBox, isoX, isoY } from "./iso.ts";
 import { hash3 } from "./noise.ts";
 import { P } from "./palette.ts";
 import { PixelBuffer } from "./pixel.ts";
@@ -39,6 +39,30 @@ export function flame(size: FlameSize, frame: number): Art {
   // A spark above the larger flames.
   if (size !== "s" && frame % 3 === 0) b.set(Math.floor(cx + Math.sin(frame) * 2), 0, P.fire[4]!);
   return { buf: b, ax: Math.floor(cx), ay: h };
+}
+
+/**
+ * Moonlight from a window down to the floor (Requirement 45.1): a dithered beam and its patch,
+ * for a window on the top-right wall (mirrored for the top-left). Anchored at the wall's foot.
+ */
+export function moonShaft(z: number): Art {
+  const w = 120;
+  const h = 130;
+  const ox = 78;
+  const oy = 70;
+  const pt = (i: number, j: number, up: number): [number, number] => [ox + isoX(i, j), oy + isoY(i, j, up)];
+  const b = new PixelBuffer(w, h);
+  const beam = new PixelBuffer(w, h);
+  beam.poly([pt(-0.7, 0, z + 16), pt(0.7, 0, z + 16), pt(1.1, 3.4, 0), pt(-0.3, 3.4, 0), pt(-0.7, 1.2, 0), pt(-0.7, 0, z - 16)], P.snow[1]!);
+  const patch = new PixelBuffer(w, h);
+  patch.poly([pt(-0.6, 1.5, 0), pt(0.8, 1.5, 0), pt(1.1, 3.4, 0), pt(-0.3, 3.4, 0)], P.snow[2]!);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      // A checker keeps it pixel art: the beam every fourth pixel, the patch every second.
+      if (patch.get(x, y) && (x + y) % 2 === 0) b.put(x, y, alpha(P.snow[1]!, 120));
+      else if (beam.get(x, y) && (x % 2 === 0 && y % 2 === 0)) b.put(x, y, alpha(P.snow[0]!, 110));
+    }
+  return { buf: b, ax: ox, ay: oy };
 }
 
 /** A Will_o_Wisp (Requirement 44.1): a small blue-green spirit light, anchored at its middle. */

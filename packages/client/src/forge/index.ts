@@ -1,7 +1,7 @@
 import type { AreaLayout, Prop } from "@reporealm/shared";
 import { Texture, TextureStyle } from "pixi.js";
 import { CHAR_AX, CHAR_AY, drawCharacter, type Look, type Pose, type View } from "./characters.ts";
-import { bubble, busyBadge, flame, heroArrow, heroRing, ring, shadow, spikeTrap, walkMarker, wisp, type BubbleKind, type FlameSize } from "./fx.ts";
+import { bubble, busyBadge, flame, heroArrow, heroRing, moonShaft, ring, shadow, spikeTrap, walkMarker, wisp, type BubbleKind, type FlameSize } from "./fx.ts";
 import { banshee, horseman, mummy } from "./haunts.ts";
 import { bat, creature, familiar, ghost, gremlin, lich, witchFlying, type CreatureSize, type FamiliarPose } from "./monsters.ts";
 import { PixelBuffer } from "./pixel.ts";
@@ -318,6 +318,13 @@ export class Forge {
 
   walkMarker(exact: boolean, big: boolean): SpriteArt {
     return this.art(`walk:${exact ? 1 : 0}:${big ? 1 : 0}`, () => walkMarker(exact, big));
+  }
+
+  moonShaft(z: number, flip: boolean): SpriteArt {
+    return this.art(`moon:${z}:${flip}`, () => {
+      const a = moonShaft(z);
+      return flip ? { buf: a.buf.flipX(), ax: a.buf.w - 1 - a.ax, ay: a.ay } : a;
+    });
   }
 
   wisp(frame: number): SpriteArt {

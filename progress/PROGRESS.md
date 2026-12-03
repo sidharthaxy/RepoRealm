@@ -22,7 +22,7 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked · ✂️
 
 ## Now
 
-- **Next `[Claude]` task:** 3.10 Ambience
+- **Next `[Claude]` task:** 3.11 Demo creatures and sprite hashes
 - **Working on:** —
 - **Blocked by:** nothing for `[Claude]` tasks. `[Kiro]` tasks and live Kiro testing run on a **teammate's laptop** (the owner has no Kiro credits and installs no Kiro here). The teammate needs the branch, so the owner pushes `feat/realm-map` by hand before 5.4 (a push only; nothing merges).
 
@@ -182,3 +182,4 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 3 Dec, 21:43 | 3.7 | Mummy sprite, in the Crypt's Lobby (at most three creatures), opens its PR; placed with 3.3's code | (this commit) |
 | 3 Dec, 21:44 | 3.8 | Witch Town Crier by the Tavern's notice board (opens the notices until 4.1's panel) and a Scarecrow by each Forest's Bounty Board; checked offline | (this commit) |
 | 3 Dec, 21:45 | 3.9 | Banshee: tense music and green fog in a Crypt whose main is red, Keeper's notice; checked offline | (this commit) |
+| 3 Dec, 21:46 | 3.10 | Moonlight shafts, floor fog in Halls, a low mist in Crypts, bats, flicker; capped, all scaled by Spookiness; checked offline at Max and Low | (this commit) |

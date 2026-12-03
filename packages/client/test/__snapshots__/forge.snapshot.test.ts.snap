@@ -274,6 +274,12 @@ exports[`Sprite Forge monsters > lich 1`] = `
 }
 `;
 
+exports[`Sprite Forge monsters > moonlight 1`] = `
+{
+  "z40": "120x130@78,70 9029e9c5481ebf995034a93ddf644b1e0640d0d8f8a56a99252ea6384ed1a6d2",
+}
+`;
+
 exports[`Sprite Forge monsters > mummy 1`] = `
 {
   "f0": "26x34@13,32 e112019befcbda279f047539e802d7b51d244a37e49e244f46c155d2cae39555",

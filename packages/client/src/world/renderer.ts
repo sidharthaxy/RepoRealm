@@ -8,6 +8,8 @@ import { HH, HW, isoX, isoY } from "../forge/iso.ts";
 import { P } from "../forge/palette.ts";
 import { hex } from "../forge/color.ts";
 import { ambientFor, AMBIENT, blendColor, FLAME_KINDS, forestVoid, hasDaylight, layoutLights, PORTAL_GLOW, WINDOW_LIGHT, type LightDef, type PhaseColors } from "./lights.ts";
+import { batsIn, floorFog, shaftsOf } from "./ambience.ts";
+import { spookScale, type Spookiness } from "../store/prefs.ts";
 import type { Entity, FxEvent, WorldState } from "./model.ts";
 import { lookFor, POSE_FRAMES, type Look } from "../forge/characters.ts";
 import type { FamiliarPose } from "../forge/monsters.ts";
@@ -125,6 +127,7 @@ export class IsoRenderer {
   private lightSprites: Sprite[] = [];
   private glowSprites: Sprite[] = [];
   private flames: FlameView[] = [];
+  private shafts: Sprite[] = [];
   private overlays: { s: Sprite; frames: Texture[]; fps: number; sky?: SkyKind; portal?: { place: string; frames: (h: PortalHealth) => Texture[] } }[] = [];
   private staticLabels: { s: Sprite; x: number; y: number; near?: { x: number; y: number; r: number } }[] = [];
   private fog: { s: Sprite; x: number; y: number; room?: string; drift: number; base: number }[] = [];
@@ -147,9 +150,18 @@ export class IsoRenderer {
   camX = 0;
   camY = 0;
   private camInit = false;
-  reducedEffects = false;
-  /** Spookiness (Requirement 45.3): 0 draws no ambience, 1 the usual, more at Max. */
-  spook = 1;
+  /** Spookiness (Requirement 45.3). */
+  spookiness: Spookiness = "normal";
+
+  /** No ambience at all: Low. */
+  get reducedEffects(): boolean {
+    return this.spookiness === "low";
+  }
+
+  /** 0 draws no ambience, 1 the usual, more at Max. */
+  get spook(): number {
+    return spookScale(this.spookiness);
+  }
   /** The click-to-walk marker (in the glow layer, so it reads on dark floors). */
   private walkMarkerSprite: Sprite | null = null;
   showNames = true;
@@ -292,6 +304,16 @@ export class IsoRenderer {
       const portal = o.portal && { place: o.portal.place, frames: (h: PortalHealth) => (byHealth[h] ??= o.portal!.recolor(`#${PORTAL_GLOW[h].toString(16).padStart(6, "0")}`).map((f) => toTexture(f))) };
       this.overlays.push({ s, frames, fps: o.fps, sky: o.sky, ...(portal ? { portal } : {}) });
     }
+    // Moonlight through the windows.
+    this.shafts = shaftsOf(layout).map((m) => {
+      const art = this.forge.moonShaft(m.z, m.side === "i0");
+      const s = new Sprite(art.tex);
+      const [i, j] = m.side === "j0" ? [m.at, 0] : [0, m.at];
+      s.position.set(Math.round(isoX(i, j) - art.ax), Math.round(isoY(i, j) - art.ay));
+      s.alpha = 0;
+      this.backFx.addChild(s);
+      return s;
+    });
 
     // Free-standing wall blocks (crypt).
     for (let j = 0; j < layout.h; j++)
@@ -364,6 +386,7 @@ export class IsoRenderer {
       const j = (hashString(`${layout.id}:fog2:${k}`) % 1000) / 1000;
       this.addFog(isoX(i * layout.w, j * layout.h), isoY(i * layout.w, j * layout.h, 4), 0.16, undefined, k);
     }
+    floorFog(layout).forEach((f, k) => this.addFog(isoX(f.x, f.y), isoY(f.x, f.y, 3), 0.2, undefined, k));
     for (const r of layout.rooms) {
       for (let k = 0; k < 5; k++) {
         const h1 = (hashString(`${r.id}:f${k}`) % 1000) / 1000;
@@ -948,6 +971,12 @@ export class IsoRenderer {
       }
     }
 
+    // Moonlight by night, brighter the spookier; none by day or at Low.
+    const moon = Math.min(1, (dl.weights.night + dl.weights.dusk * 0.4 + dl.weights.dawn * 0.3) * 0.75 * this.spook);
+    for (const s of this.shafts) {
+      s.alpha = moon;
+      s.visible = moon > 0.01;
+    }
     // Animated overlays; window glass crossfades through the sky keyframes.
     const skyA = skyAlphas(dl.weights);
     for (const o of this.overlays) {
@@ -970,7 +999,7 @@ export class IsoRenderer {
       let alpha = l.alpha;
       let radius = l.radius;
       let tint = l.color;
-      const flick = Math.sin(t * 9.1 + l.seed * 1.7) * 0.5 + Math.sin(t * 13.7 + l.seed) * 0.5;
+      const flick = (Math.sin(t * 9.1 + l.seed * 1.7) * 0.5 + Math.sin(t * 13.7 + l.seed) * 0.5) * this.spook;
       if (FLAME_KINDS.has(l.kind)) {
         alpha *= 0.9 + flick * 0.08;
         radius *= 0.97 + flick * 0.03;
@@ -1069,7 +1098,7 @@ export class IsoRenderer {
       let h = f.room !== undefined ? haunt.get(f.room) ?? 0 : 1 - this.sun * 0.75;
       if (f.room !== undefined) {
         // A Banshee's green fog fills the whole Crypt while main is red.
-        if (state.redMain) h = Math.max(h, 0.7);
+        h = Math.max(h, state.redMain ? 0.7 : 0.12);
         f.s.tint = state.redMain ? 0x4ee07a : 0x9ad0a0;
       }
       const target = f.base * h * this.spook;
@@ -1223,7 +1252,7 @@ export class IsoRenderer {
     const kind = state.layout.kind;
     const night = w.night + w.dusk * 0.5 > 0.55;
     const showWitch = kind === "forest" && night && !this.reducedEffects;
-    const batCount = this.reducedEffects ? 0 : kind === "crypt" ? 3 : kind === "forest" && night ? 6 : 0;
+    const batCount = batsIn(kind, night, this.spookiness);
     if (this.flyers.length === 0) {
       // Her shadow on the ground sells the altitude; it lives in the scene so the lightmap dims it.
       const shadowArt = this.forge.shadow(18);

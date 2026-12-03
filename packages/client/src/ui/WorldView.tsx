@@ -3,7 +3,6 @@ import { openAlmanac, startCalendar } from "../calendar/index.ts";
 import { game } from "../game/Game.ts";
 import { isTyping } from "../game/input.ts";
 import { loadPixelFont } from "../forge/text.ts";
-import { spookScale } from "../store/prefs.ts";
 import { useUi } from "../store/ui.ts";
 import { IsoRenderer } from "../world/renderer.ts";
 import { AlmanacPanel } from "./Almanac.tsx";
@@ -82,8 +81,7 @@ export function WorldView() {
 
   useEffect(() => {
     if (!renderer) return;
-    renderer.reducedEffects = settings.spookiness === "low";
-    renderer.spook = spookScale(settings.spookiness);
+    renderer.spookiness = settings.spookiness;
     renderer.showNames = settings.names;
   }, [settings, ready]);
 
