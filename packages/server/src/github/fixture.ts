@@ -18,6 +18,8 @@ export interface FixtureOrg {
   installationId: number;
   account: GhAccount;
   users: GhUser[];
+  /** GitHub accounts outside the organization: they can sign in and open an invite. */
+  outsiders: GhUser[];
   teams: (GhTeam & { members: { login: string; role: "member" | "maintainer" }[]; repos: string[] })[];
   repos: (GhRepo & { files: GhTreeFile[]; issues: GhIssue[]; pulls: GhPull[]; checks: Record<number, number>; commits: Record<string, FixtureCommit>; /** Last submitted review by pull request. */ reviews: Record<number, number>; /** CODEOWNERS files by path. */ codeowners: Record<string, string>; /** The demo repository its files (and canned diffs) come from. */ demo?: string })[];
   /** Logins of the organization's owners (Realm admins). */
@@ -39,6 +41,7 @@ export function fixtureOrg(): FixtureOrg {
     installationId: 4242,
     account: { id: 9001, login: "crypt-keepers", type: "Organization", name: "Crypt Keepers" },
     users: [user(101, "mira", "Mira Vance"), user(102, "tobias", "Tobias Hale"), user(103, "wren", "Wren Okoro"), user(104, "oskar", "Oskar Lind"), user(105, "pip", "Pip Moreau")],
+    outsiders: [user(190, "nia", "Nia Frost")],
     teams: [
       { id: 501, slug: "web", name: "Web", privacy: "closed", members: [{ login: "mira", role: "maintainer" }, { login: "tobias", role: "member" }], repos: ["spellbook-web", "shared-runes"] },
       { id: 502, slug: "api", name: "API", privacy: "closed", members: [{ login: "wren", role: "maintainer" }, { login: "tobias", role: "member" }], repos: ["grimoire-api", "shared-runes"] },
@@ -86,13 +89,13 @@ export class FixtureGitHub implements GitHubApi {
   async exchangeCode(code: string): Promise<string> {
     if (!code.startsWith("fixture:")) throw new Error("bad_verification_code");
     const login = code.slice(8);
-    if (!this.org.users.some((u) => u.login === login)) throw new Error("bad_verification_code");
+    if (![...this.org.users, ...this.org.outsiders].some((u) => u.login === login)) throw new Error("bad_verification_code");
     return `fixture-token:${login}`;
   }
 
   private byToken(token: string): GhUser {
     const login = token.startsWith("fixture-token:") ? token.slice(14) : "";
-    const u = this.org.users.find((x) => x.login === login);
+    const u = [...this.org.users, ...this.org.outsiders].find((x) => x.login === login);
     if (!u) throw new Error("Bad credentials");
     return u;
   }
@@ -102,7 +105,8 @@ export class FixtureGitHub implements GitHubApi {
   }
 
   async userInstallations(token: string): Promise<{ id: number; account: GhAccount }[]> {
-    this.byToken(token);
+    const u = this.byToken(token);
+    if (this.org.outsiders.some((x) => x.id === u.id)) return [];
     return [{ id: this.org.installationId, account: { ...this.org.account } }];
   }
 
