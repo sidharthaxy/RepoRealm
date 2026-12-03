@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
-import { LintRunSchema, TestRunSchema, issuesOf } from "@reporealm/shared/schemas";
+import { LintRunSchema, MCP_TOOL_SCHEMAS, TestRunSchema, issuesOf } from "@reporealm/shared/schemas";
 import { normalizeServer, readCredentials, resolveAuth, writeCredentials } from "./config.ts";
 import { headSha, repoName, repoRoot, toRepoPath, trackedFiles } from "./git.ts";
 import { HttpError, request, type HttpOptions } from "./http.ts";
@@ -207,6 +207,47 @@ export async function stream(io: Io, argv: string[], opts: StreamCommandOptions)
   const repo = await repoName(root).catch(() => undefined);
   const title = scrub((opts.title?.trim() || argv.join(" ")).replace(/\p{Cc}/gu, " "), root, STREAM_TITLE_MAX) || "a command";
   return runStream({ argv, title, cwd: io.cwd, root, env: io.env, server, token, repo, log: io.err, ...opts.run });
+}
+
+/* ---------------- rr note ---------------- */
+
+export type NoteStatus = "working" | "blocked" | "done";
+export const NOTE_STATUSES: readonly NoteStatus[] = ["working", "blocked", "done"];
+
+/**
+ * `rr note <text>` (Requirement 49.3): your Familiar says one short line in the world, through
+ * the same route as MCP `report_progress`. Kiro's Stop hook uses it to say "done". The line is
+ * scrubbed first (secrets, absolute paths, 80 characters; architecture rule 9), and it changes
+ * nothing but the bubble.
+ */
+export async function note(io: Io, words: string[], opts: { server?: string; status?: string; quiet?: boolean }): Promise<number> {
+  // In a hook (quiet) a note nobody can see must never fail the agent's turn.
+  const miss = (code: number, message: string): number => {
+    if (opts.quiet) return EXIT.ok;
+    io.err(`rr: ${message}`);
+    return code;
+  };
+  if (opts.status !== undefined && !(NOTE_STATUSES as readonly string[]).includes(opts.status)) {
+    io.err("rr: --status must be working, blocked, or done");
+    return EXIT.usage;
+  }
+  const root = await repoRoot(io.cwd).catch(() => io.cwd);
+  const message = scrub(words.join(" ").replace(/\p{Cc}+/gu, " ").trim(), root);
+  const body = MCP_TOOL_SCHEMAS.report_progress.safeParse({ message, ...(opts.status ? { status: opts.status } : {}) });
+  if (!body.success) {
+    io.err("rr: say what to note, e.g. `rr note \"Tests are green\"`.");
+    return EXIT.usage;
+  }
+  const { server, token } = await resolveAuth({ server: opts.server, env: io.env, path: io.credentialsPath });
+  if (!token) return miss(EXIT.usage, "not logged in to RepoRealm (run `rr login`); the note wasn't shown.");
+  try {
+    const res = await request<{ ok: boolean; message?: string }>("POST", `${server}/api/mcp/report_progress`, body.data, token, { attempts: 2, ...io.http });
+    if (!res.ok) return miss(EXIT.usage, res.message ?? "the note wasn't shown.");
+    if (!opts.quiet) io.out("Your Familiar passed it on.");
+    return EXIT.ok;
+  } catch (err) {
+    return miss(err instanceof HttpError && err.status === 0 ? EXIT.network : EXIT.usage, `couldn't send the note: ${(err as Error).message}`);
+  }
 }
 
 /* ---------------- rr familiar ---------------- */

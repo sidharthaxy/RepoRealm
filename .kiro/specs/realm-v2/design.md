@@ -139,7 +139,8 @@ Nothing here adds a runtime service, writes to GitHub, or stores per-person acti
 - **Hooks.** `.kiro/hooks/` v1 JSON files:
   `guard-domain.json` (PreToolUse, matcher on writes under `packages/shared/src/domain/`, agent prompt),
   `pbt-after-task.json` (PostTaskExecution, command), `familiar-done.json` (Stop, command `pnpm -s rr note "…"`).
-  This needs a small new CLI command `rr note <text>` that posts through the existing `report_progress` route.
+  The CLI command `rr note <text>` posts through the existing `report_progress` route; the hook runs
+  `pnpm -s rr note "Done" --status done --quiet`, which never fails the agent when nobody is logged in.
 - **Steering.** `.kiro/steering/forge-art.md` (`inclusion: fileMatch`, `packages/client/src/forge/**`),
   `.kiro/steering/server-security.md` (`inclusion: fileMatch`, `packages/server/**`),
   `.kiro/steering/demo-script.md` (`inclusion: manual`).

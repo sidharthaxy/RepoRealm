@@ -22,7 +22,7 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked · ✂️
 
 ## Now
 
-- **Next `[Claude]` task:** 2.4 `rr note`
+- **Next `[Claude]` task:** 2.9 Summon prompts name an agent
 - **Working on:** —
 - **Blocked by:** nothing for `[Claude]` tasks. `[Kiro]` tasks and live Kiro testing run on a **teammate's laptop** (the owner has no Kiro credits and installs no Kiro here). The teammate needs the branch, so the owner pushes `feat/realm-map` by hand before 5.4 (a push only; nothing merges).
 
@@ -42,7 +42,7 @@ A task is ready once the `[Claude]` task it depends on is done.
 | 2.3 Property 21 (Keepers) | 2.1, 2.2 | ✅ ready |
 | 2.5 Custom agents | now | ⬜ ready |
 | 2.6 RepoRealm Power | now | ⬜ ready |
-| 2.7 Hooks | 2.4 (`rr note`) | ⬜ waiting |
+| 2.7 Hooks | 2.4 (`rr note`) | ✅ ready |
 | 2.8 Scoped steering | now | ⬜ ready |
 | 3.2 Property 19 (creatures) | 3.1 | ⬜ waiting |
 | 4.2 Property 20 (digest) | 4.1 | ⬜ waiting |
@@ -166,3 +166,4 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 3 Dec, 21:18 | 2.1 | `defaultKeeper`, CODEOWNERS through `GitHubApi`, `Repo.keeperId`/`keeperSetBy` and `OrgMember.admin` in one migration, fixture and demo Keepers; DB tests written, skipped until Phase 5 | (this commit) |
 | 3 Dec, 21:21 | 2.2a | Locked "Private repository" Portals per viewer; counts, trophies, notices, and messages name only readable repositories; Clients refetch a layout when it changes; War_Room layouts were refused by the Server (fixed) | (this commit) |
 | 3 Dec, 21:27 | 2.2 | 2.2b: Keeper's name and portrait on signposts, Lobby plaque, map; "Ask the Keeper" (a Join_Card, also for GitHub access); `keeper:set` with `canSetKeeper`; checked offline in the browser | (this commit) |
+| 3 Dec, 21:28 | 2.4 | `rr note <text> [--status] [--quiet]` through `report_progress`, scrubbed to 80 characters, quiet for hooks; README, steering, design | (this commit) |

@@ -70,7 +70,7 @@ integration tests skip themselves until Phase 5.
 - [ ] 2.3 `[Kiro]` Write the property test for Keepers [P0]
   - **Property 21: Keepers and admin settings never change access**
   - _Requirements: 50.2, 50.5_
-- [ ] 2.4 `[Claude]` `rr note <text>` CLI command through the existing `report_progress` route, with tests [P0]
+- [x] 2.4 `[Claude]` `rr note <text>` CLI command through the existing `report_progress` route, with tests [P0]
   - _Requirements: 49.3_
 - [ ] 2.5 `[Kiro]` Custom agents `.kiro/agents/ghost-hunter.md`, `lich-raider.md`, `realm-oracle.md` with scoped tools and write paths [P0]
   - _Requirements: 48.1, 48.2_

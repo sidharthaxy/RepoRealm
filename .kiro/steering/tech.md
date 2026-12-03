@@ -48,7 +48,7 @@ packages/mcp-server/src/      index.ts, server.ts
 - `sh scripts/dev-db.sh start`: a private Postgres on port 5433 (`reporealm`, `reporealm_test`)
 - `pnpm test`: all Vitest projects (set `TEST_DATABASE_URL=postgresql://reporealm@localhost:5433/reporealm_test` for the database tests); `pnpm e2e`: Playwright smoke test
 - `pnpm typecheck`, `pnpm lint`, `pnpm build`
-- `pnpm rr <command>`: run the CLI from the workspace (`login`, `logout`, `test`, `lint`, `stream -- <command…>`, `familiar [--agent <cmd>]`, `familiar --headless --target lich|ghost|gremlin [--pr <n>] [--allow <regex>]…`)
+- `pnpm rr <command>`: run the CLI from the workspace (`login`, `logout`, `test`, `lint`, `note "<text>"`, `stream -- <command…>`, `familiar [--agent <cmd>]`, `familiar --headless --target lich|ghost|gremlin [--pr <n>] [--allow <regex>]…`)
 - `node packages/mcp-server/bin/reporealm-mcp.mjs`: the MCP server (stdio), registered in `.kiro/settings/mcp.json`
 - Fake ACP agent for tests and rehearsal: `pnpm rr familiar --agent "node node_modules/tsx/dist/cli.mjs packages/cli/src/acp/fake-agent.ts"` (never run `kiro-cli` from tests)
 - `pnpm --filter @reporealm/server db:migrate` (dev), `db:deploy` (production), `db:generate`

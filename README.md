@@ -396,6 +396,7 @@ In this repo, run the CLI with `pnpm rr <command>`. In another repository, use `
 | `rr logout` | Revokes this machine's token and forgets it |
 | `rr test [files…] [--changed <file>] [--ci] [--quiet]` | Runs Vitest and reports the results. Failing tests rise as Ghosts; with `--ci` it reads the PR number and head SHA from GitHub Actions and feeds the Merge Lich |
 | `rr lint [files…] [--linter eslint\|oxlint] [--quiet]` | Runs ESLint or oxlint and reports error counts as spike traps |
+| `rr note "<text>" [--status working\|blocked\|done]` | Your Familiar says one short line in the world (80 characters, scrubbed); `--quiet` for agent hooks |
 | `rr stream [--title <t>] -- <command…>` | Runs a command and shares its live, redacted output with your Room |
 | `rr familiar [--agent <command>]` | Brings your Kiro agent into the world as a Familiar (runs `kiro-cli acp` here) |
 | `rr familiar --headless …` | One target, one agent turn, then the target's tests (for CI) |
@@ -404,6 +405,7 @@ In this repo, run the CLI with `pnpm rr <command>`. In another repository, use `
 pnpm rr login                                     # approve the code in the browser
 pnpm rr test                                      # failing tests rise as Ghosts in your repo's Crypt
 pnpm rr lint                                      # lint errors become spike traps
+pnpm rr note "Tests are green" --status done      # your Familiar says it in the world
 pnpm rr stream -- pnpm build                      # everything after -- runs without a shell
 pnpm rr stream --title "nightly build" -- pnpm test --run
 pnpm rr stream -- sh -c "pnpm build && pnpm test" # a whole command line needs a shell
