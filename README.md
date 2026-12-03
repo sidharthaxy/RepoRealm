@@ -547,7 +547,7 @@ The first version was built spec-first in Kiro. `.kiro/specs/repo-realm/` holds 
 - [ ] The demo video (under 3 minutes) and the final Devpost submission
 - [ ] v2: run its three migrations and database tests; Property tests 17–21, custom agents, the Power, and new hooks in Kiro
 
-**Later, not in this entry:** Guilds an admin builds by hand, for orgs whose GitHub teams don't match how people work. Today every Guild is a GitHub team. Such a Guild could arrange Halls and people, but only GitHub would still decide who can read a Crypt.
+**Later, not in this entry:** Guilds an admin builds by hand, for orgs whose GitHub teams don't match how people work. Today every Guild in an organization is a GitHub team (a personal account gets one Guild). Such a Guild could arrange Halls and people, but only GitHub would still decide who can read a Crypt.
 
 ---
 
