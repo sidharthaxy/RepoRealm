@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CONFIG } from "./config.ts";
+import type { CompanyChange } from "./domain/company.ts";
 import type { CreatureFacts } from "./domain/creatures.ts";
 import { isDiffPath } from "./diff.ts";
 import type { BridgeAction, BridgePermission, ClientAction, InputMsg, ReplayEnemies, Request, SpotRef, VoiceSignal } from "./protocol.ts";
@@ -61,6 +62,28 @@ export const SpotRefSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("warroom"), id }),
 ]) satisfies z.ZodType<SpotRef>;
 
+const companyName = z.string().max(120);
+/** A change to the company (Requirements 51, 52): what it may do is decided by `applyCompany`. */
+export const CompanyChangeSchema = z.discriminatedUnion("t", [
+  z.object({ t: z.literal("project:create"), name: companyName }),
+  z.object({ t: z.literal("project:edit"), projectId: id, name: companyName.optional(), archived: z.boolean().optional() }),
+  z.object({ t: z.literal("project:manager"), projectId: id, playerId: id, on: z.boolean() }),
+  z.object({ t: z.literal("team:create"), projectId: id, name: companyName }),
+  z.object({ t: z.literal("team:edit"), guildId: id, name: companyName.optional(), archived: z.boolean().optional() }),
+  z.object({ t: z.literal("team:add"), guildId: id, playerId: id }),
+  z.object({ t: z.literal("team:remove"), guildId: id, playerId: id }),
+  z.object({ t: z.literal("team:lead"), guildId: id, playerId: id, on: z.boolean() }),
+  z.object({ t: z.literal("repo:set"), repo: id, projectId: id.nullable() }),
+  z.object({ t: z.literal("admin:set"), playerId: id, on: z.boolean() }),
+  z.object({ t: z.literal("member:remove"), playerId: id }),
+  z.object({ t: z.literal("invite:create"), guildId: id, login: z.string().max(60).optional() }),
+  z.object({ t: z.literal("invite:revoke"), inviteId: id }),
+  z.object({ t: z.literal("invite:answer"), inviteId: id, accept: z.boolean() }),
+]) satisfies z.ZodType<CompanyChange>;
+
+/** An invite link's code, as the browser sends it back (Requirement 52.1). */
+export const InviteCodeSchema = z.object({ code: z.string().regex(/^[A-Za-z0-9_-]{32,64}$/) });
+
 export const ClientActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("travel"), to: AreaRefSchema, visitor: z.boolean().optional() }),
   z.object({ type: z.literal("claim"), id }),
@@ -101,6 +124,7 @@ export const ClientActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("alliance:dissolve"), allianceId: id }),
   z.object({ type: z.literal("hunt:start"), minutes: z.number().int().min(5).max(240) }),
   z.object({ type: z.literal("hunt:end") }),
+  z.object({ type: z.literal("company"), change: CompanyChangeSchema }),
   z.object({ type: z.literal("demo"), step: z.number().int().min(0).max(9) }),
   z.object({ type: z.literal("replay:open"), repo: id }),
   z.object({ type: z.literal("replay:pick"), repo: id, sha: CommitShaSchema }),
@@ -123,6 +147,7 @@ export const RequestSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("spots"), repo: id.optional() }),
   z.object({ kind: z.literal("keeper"), place: id }),
   z.object({ kind: z.literal("crier") }),
+  z.object({ kind: z.literal("company") }),
   z.object({ kind: z.literal("card"), id }),
   z.object({ kind: z.literal("notices") }),
   z.object({ kind: z.literal("leaderboard"), guildId: id }),

@@ -1,6 +1,7 @@
 import type { FoyerSetting } from "../access.ts";
 import { CODEOWNERS, DEMO_ALLIANCES, DEMO_NOW, GUILDS, PEOPLE, REPO_COLORS, REPOS, type DemoPerson } from "../demo/data.ts";
 import type { WorldAlliance } from "../domain/alliance.ts";
+import type { CompanyState } from "../domain/company.ts";
 import { defaultKeeper } from "../domain/keeper.ts";
 import type { Appearance } from "../entities.ts";
 import { hashString } from "../hash.ts";
@@ -56,6 +57,8 @@ export interface WorldDef {
   people: DemoPerson[];
   /** Active manual Alliances, each with a War_Room (Requirement 31). None when absent. */
   alliances?: WorldAlliance[];
+  /** Projects, teams, and roles (Requirements 51–53). The Demo_Realm gives each Guest their own copy instead. */
+  company?: CompanyState;
 }
 
 /** Foyer settings by Guild as access sees them: a secret GitHub team stays hidden whatever its setting (Requirement 2.5). */

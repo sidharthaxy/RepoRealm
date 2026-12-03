@@ -133,7 +133,7 @@ Owner approved 3 Dec, 23:30. Offline and unit-tested here; the teammate runs the
   - _Requirements: 51.5, 52.4_
 - [x] 4.8 `[Claude]` `readableIn` and role rules in `shared/src/access.ts`; property test for Property 22 [P1]
   - _Requirements: 51.1–51.4, 53.1, 53.2_
-- [ ] 4.9 `[Claude]` Projects, Guilds, and roles on the Server (`http/company.ts`), through the Event_Queue [P1]
+- [x] 4.9 `[Claude]` Projects, Guilds, and roles on the Server (`http/company.ts`), through the Event_Queue [P1]
   - _Requirements: 51.1–51.4, 51.6_
 - [ ] 4.10 `[Claude]` Invites and removal [P1]
   - _Requirements: 52.1–52.5_

@@ -23,7 +23,7 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked · ✂️
 
 ## Now
 
-- **Next `[Claude]` task:** 4.9 projects, Guilds, and roles on the Server
+- **Next `[Claude]` task:** 4.10 invites and removal
 - **Working on:** —
 - **Owner's decisions, 3 Dec 23:30:** Claude Code builds everything, including the `[Kiro]` tasks; the teammate brings the keys and tests on their laptop; Phase 4b (company, projects, teams) is approved.
 - **Blocked by:** nothing for `[Claude]` tasks. `[Kiro]` tasks and live Kiro testing run on a **teammate's laptop** (the owner has no Kiro credits and installs no Kiro here). The teammate needs the branch, so the owner pushes `feat/realm-map` by hand before 5.4 (a push only; nothing merges).
@@ -213,3 +213,4 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 3 Dec, 23:28 | 4.7 | Project, ProjectManager, Invite, RemovedMember, RoleChange tables (migration 20261203190000 not run); sync touches only GitHub rows; DB tests written, skipped | (this commit) |
 | 3 Dec, 23:31 | 2.3 | Property 21 (Keepers), by Claude Code: access unchanged by Keepers and settings; nothing of an unreadable repository in any view | (this commit) |
 | 3 Dec, 23:31 | 4.8 | readableIn narrows GitHub's answer in playerAccess, Keepers included; role rules; Property 22 (five parts; mutations killed) | (this commit) |
+| 3 Dec, 23:37 | 4.9 | applyCompany reducer (17 unit tests), socket action and request, companyWrites (pure), loadCompany/storeCompany; DB tests written, skipped | (this commit) |

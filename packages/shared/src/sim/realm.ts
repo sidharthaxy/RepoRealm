@@ -5,7 +5,9 @@ import { checkProposal, pairTaken, warRoomPool, type WorldAlliance } from "../do
 import { applyTestRun, claimGhost, EMPTY_GHOSTS, releaseGhost, type GhostChanges, type GhostRec, type GhostState } from "../domain/ghosts.ts";
 import { digest, ghostNews, gremlinNews, inCrierWindow, lichNews, type CrierEvent, type Digest } from "../domain/crier.ts";
 import { NO_CREATURES, type Creatures } from "../domain/creatures.ts";
+import { applyCompany, companyView, type CompanyChange, type CompanyState, type CompanyView } from "../domain/company.ts";
 import { forestCreatures, openPool } from "../domain/forest.ts";
+import { demoCompany } from "../demo/company.ts";
 import type { GremlinChanges, IssueRec } from "../domain/gremlins.ts";
 import type { LichChanges, PrRec } from "../domain/lich.ts";
 import { applyGreenPush, EMPTY_LOOT, rankLeaderboard, type LeaderboardEntry, type LootState } from "../domain/loot.ts";
@@ -141,6 +143,7 @@ export type HostEvent =
   /** Keepers (Requirement 50.2): the host checks who asks and who it would be, persists, then rebuilds the world. */
   | { kind: "keeper-set"; playerId: string; repo: string; keeperId: string | null }
   | { kind: "keeper-list"; playerId: string; repo: string }
+  | { kind: "company"; playerId: string; change: CompanyChange }
   /** History_Replay (Requirement 34): read-only; the host asks the Repo_Mirror and answers the Player alone. */
   | { kind: "replay-open"; playerId: string; repo: string }
   | { kind: "replay-pick"; playerId: string; repo: string; sha: string }
@@ -1023,6 +1026,7 @@ export class RealmSim {
   }
 
   leave(id: string): void {
+    this.demoCompanies.delete(id);
     const p = this.players.get(id);
     if (!p) return;
     p.familiar.cancel();
@@ -1714,6 +1718,47 @@ export class RealmSim {
         return [{ guildId: g.id, guildName: g.name, color: g.color, mine: p.guilds.includes(g.id), digest: digest({ events: this.crierNews, repos, creatures: (r) => this.creaturesOf(r), now, windowMs: CONFIG.crierWindowMs }) }];
       })
       .sort((a, b) => Number(b.guildId === p.guild) - Number(a.guildId === p.guild) || Number(b.mine) - Number(a.mine) || a.guildName.localeCompare(b.guildName));
+  }
+
+  /* ================= The company (Requirements 51–53) ================= */
+
+  /** Each Guest's own copy of the demo company, gone with them. */
+  private demoCompanies = new Map<string, CompanyState>();
+
+  private companyOf(p: SimPlayer): CompanyState | null {
+    if (!this.world.isDemo) return p.isGuest ? null : (this.world.company ?? null);
+    let s = this.demoCompanies.get(p.id);
+    if (!s) this.demoCompanies.set(p.id, (s = demoCompany({ id: p.id, name: p.name })));
+    return s;
+  }
+
+  private companyNow(): number {
+    return this.clock ? this.clock() : this.time * 1000;
+  }
+
+  private companyFor(p: SimPlayer): CompanyView | null {
+    const s = this.companyOf(p);
+    return s && { ...companyView(s, p.id, p.readable, this.companyNow()), ...(this.world.isDemo ? { sandbox: true } : {}) };
+  }
+
+  private companySeq = 0;
+
+  private changeCompany(p: SimPlayer, change: CompanyChange): void {
+    if (p.isGuest && !this.world.isDemo) return;
+    // A repository the Player can't read gets the same answer as one that doesn't exist.
+    if (change.t === "repo:set" && change.projectId !== null && !this.canRead(p, change.repo)) return this.notify(p.id, { kind: "toast", text: "You can't change that.", icon: "door" });
+    if (!this.world.isDemo) {
+      this.outbox.push({ to: "host", event: { kind: "company", playerId: p.id, change } });
+      return;
+    }
+    const r = applyCompany(this.companyOf(p)!, p.id, change, { now: this.companyNow(), newId: `demo${++this.companySeq}`, githubLevel: "admin" });
+    if (!r.ok) return this.notify(p.id, { kind: "toast", text: r.why, icon: "door" });
+    this.demoCompanies.set(p.id, r.state);
+    if (change.t === "invite:create") {
+      const t = r.state.teams[change.guildId]!;
+      this.notify(p.id, { kind: "invite", code: "demo", guildName: t.name, login: change.login?.trim() || null });
+    }
+    this.notify(p.id, { kind: "company" });
   }
 
   /* ================= Creatures (Requirement 43) ================= */
@@ -2451,6 +2496,7 @@ export class RealmSim {
     this.retag(this.players.values());
     for (const p of this.players.values()) this.recheckAccess(p);
     if (keeperKey(old) !== keeperKey(def)) this.sendKeepers();
+    if (JSON.stringify(old.company ?? null) !== JSON.stringify(def.company ?? null)) for (const p of this.players.values()) this.notify(p.id, { kind: "company" });
     this.broadcastCounts();
   }
 
@@ -2830,6 +2876,9 @@ export class RealmSim {
       case "keeper:list":
         this.listKeepers(p, action.repo);
         break;
+      case "company":
+        this.changeCompany(p, action.change);
+        break;
       case "keeper:set":
         this.setKeeper(p, action.repo, action.playerId);
         break;
@@ -2940,6 +2989,8 @@ export class RealmSim {
         return this.keeperView(p, (req as Extract<Request, { kind: "keeper" }>).place) as ResponseOf[K];
       case "crier":
         return this.crier(p) as ResponseOf[K];
+      case "company":
+        return this.companyFor(p) as ResponseOf[K];
       case "spots":
         return this.meetSpots(p, (req as Extract<Request, { kind: "spots" }>).repo) as ResponseOf[K];
       case "card":

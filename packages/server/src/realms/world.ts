@@ -1,5 +1,6 @@
 import { colorFor, hashString, projectsOf, readableIn, type CompanyGuild, type CompanyRoles, type RepoFile, type WorldAlliance, type WorldDef, type WorldGuild, type WorldKeeper, type WorldRepo } from "@reporealm/shared";
 import type { Db } from "../db.ts";
+import { loadCompany } from "./company.ts";
 import { READ_LEVELS, type GhPermission, type GhRepo, type GitHubApi } from "../github/api.ts";
 
 /** A Player as a Keeper, drawn like their character in the world. */
@@ -44,7 +45,7 @@ export async function buildWorld(db: Db, realmId: string): Promise<WorldDef | nu
   const alliances: WorldAlliance[] = realm.alliances
     .filter((a) => a.guildA !== a.guildB && slugs.has(a.guildA) && slugs.has(a.guildB))
     .map((a) => ({ id: a.id, name: a.name, guilds: [a.guildA, a.guildB], ...(a.label ? { label: a.label } : {}) }));
-  return { realmId: realm.id, name: realm.name, isDemo: false, guilds, repos, people: [], alliances };
+  return { realmId: realm.id, name: realm.name, isDemo: false, guilds, repos, people: [], alliances, company: await loadCompany(db, realmId) };
 }
 
 export interface PlayerAccess {

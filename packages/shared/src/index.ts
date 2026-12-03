@@ -27,6 +27,7 @@ export { awardFor, recordAwards, totals, levelOf, LEVEL_XP, EMPTY_LEDGER, type F
 export { applyGreenPush, busiestRoom, lootChestId, rankLeaderboard, EMPTY_LOOT, type LootGrant, type LootState, type GreenPushEvent, type LeaderboardEntry } from "./domain/loot.ts";
 export { ALLIANCE_PROPOSAL_MS, checkProposal, pairTaken, proposalOpen, warRoomPool, type ProposalFacts, type WarRoomPoolFacts, type WorldAlliance } from "./domain/alliance.ts";
 export { CODEOWNERS_PATHS, codeownersPath, defaultKeeper, keeperCandidates, starOwners, type CodeownersPath, type KeeperChoice, type KeeperMember, type KeeperSetBy, type KeeperTeam } from "./domain/keeper.ts";
+export { applyCompany, cleanName, COMPANY_LIMITS, companyRoles, companyView, EMPTY_COMPANY, inviteLive, openInvite, teamSlug, type CompanyChange, type CompanyContext, type CompanyInvite, type CompanyPerson, type CompanyProject, type CompanyResult, type CompanyState, type CompanyTeam, type CompanyView, type CompanyViewProject, type CompanyViewTeam, type InviteStatus } from "./domain/company.ts";
 export { openPool, forestCreatures, sizeFromLabels, type PoolFacts } from "./domain/forest.ts";
 export { applyLintRun, spikyFiles, trapsFor, MAX_TRAPS_PER_FILE, EMPTY_SPIKES, type LintFileRec, type SpikeState, type SpikeChanges, type LintRunEvent } from "./domain/spikes.ts";
 export { daylightAt, lightIsBurning, skyAlphas, formatHour, describeSky, normalizeHour, PHASE_LABEL, type Daylight, type DayPhase } from "./domain/daylight.ts";

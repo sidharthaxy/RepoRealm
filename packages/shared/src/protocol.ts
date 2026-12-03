@@ -1,3 +1,4 @@
+import type { CompanyChange, CompanyView } from "./domain/company.ts";
 import type { Digest } from "./domain/crier.ts";
 import type { Appearance, Entity, FxEvent, Pose } from "./entities.ts";
 import type { AreaKind, AreaRef, ClassName, RepoFile } from "./types.ts";
@@ -327,6 +328,10 @@ export type Notify =
   | { kind: "keepers"; keepers: Record<string, KeeperInfo> }
   /** Who could be a Crypt's Keeper, for someone who may change it. */
   | { kind: "keeper:list"; repo: string; people: KeeperInfo[] }
+  /** The company changed: an open Company tab asks again. */
+  | { kind: "company" }
+  /** A new invite's code, sent once to whoever made it (Requirement 52.1). */
+  | { kind: "invite"; code: string; guildName: string; login: string | null }
   /** History_Replay (Requirement 34), to the asking Player only: recent commits, newest first. */
   | { kind: "replay:list"; repo: string; commits: CommitInfo[] }
   /**
@@ -384,6 +389,8 @@ export type ClientAction =
   | { type: "keeper:ask"; place: string }
   /** Change a Crypt's Keeper (Guildmasters and Realm admins); null goes back to the default. */
   | { type: "keeper:list"; repo: string }
+  /** Change the company (Requirements 51, 52). */
+  | { type: "company"; change: CompanyChange }
   | { type: "keeper:set"; repo: string; playerId: string | null }
   /** Gather people at a Spot (Requirement 41): one Join_Card each; the organiser goes there at once. */
   | { type: "meet"; spot: SpotRef; people: string[] }
@@ -558,7 +565,7 @@ export interface Card {
   busyUntil?: number;
 }
 
-export type Request = { kind: "board" } | { kind: "dice"; size?: "S" | "M" | "L" } | { kind: "directory"; q?: string } | { kind: "map" } | { kind: "spots"; repo?: string } | { kind: "keeper"; place: string } | { kind: "crier" } | { kind: "card"; id: string } | { kind: "notices" } | { kind: "leaderboard"; guildId: string };
+export type Request = { kind: "board" } | { kind: "dice"; size?: "S" | "M" | "L" } | { kind: "directory"; q?: string } | { kind: "map" } | { kind: "spots"; repo?: string } | { kind: "keeper"; place: string } | { kind: "crier" } | { kind: "company" } | { kind: "card"; id: string } | { kind: "notices" } | { kind: "leaderboard"; guildId: string };
 
 export interface ResponseOf {
   board: PoolItem[];
@@ -568,6 +575,7 @@ export interface ResponseOf {
   spots: MeetSpots;
   keeper: KeeperView | null;
   crier: GuildDigest[];
+  company: CompanyView | null;
   card: Card | null;
   notices: Notice[];
   /** Null when the viewer may not see it (Requirement 29.5). */

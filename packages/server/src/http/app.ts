@@ -13,6 +13,7 @@ import { webhookRoutes } from "../github/webhooks.ts";
 import type { Realms } from "../realms/Realms.ts";
 import { authRoutes } from "./auth.ts";
 import { calendarRoutes } from "./calendar.ts";
+import { companyRoutes } from "./company.ts";
 import { guildRoutes } from "./guilds.ts";
 import { mcpRoutes } from "../mcp/routes.ts";
 import { ingestRoutes } from "./ingest.ts";
@@ -65,6 +66,7 @@ export function createApp(deps: AppDeps) {
 
   if (db && gh) app.use(authRoutes({ env, tokens, db, gh, realms, device: deps.device, loginCodes: deps.loginCodes, log }));
   if (db && gh) app.use(calendarRoutes({ tokens, db, realms, log }));
+  if (db && gh) app.use(companyRoutes({ tokens, db, realms, log }));
   if (db && gh) app.use(guildRoutes({ tokens, realms, log }));
   else {
     app.get("/auth/github/login", (_req, res) => {

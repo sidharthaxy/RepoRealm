@@ -76,7 +76,13 @@ import {
   type RepoFile,
   type SpikeState,
   type XpAward,
+  applyCompany,
+  canManageGuild,
+  companyRoles,
+  openInvite,
+  type CompanyChange,
 } from "@reporealm/shared";
+import { randomUUID } from "node:crypto";
 import { CreatureFactsSchema, ReplayEnemiesSchema, type LintRunInput, type TestRunInput } from "@reporealm/shared/schemas";
 import type { Logger } from "pino";
 import type { Db } from "../db.ts";
@@ -88,8 +94,9 @@ import { RealmRuntime, realScheduler, type Scheduler } from "../runtime/RealmRun
 import { almanacItems, type AlmanacViewer } from "./almanac.ts";
 import { Familiars } from "./familiars.ts";
 import { Streams } from "./streams.ts";
+import { inviteHash, loadCompany, newInviteCode, storeCompany } from "./company.ts";
 import { refreshKeepers } from "./keepers.ts";
-import { buildWorld, inProjectOf, keeperOf, playerAccess, readPermission, type PlayerAccess } from "./world.ts";
+import { buildWorld, companyGuild, inProjectOf, rolesOf, keeperOf, playerAccess, readPermission, type PlayerAccess } from "./world.ts";
 
 export class HttpError extends Error {
   constructor(
@@ -822,6 +829,8 @@ export class RealmHost {
         }
         return;
       }
+      case "company":
+        return this.changeCompany(e.playerId, e.change);
       case "keeper-set":
         return this.setKeeper(e.playerId, e.repo, e.keeperId);
       case "keeper-list":
@@ -1024,6 +1033,98 @@ export class RealmHost {
     this.runtime.command((sim) => sim.notify(playerId, { kind: "keeper:list", repo: repo.name, people }));
   }
 
+  /* ================= The company (Requirements 51–53) ================= */
+
+  /** One change by one Player: decided by `applyCompany` on what the database says now, stored, then shown. */
+  private async changeCompany(playerId: string, change: CompanyChange): Promise<void> {
+    const { db } = this.deps;
+    const before = await loadCompany(db, this.realmId);
+    let githubLevel: string | undefined;
+    if (change.t === "repo:set" && change.projectId !== null) {
+      // Their own GitHub permission, asked of GitHub now (Requirement 51.3).
+      const repo = this.repos.get(change.repo);
+      const realm = await db.realm.findUnique({ where: { id: this.realmId }, select: { installationId: true } });
+      const me = await db.player.findUnique({ where: { id: playerId }, select: { id: true, login: true } });
+      if (repo && me && realm?.installationId) githubLevel = await readPermission(db, this.gh, realm.installationId, repo, me, this.now());
+    }
+    const invite = change.t === "invite:create" ? newInviteCode() : null;
+    const r = applyCompany(before, playerId, change, { now: this.now(), newId: randomUUID(), githubLevel });
+    if (!r.ok) return this.toast(playerId, r.why);
+    // Someone removed from the Realm may be let back in by an admin only.
+    if (change.t === "invite:answer" && change.accept) {
+      const who = before.invites[change.inviteId]?.usedById;
+      const gone = who && (await db.removedMember.findUnique({ where: { realmId_playerId: { realmId: this.realmId, playerId: who } } }));
+      if (gone && !companyRoles(before, playerId).admin) return this.toast(playerId, "Only a company admin can let them back in.");
+    }
+    await storeCompany(db, this.realmId, before, r.state, invite ? { codeHash: invite.codeHash } : {});
+    if (invite && change.t === "invite:create") {
+      const made = Object.values(r.state.invites).find((i) => !before.invites[i.id])!;
+      this.runtime.command((sim) => sim.notify(playerId, { kind: "invite", code: invite.code, guildName: r.state.teams[made.guildId]!.name, login: made.login }));
+    }
+    await this.companyChanged(change.t === "member:remove" ? { removed: change.playerId } : {});
+  }
+
+  /** Show the world as it is now: Guilds, access, Keepers, and Claims of people who lost a Crypt (Requirement 52.4). */
+  private async companyChanged(opts: { removed?: string } = {}): Promise<void> {
+    const { db } = this.deps;
+    const realm = await db.realm.findUnique({ where: { id: this.realmId }, select: { installationId: true } });
+    if (realm?.installationId) await refreshKeepers(db, this.gh, this.realmId, realm.installationId);
+    for (const r of await db.repo.findMany({ where: { realmId: this.realmId, guilds: { some: {} }, treeSha: null }, select: { id: true } })) if (realm?.installationId) await refreshTree(db, this.gh, realm.installationId, r.id);
+    await this.reloadWorld();
+    if (opts.removed) {
+      this.familiars.drop(opts.removed, "You are no longer a member of this Realm.");
+      this.runtime.kick(opts.removed, "You are no longer a member of this Realm.");
+    }
+    await this.refreshAccess({ cached: true });
+    await this.endLostClaims();
+  }
+
+  /** End Claims held by people who may no longer read the repository. */
+  private async endLostClaims(): Promise<void> {
+    const cache = new Map<string, Set<string>>();
+    const lost = async (playerId: string | undefined, repo: RepoRow): Promise<boolean> => {
+      if (!playerId) return false;
+      let readable = cache.get(playerId);
+      if (!readable) cache.set(playerId, (readable = new Set((await this.access(playerId))?.readable ?? [])));
+      return !readable.has(repo.name);
+    };
+    for (const repo of this.repos.values()) {
+      let g = this.ghosts.get(repo.id);
+      const before = g;
+      for (const x of Object.values(g?.ghosts ?? {})) if (await lost(x.claimantId, repo)) g = releaseGhost(g!, x.testId, x.claimantId!).state;
+      if (g && g !== before) await this.commitGhosts(repo, g);
+      let i = this.gremlins.get(repo.id);
+      const wasI = i;
+      for (const x of Object.values(i?.issues ?? {})) if (await lost(x.claimantId, repo)) i = releaseIssue(i!, x.number, x.claimantId!);
+      if (i && i !== wasI) await this.commitIssues(repo, i);
+    }
+  }
+
+  /** A signed-in person opened an invite link (Requirement 52.2). They needn't be a member yet. */
+  useInvite(code: string, who: { id: string; name: string; login: string }): Promise<{ outcome: "joined" | "waiting"; guildName: string }> {
+    return this.queue.run(async () => {
+      const { db } = this.deps;
+      const bad = (why = "This invite isn't valid any more. Ask for a new one.") => new HttpError(403, "bad_invite", why);
+      const row = await db.invite.findUnique({ where: { codeHash: inviteHash(code) }, select: { id: true, realmId: true } });
+      if (!row || row.realmId !== this.realmId) throw bad();
+      const before = await loadCompany(db, this.realmId);
+      const removed = !!(await db.removedMember.findUnique({ where: { realmId_playerId: { realmId: this.realmId, playerId: who.id } } }));
+      const r = openInvite(before, row.id, who, { now: this.now(), removed });
+      if (!r.ok) throw bad(r.why);
+      const invite = r.state.invites[row.id]!;
+      const team = r.state.teams[invite.guildId]!;
+      if (r.state !== before) {
+        await storeCompany(db, this.realmId, before, r.state);
+        if (r.outcome === "joined") await this.companyChanged();
+        else {
+          await this.reloadWorld();
+          this.toast(invite.createdById, `${who.name} opened your invite to ${team.name}. Confirm it in the Realm Map's Company tab.`);
+        }
+      }
+      return { outcome: r.outcome, guildName: team.name };
+    });
+  }
+
   /**
    * MCP `post_notice` (Requirement 46.3): pin a note to the notice board of a Guild this Player
    * belongs to, and nothing else. A Guild they aren't in, can't see, or that doesn't exist gets
@@ -1163,7 +1264,7 @@ export class RealmHost {
       const { db } = this.deps;
       const guild = await db.guild.findUnique({ where: { realmId_slug: { realmId: this.realmId, slug } }, include: { members: { where: { playerId } } } });
       if (!guild) throw new HttpError(404, "not_found", "No such Guild.");
-      if (guild.members[0]?.role !== "maintainer") throw new HttpError(403, "not_guildmaster", "Only a Guildmaster (a maintainer of the GitHub team) can change these settings.");
+      if (guild.members[0]?.role !== "maintainer" && !canManageGuild(await rolesOf(db, this.realmId, playerId), companyGuild(guild))) throw new HttpError(403, "not_guildmaster", "Only a Guildmaster can change these settings.");
       await db.guild.update({
         where: { id: guild.id },
         data: {
@@ -1296,9 +1397,9 @@ export class RealmHost {
   }
 
   /** Recompute every connected Player's Guilds and readable Crypts; remove people who left the organization. */
-  private async refreshAccess(): Promise<void> {
+  private async refreshAccess(opts: { cached?: boolean } = {}): Promise<void> {
     for (const playerId of this.runtime.connectedPlayers()) {
-      const a = await this.access(playerId, { fresh: true });
+      const a = await this.access(playerId, { fresh: !opts.cached });
       if (!a) {
         this.runtime.kick(playerId, "You are no longer a member of this Realm.");
         continue;

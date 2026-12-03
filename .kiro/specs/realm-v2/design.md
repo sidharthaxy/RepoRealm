@@ -196,8 +196,13 @@ never adds one; and only people allowed by the role rules can make each change.
 - **Storage.** `Project`, `ProjectManager`, `Invite`, `RoleChange`; `Guild.source` and `OrgMember.source`
   (`github` | `realm`), `OrgMember.adminSource`, `OrgMember.removedAt`; `Guild.projectId`, `Guild.archivedAt`, `Repo.projectId`.
 - **Sync** reads and writes only `source: github` rows, and skips members with `removedAt`.
-- **REST.** `server/src/http/company.ts`; every change goes through the Realm's Event_Queue.
-- **Client.** One lazy-loaded Company panel, opened from the Realm Map and the Tavern.
+- **Reducer.** `shared/src/domain/company.ts`: `applyCompany` decides every change, `openInvite` an opened link,
+  `companyView` what one Player sees. The Server loads the state, applies, and stores the difference
+  (`realms/companyWrites.ts`, pure) in one transaction on the Realm's Event_Queue.
+- **Transport.** Socket action `company` and request `company`, like the Keeper's. Only opening an invite is REST
+  (`POST /api/invites/accept`), because that person isn't a member yet.
+- **Client.** A lazy-loaded Company tab of the Realm Map.
+- **Demo.** Each Guest gets their own copy of Hollowmere's company as an admin; changes touch nothing else.
 - **Forest.** Creatures and board items are filtered per viewer before anything else in this section.
 
 ## Building without accounts or keys
