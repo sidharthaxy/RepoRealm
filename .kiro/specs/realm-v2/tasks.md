@@ -72,7 +72,7 @@ integration tests skip themselves until Phase 5.
   - _Requirements: 50.2, 50.5_
 - [x] 2.4 `[Claude]` `rr note <text>` CLI command through the existing `report_progress` route, with tests [P0]
   - _Requirements: 49.3_
-- [ ] 2.5 `[Kiro]` Custom agents `.kiro/agents/ghost-hunter.md`, `lich-raider.md`, `realm-oracle.md` with scoped tools and write paths [P0]
+- [x] 2.5 `[Kiro]` Custom agents `.kiro/agents/ghost-hunter.md`, `lich-raider.md`, `realm-oracle.md` with scoped tools and write paths [P0]
   - _Requirements: 48.1, 48.2_
 - [ ] 2.6 `[Kiro]` RepoRealm Power: `powers/reporealm/POWER.md`, `mcp.json`, `steering/`; README install steps [P0]
   - _Requirements: 47.1, 47.2_

@@ -23,7 +23,7 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked · ✂️
 
 ## Now
 
-- **Next `[Claude]` task:** 2.5 Custom agents
+- **Next `[Claude]` task:** 4.6 Forest per viewer
 - **Working on:** —
 - **Owner's decisions, 3 Dec 23:30:** Claude Code builds everything, including the `[Kiro]` tasks; the teammate brings the keys and tests on their laptop; Phase 4b (company, projects, teams) is approved.
 - **Blocked by:** nothing for `[Claude]` tasks. `[Kiro]` tasks and live Kiro testing run on a **teammate's laptop** (the owner has no Kiro credits and installs no Kiro here). The teammate needs the branch, so the owner pushes `feat/realm-map` by hand before 5.4 (a push only; nothing merges).
@@ -205,3 +205,4 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 3 Dec, 23:22 | 1.10 | Property 18 (Join and Meet): random joins, Meets, flares, knocks, answers, access changes; a broken Sealed check fails it | (this commit) |
 | 3 Dec, 23:22 | 3.2 | Property 19 (creatures): 500 random event orders against an independent oracle | (this commit) |
 | 3 Dec, 23:22 | 4.2 | Property 20 (Town Crier): counts exact, no names, same whoever did it | (this commit) |
+| 3 Dec, 23:25 | 2.5 | Agents ghost-hunter, lich-raider, realm-oracle in Kiro's V3 Markdown format (permissions rules), by Claude Code; not run in Kiro yet | (this commit) |
