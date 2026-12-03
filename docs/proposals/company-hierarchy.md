@@ -1,6 +1,6 @@
 # Proposal: company, projects, and teams inside RepoRealm
 
-> **Not approved, not built.** 3 Dec 2026. It changes principle 1 and architecture rule 5, so it needs the owner's yes first.
+> **Stage A approved by the owner on 3 Dec 2026** and being built as Phase 4b (Requirements 51–53). Stages B and C are later.
 
 ## The idea in one line
 

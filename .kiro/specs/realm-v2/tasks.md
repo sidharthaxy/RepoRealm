@@ -11,8 +11,8 @@ session log: `progress/PROGRESS.md`.
 
 **Who does each task**
 - `[Claude]` Claude Code builds it.
-- `[Kiro]` Run it in Kiro (click "Start task" on the sub-task, model Auto), so the Kiro write-up is true.
-  Claude Code skips these and adds them to the Kiro queue in `progress/PROGRESS.md`.
+- `[Kiro]` was: run it in Kiro. From 3 Dec, 23:30 the owner asked Claude Code to build these too; the
+  write-up says so. The teammate tests everything on their laptop.
 - `[You]` The owner does it (accounts, keys, recordings, pushing).
 
 **Priorities:** `[P0]` must ship · `[P1]` should ship · `[P2]` only if time is left.
@@ -121,6 +121,25 @@ integration tests skip themselves until Phase 5.
   - _Requirements: 46.3_
 - [ ] 4.4 `[Kiro]` `docs/crew/town-crier.md`: the Crew scheduled-job prompt and set-up steps [P1]
   - _Requirements: 46.4_
+
+### Phase 4b: Company, projects, and teams [P1]
+
+Owner approved 3 Dec, 23:30. Offline and unit-tested here; the teammate runs the database parts.
+
+- [x] 4.5 `[Claude]` Requirements 51–53, Property 22, rules and progress updated [P1]
+- [ ] 4.6 `[Claude]` Forest creatures and Bounty_Board items per viewer [P1]
+  - _Requirements: 53.3_
+- [ ] 4.7 `[Claude]` Tables, migration, and a sync that touches only GitHub rows [P1]
+  - _Requirements: 51.5, 52.4_
+- [ ] 4.8 `[Claude]` `readableIn` and role rules in `shared/src/access.ts`; property test for Property 22 [P1]
+  - _Requirements: 51.1–51.4, 53.1, 53.2_
+- [ ] 4.9 `[Claude]` Projects, Guilds, and roles on the Server (`http/company.ts`), through the Event_Queue [P1]
+  - _Requirements: 51.1–51.4, 51.6_
+- [ ] 4.10 `[Claude]` Invites and removal [P1]
+  - _Requirements: 52.1–52.5_
+- [ ] 4.11 `[Claude]` Company panel and the Demo Realm company [P1]
+  - _Requirements: 53.4_
+- [ ] 4.12 `[Claude]` `docs/testing-guide.md` for the teammate: keys, database, GitHub, Kiro, what to check [P0]
 
 ### Phase 5: Keys and launch [P0]
 

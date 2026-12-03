@@ -181,6 +181,25 @@ as without them; a Keeper is always someone who can read the repository; a Playe
 repository receives no name, counts, or files of it, only "Private repository" and its Keeper.
 **Validates: Requirements 50.2, 50.5**
 
+### Property 22: Two keys
+For any GitHub permissions, Projects, roles, and Guild memberships: the repositories a Player can
+read in RepoRealm are a subset of those GitHub lets them read; adding any role, invite, or Guild
+never adds one; and only people allowed by the role rules can make each change.
+**Validates: Requirements 51.3, 51.4, 52.3, 53.1, 53.2**
+
+## Company, projects, and teams (Req 51–53)
+
+- **Two keys.** `readableIn(githubReadable, projectOfRepo, projectsOf, admin)` in `shared/src/access.ts`
+  narrows the repositories GitHub allows. The result is the `readableRepos` every other rule already
+  uses, so `canEnter` itself does not change. Role rules (`canManageProject`, `canManageGuild`,
+  `canSetRole`) live beside it.
+- **Storage.** `Project`, `ProjectManager`, `Invite`, `RoleChange`; `Guild.source` and `OrgMember.source`
+  (`github` | `realm`), `OrgMember.adminSource`, `OrgMember.removedAt`; `Guild.projectId`, `Guild.archivedAt`, `Repo.projectId`.
+- **Sync** reads and writes only `source: github` rows, and skips members with `removedAt`.
+- **REST.** `server/src/http/company.ts`; every change goes through the Realm's Event_Queue.
+- **Client.** One lazy-loaded Company panel, opened from the Realm Map and the Tavern.
+- **Forest.** Creatures and board items are filtered per viewer before anything else in this section.
+
 ## Building without accounts or keys
 
 Until Phase 5 there are no API keys, no Neon, and no GitHub App:
@@ -209,7 +228,7 @@ Until Phase 5 there are no API keys, no Neon, and no GitHub App:
 
 ## Testing strategy
 
-- Property tests 17–20 with fast-check, next to the existing ones in `packages/shared/test/`.
+- Property tests 17–22 with fast-check, next to the existing ones in `packages/shared/test/`.
 - Unit tests: `mapLayout` order, Join_Card queue, Spookiness defaults, `post_notice` validation.
 - Integration tests (need `TEST_DATABASE_URL`, a Neon test branch): creature webhooks through the
   Event_Queue, `post_notice` route, Meet through the real handlers.

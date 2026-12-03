@@ -8,7 +8,7 @@ inclusion: always
 2. **Domain reducers are pure and state-setting.** They live in `packages/shared/src/domain`, take `(state, event)` and return `{ state, changes }`, never read the clock or randomness (pass `now` in), and never increment counters (XP goes through the ledger with unique event keys).
 3. **One serial event queue per Realm.** Every state-changing input (test run, lint run, webhook, chat, claim, social action, Familiar or MCP call) is enqueued and handled one at a time.
 4. **Persist, then command.** A handler writes its changes in one Prisma transaction, then pushes `WorldCommand`s to the Realm's command inbox (`runtime.command`).
-5. **Access comes only from `shared/src/access.ts`.** Every Transition, entry, search result, card, and Bounty_Board goes through it. Alliances, knocks, and Foyers never grant Crypt access. Guests only ever see the Demo_Realm.
+5. **Access comes only from `shared/src/access.ts`.** Every Transition, entry, search result, card, and Bounty_Board goes through it. Alliances, knocks, Foyers, Projects, roles, and invites never grant Crypt access; a Project can only narrow it. Guests only ever see the Demo_Realm.
 6. **GitHub is read-only.** The App requests read permissions only; the server never writes to GitHub.
 7. **Validate everything.** All REST bodies, socket payloads, MCP inputs, and bridge messages are parsed with the Zod schemas in `shared/src/schemas.ts`; invalid input changes nothing.
 8. **Familiars and MCP never touch enemies.** `familiar` and MCP handler modules must not import the ghost, gremlin, lich, or spike reducers. Damage only happens when a real Test_Run shows tests passing.

@@ -31,6 +31,8 @@ paid services, anything that writes to GitHub, per-person activity data.
 - No film or game characters. Public-domain folklore only, in original designs.
 - Each repository gets one **Keeper** (Requirement 50). A full admin "build your own Guilds" set-up is
   roadmap only: it does not fit the deadline.
+- Superseded on 3 Dec, 23:30: companies, projects, and RepoRealm-made teams are in scope (Requirements 51–53),
+  by the owner's decision. See `docs/proposals/company-hierarchy.md`.
 - All accounts and API keys are added at the end (Phase 5). Development runs on the offline Demo
   Realm and the fixture GitHub organization.
 
@@ -280,3 +282,57 @@ ask; as an admin, I want to set that person.
    and a Player who cannot read a repository SHALL see its Portal as locked with "Ask the Keeper
    for GitHub access" and no repository details (Property 21).
 6. THE Demo_Realm SHALL give each demo Crypt a Keeper.
+
+### Requirement 51: Company, projects, and teams
+
+**User Story:** As a company admin, I want to set up projects with their own managers, teams, and
+repositories, so the world matches how we work even when our GitHub teams don't.
+
+#### Acceptance Criteria
+
+1. A Realm admin SHALL be able to create, rename, and archive a Project and to choose its
+   Project_Managers. Organization owners SHALL be Realm admins; an admin SHALL be able to make other
+   members admins. THE Server SHALL refuse any change that leaves a Realm without an admin.
+2. A Project_Manager of a Project, or a Realm admin, SHALL be able to create, rename, and archive
+   Guilds in it, choose their Guildmasters, and add or remove their members.
+3. A Project_Manager or admin SHALL be able to add a repository to a Project only WHEN the App can
+   see it and their own GitHub permission on it is maintain or admin; a repository SHALL belong to at
+   most one Project.
+4. Nobody SHALL be able to change their own role, or remove or demote someone of a higher rank; only
+   a Realm admin SHALL be able to change Project_Managers and admins.
+5. A GitHub sync SHALL change only Guilds and members that came from GitHub; Guilds and members made
+   in RepoRealm SHALL survive it. Without any Project, a Realm SHALL behave as before.
+6. THE Server SHALL record each role change (who, whom, what, when) for admins and that Project's
+   managers, and SHALL record no activity.
+
+### Requirement 52: Invites and removal
+
+**User Story:** As a project manager, I want to invite people to a team and remove them again.
+
+#### Acceptance Criteria
+
+1. WHEN a Guildmaster, Project_Manager, or admin makes an invite (a Raven) for a Guild they may
+   manage, THE Server SHALL return a single-use link valid for 7 days and store only its hash.
+2. WHEN a signed-in Player opens a valid invite, THE Server SHALL make them a Realm member and a
+   member of the Guild. An invite that names a GitHub login SHALL work only for that login; any other
+   SHALL wait until someone who may manage the Guild confirms it.
+3. An invite or membership SHALL NOT grant access to any repository: entering a Crypt SHALL still
+   need GitHub read access.
+4. WHEN a Player is removed from a Guild, Project, or Realm, THE Server SHALL within 10 seconds move
+   them out of Areas they may no longer enter, end their Claims there, and clear Keeper roles there.
+   Removal from a Realm SHALL also revoke their Repo_Tokens and stop a sync from adding them back.
+5. Removal SHALL be private: no notice board, chat, trophy, or animation SHALL mention it.
+
+### Requirement 53: Two keys
+
+**User Story:** As a security lead, I want roles in RepoRealm never to open code that GitHub keeps
+closed.
+
+#### Acceptance Criteria
+
+1. A Player SHALL enter a Crypt only WHEN GitHub grants them read access AND, if its repository is in
+   a Project, they are a member of one of its Guilds, one of its Project_Managers, or a Realm admin.
+2. No Project, role, invite, or Guild made in RepoRealm SHALL ever add a repository to the ones a
+   Player can read (Property 22).
+3. Forest creatures and Bounty_Board items SHALL be shown only for repositories the viewer can read.
+4. THE Demo_Realm SHALL show a company with Projects, managers, and teams that a Guest can explore.

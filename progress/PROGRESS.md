@@ -16,6 +16,7 @@
 | 2 | Keeper, `rr note`; Kiro: agents, Power, hooks, steering | P0 | ✅ Built: 2.1, 2.2, 2.4, 2.9 (2.3, 2.5–2.8 are in the Kiro queue, 2.10 in the owner queue) | 3 Dec, 11 PM |
 | 3 | Creatures, wisps, glowing portals, Spookiness, Bestiary, keepers' props | P1 | ✅ Built (3.2 is in the Kiro queue) | 4 Dec, 11 AM |
 | 4 | Town Crier, `post_notice`, Crew job | P1 | ✅ Built: 4.1, 4.3 (4.2, 4.4 are in the Kiro queue) | 4 Dec, 2 PM |
+| 4b | Company, projects, teams (Req 51–53) | P1 | 🟨 In progress | 4 Dec, 11 AM |
 | 5 | Keys, live checks, push, deploy, recording, write-up, video, submit | P0 | 🟨 Docs first (5.7, 5.8); the rest waits for keys | 4 Dec, 10 PM |
 
 Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked · ✂️ cut
@@ -24,10 +25,10 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked · ✂️
 
 - **Next `[Claude]` task:** 5.2 (apply migrations, run database tests), after the owner's 5.1
 - **Working on:** —
-- **Waiting for the owner's decision:** `docs/proposals/company-hierarchy.md` (company admin, projects, project managers, invites). It changes principle 1 and rule 5, so nothing is built until approved. Hold 2.3 (Property 21) until then.
+- **Owner's decisions, 3 Dec 23:30:** Claude Code builds everything, including the `[Kiro]` tasks; the teammate brings the keys and tests on their laptop; Phase 4b (company, projects, teams) is approved.
 - **Blocked by:** nothing for `[Claude]` tasks. `[Kiro]` tasks and live Kiro testing run on a **teammate's laptop** (the owner has no Kiro credits and installs no Kiro here). The teammate needs the branch, so the owner pushes `feat/realm-map` by hand before 5.4 (a push only; nothing merges).
 
-## Kiro queue (`[Kiro]` tasks ready to run in Kiro)
+## Kiro queue (closed: Claude Code builds these from 3 Dec, 23:30)
 
 **Where:** the teammate's laptop (Kiro with credits), on `feat/realm-map` once the owner has pushed it. The teammate
 commits with the same message format, pushes the branch, and the owner pulls it here. One person edits a file
@@ -40,7 +41,7 @@ A task is ready once the `[Claude]` task it depends on is done.
 |---|---|---|
 | 1.2 Property 17 (map) | 1.1 | ✅ ready |
 | 1.10 Property 18 (join and meet) | 1.7, 1.8, 1.9 | ✅ ready |
-| 2.3 Property 21 (Keepers) | 2.1, 2.2 | ⏸ hold until the company-hierarchy decision |
+| 2.3 Property 21 (Keepers) | 2.1, 2.2 | now a Claude Code task |
 | 2.5 Custom agents | now | ⬜ ready |
 | 2.6 RepoRealm Power | now | ⬜ ready |
 | 2.7 Hooks | 2.4 (`rr note`) | ✅ ready |
@@ -142,6 +143,8 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 3 Dec | Mummies and the Banshee stand in the Crypt's Lobby; tense music reuses the Lich track | A dependency PR or a suite names no Room; no new music files |
 | 3 Dec | A small `CrierEvent` table (repository, kind, time; pruned after two days) holds the Town Crier's news | The design says the Server already records these counts, but nothing stored when a Ghost rose or fell |
 | 3 Dec | The Crier counts only repositories its reader can read | Property 21 |
+| 3 Dec | Claude Code builds the `[Kiro]` tasks too; the teammate only tests and brings free-tier keys | Owner's choice; `docs/kiro.md` must say so |
+| 3 Dec | Companies, projects, and RepoRealm-made teams, with two keys: GitHub read is always required for a Crypt; RepoRealm can only narrow it | Owner's choice; replaces "admin-built Guilds are roadmap only" |
 | 3 Dec | Category stays Frankenstein | Matches the story |
 | 3 Dec | pnpm runs repo-local through corepack; stay on pnpm, not bun | Lockfile, CI, Render, and hooks all use pnpm; owner chose it |
 | 3 Dec | Performance: keep new work fast (lazy chunks, cheap map); no rewrites of existing code | Owner's choice; deadline |
@@ -197,3 +200,4 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 3 Dec, 22:27 | 4.3 | MCP `post_notice` tool and route (Zod, 10 an hour per token, membership by `canPostNotice`), creatures and last-24-hour counts in `get_dungeon_state`; route tested without a database | (this commit) |
 | 3 Dec, 22:31 | 5.7 | docs/kiro.md rewritten: eight sections by judging question, who built what (v1 Kiro, v2 Claude Code), and [TO FILL] marks for Kiro work not done yet | (this commit) |
 | 3 Dec, 22:32 | 5.8 | README and Devpost text: guest link placeholder, v2 features, how it differs from Gather, Pixel Agents, and CodeCity, Keeper, admin-built Guilds as roadmap, current counts | (this commit) |
+| 3 Dec, 23:40 | 4.5 | Requirements 51–53, Property 22, Phase 4b tasks; principle 1, rule 5, and CLAUDE.md updated by the owner's decision | (this commit) |

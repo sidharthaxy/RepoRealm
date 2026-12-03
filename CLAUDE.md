@@ -16,16 +16,17 @@ session log in `progress/PROGRESS.md`, then commit.
 
 ## How to work through the plan
 
-- Tasks are tagged. **Build only `[Claude]` tasks.** For a `[Kiro]` task, do not write it: mark it
-  "ready" in the Kiro queue in `progress/PROGRESS.md` once its dependencies are done, and move on.
-  `[You]` tasks belong to the owner; never do them (no accounts, keys, pushes, or recordings).
+- Tasks are tagged. Build `[Claude]` tasks and, by the owner's decision of 3 Dec, the `[Kiro]` tasks too
+  (say in `docs/kiro.md` that Claude Code wrote them; never claim Kiro did). `[You]` tasks belong to the
+  owner; never do them (no accounts, keys, pushes, or recordings). The owner's teammate brings the keys
+  and tests everything on their laptop; they build nothing.
 - Work in order, one task at a time, one commit per task.
 - **Stop at the end of each phase.** Report what was built, what is in the Kiro and owner queues,
   test results, anything cut, and wait for the owner to say "continue".
 - If a task is bigger than expected, split it into sub-tasks in `tasks.md` before building.
 - If something in the spec is wrong or impossible, write the problem under "Blocked by" in
   `progress/PROGRESS.md` and ask, instead of guessing.
-- Every `[Claude]` task adds unit tests for its own code. Property tests 17–21 are `[Kiro]` tasks.
+- Every `[Claude]` task adds unit tests for its own code. Property tests 17–22 too.
 - Respect the cut line and the 4 Dec, 2 PM IST start of Phase 5 in `tasks.md`.
 
 ## No keys until Phase 5
