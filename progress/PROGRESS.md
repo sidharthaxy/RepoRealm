@@ -14,7 +14,7 @@
 | 0 | Set-up: rules, spec, progress | P0 | ✅ Done | 3 Dec, 3 AM |
 | 1 | Realm Map, Room Map, clear navigation, Join_Card, Ask to join, Meet | P0 | ✅ Built (1.2 and 1.10 are in the Kiro queue) | 3 Dec, 6 PM |
 | 2 | Keeper, `rr note`; Kiro: agents, Power, hooks, steering | P0 | ✅ Built: 2.1, 2.2, 2.4, 2.9 (2.3, 2.5–2.8 are in the Kiro queue, 2.10 in the owner queue) | 3 Dec, 11 PM |
-| 3 | Creatures, wisps, glowing portals, Spookiness, Bestiary, keepers' props | P1 | ⬜ Not started | 4 Dec, 11 AM |
+| 3 | Creatures, wisps, glowing portals, Spookiness, Bestiary, keepers' props | P1 | 🟨 In progress | 4 Dec, 11 AM |
 | 4 | Town Crier, `post_notice`, Crew job | P1 | ⬜ Not started | 4 Dec, 2 PM |
 | 5 | Keys, live checks, push, deploy, recording, write-up, video, submit | P0 | ⬜ Not started | 4 Dec, 10 PM |
 
@@ -22,7 +22,7 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked · ✂️
 
 ## Now
 
-- **Next `[Claude]` task:** 3.1 (Phase 3; waits for the owner to say "continue")
+- **Next `[Claude]` task:** 3.3 Headless Horseman
 - **Working on:** —
 - **Blocked by:** nothing for `[Claude]` tasks. `[Kiro]` tasks and live Kiro testing run on a **teammate's laptop** (the owner has no Kiro credits and installs no Kiro here). The teammate needs the branch, so the owner pushes `feat/realm-map` by hand before 5.4 (a push only; nothing merges).
 
@@ -44,7 +44,7 @@ A task is ready once the `[Claude]` task it depends on is done.
 | 2.6 RepoRealm Power | now | ⬜ ready |
 | 2.7 Hooks | 2.4 (`rr note`) | ✅ ready |
 | 2.8 Scoped steering | now | ⬜ ready |
-| 3.2 Property 19 (creatures) | 3.1 | ⬜ waiting |
+| 3.2 Property 19 (creatures) | 3.1 | ✅ ready |
 | 4.2 Property 20 (digest) | 4.1 | ⬜ waiting |
 | 4.4 Crew job doc | 4.1, 4.3 | ⬜ waiting |
 
@@ -174,3 +174,4 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 3 Dec, 21:27 | 2.2 | 2.2b: Keeper's name and portrait on signposts, Lobby plaque, map; "Ask the Keeper" (a Join_Card, also for GitHub access); `keeper:set` with `canSetKeeper`; checked offline in the browser | (this commit) |
 | 3 Dec, 21:28 | 2.4 | `rr note <text> [--status] [--quiet]` through `report_progress`, scrubbed to 80 characters, quiet for hooks; README, steering, design | (this commit) |
 | 3 Dec, 21:30 | 2.9 | A summon switches to `ghost-hunter` or `lich-raider` when Kiro advertises it as a session mode (V3); V2 launch flag documented; a flaky headless assertion fixed. Built from the Kiro docs, not yet seen live | (this commit) |
+| 3 Dec, 21:34 | 3.1 | Creature facts reducer and `creaturesAt`, `Repo.creatureFacts` migration, webhooks (with `pull_request_review`), import on load, map counts; DB tests written, skipped | (this commit) |

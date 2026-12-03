@@ -118,6 +118,8 @@ model Repo {
   keeperId      String?
   /// "codeowners" | "team" | "manual"; a manual choice survives re-syncs until cleared.
   keeperSetBy   String?
+  /// Facts behind the creatures (Requirement 43): pull requests and the latest default-branch check suite.
+  creatureFacts Json?
   keeper        Player?   @relation(fields: [keeperId], references: [id], onDelete: SetNull)
   realm         Realm     @relation(fields: [realmId], references: [id], onDelete: Cascade)
 

@@ -68,6 +68,10 @@ export interface GhPull {
   headSha: string;
   url: string;
   updatedAt: number;
+  createdAt?: number;
+  draft?: boolean;
+  /** GitHub login of who opened it. */
+  author?: string;
 }
 
 export type GhPermission = "admin" | "maintain" | "write" | "triage" | "read" | "none";
@@ -98,6 +102,8 @@ export interface GitHubApi {
   /** Open issues (pull requests excluded). */
   openIssues(installationId: number, repo: GhRepo): Promise<GhIssue[]>;
   openPulls(installationId: number, repo: GhRepo): Promise<GhPull[]>;
+  /** When a review was last submitted on a pull request (epoch ms), or null for never (Requirement 43.1). */
+  lastReview(installationId: number, repo: GhRepo, pr: number): Promise<number | null>;
   /** Failed check runs in a check suite (Merge_Lich HP without Test_Runs). */
   failedChecks(installationId: number, repo: GhRepo, suiteId: number): Promise<number>;
   /**
@@ -200,6 +206,7 @@ export function timedGitHub(gh: GitHubApi, ms = GITHUB_TIMEOUT_MS): GitHubApi {
     codeowners: (id, repo, path) => t("codeowners", gh.codeowners(id, repo, path)),
     openIssues: (id, repo) => t("openIssues", gh.openIssues(id, repo)),
     openPulls: (id, repo) => t("openPulls", gh.openPulls(id, repo)),
+    lastReview: (id, repo, pr) => t("lastReview", gh.lastReview(id, repo, pr)),
     failedChecks: (id, repo, suiteId) => t("failedChecks", gh.failedChecks(id, repo, suiteId)),
     commitChecks: (id, repo, sha) => t("commitChecks", gh.commitChecks(id, repo, sha)),
     commitAuthor: (id, repo, sha) => t("commitAuthor", gh.commitAuthor(id, repo, sha)),

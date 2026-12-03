@@ -3,6 +3,7 @@ import { CONFIG } from "../config.ts";
 import { DEMO_ALLIANCES, demoBusyUntil, GHOSTS, ISSUES, LINT, PRS, RESIDENTS, SCRIPTED_GHOST, type DemoGhost, type DemoIssue, type DemoPerson } from "../demo/data.ts";
 import { checkProposal, pairTaken, warRoomPool, type WorldAlliance } from "../domain/alliance.ts";
 import { applyTestRun, claimGhost, EMPTY_GHOSTS, releaseGhost, type GhostChanges, type GhostRec, type GhostState } from "../domain/ghosts.ts";
+import { NO_CREATURES, type Creatures } from "../domain/creatures.ts";
 import { forestCreatures, openPool } from "../domain/forest.ts";
 import type { GremlinChanges, IssueRec } from "../domain/gremlins.ts";
 import type { LichChanges, PrRec } from "../domain/lich.ts";
@@ -205,6 +206,8 @@ export class RealmSim {
   readonly spikes = new Map<string, Map<string, number>>();
   /** Merge_Liches of persistent Realms, by `repo#pr` (the Demo_Realm keeps its one `lich`). */
   readonly liches = new Map<string, LichEntity>();
+  /** Halloween creatures by repository (Requirement 43), derived by the host from GitHub facts. */
+  private creatures = new Map<string, Creatures>();
   readonly chatLog = new Map<string, ChatLine[]>();
   notices: Notice[] = [];
   private hunts = new Map<string, { endsAt: number; counts: Map<string, number> }>();
@@ -1665,6 +1668,17 @@ export class RealmSim {
     this.broadcastCounts();
   }
 
+  /* ================= Creatures (Requirement 43) ================= */
+
+  creaturesOf(repo: string): Creatures {
+    return this.creatures.get(repo) ?? NO_CREATURES;
+  }
+
+  /** Host command: a repository's creatures are now exactly these. `quiet`: the Realm just loaded. */
+  setRepoCreatures(repo: string, creatures: Creatures, _opts: { quiet?: boolean } = {}): void {
+    this.creatures.set(repo, creatures);
+  }
+
   /** Keep each Player's claimed set in step with what the records say. */
   private syncClaims(prefix: string, claimantOf: (entityId: string) => string | undefined): void {
     const ids = new Set<string>();
@@ -3047,15 +3061,19 @@ export class RealmSim {
     const places: MapPlace[] = [];
     const none: MapCounts = { ghosts: 0, gremlins: 0, liches: 0, spikes: 0, forest: 0, horsemen: 0, mummies: 0, banshee: 0, here: 0 };
     /** Counts over repositories the viewer can read. */
-    const sum = (repos: Iterable<string>): Counts => {
-      const c: Counts = { ghosts: 0, gremlins: 0, liches: 0, spikes: 0 };
+    const sum = (repos: Iterable<string>): Partial<MapCounts> => {
+      const c = { ghosts: 0, gremlins: 0, liches: 0, spikes: 0, horsemen: 0, mummies: 0, banshee: 0 };
       for (const r of repos) {
-        const t = canEnter(facts, { kind: "crypt", id: r }) ? tally.get(r) : undefined;
-        if (!t) continue;
-        c.ghosts += t.ghosts;
-        c.gremlins += t.gremlins;
-        c.liches += t.liches;
-        c.spikes += t.spikes;
+        if (!canEnter(facts, { kind: "crypt", id: r })) continue;
+        const t = tally.get(r);
+        c.ghosts += t?.ghosts ?? 0;
+        c.gremlins += t?.gremlins ?? 0;
+        c.liches += t?.liches ?? 0;
+        c.spikes += t?.spikes ?? 0;
+        const k = this.creaturesOf(r);
+        c.horsemen += k.horsemen.length;
+        c.mummies += k.mummies.length;
+        c.banshee += k.banshee ? 1 : 0;
       }
       return c;
     };

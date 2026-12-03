@@ -17,11 +17,16 @@ import {
   applyLintRun,
   applyPrEvent,
   applyPrRun,
+  applyPullFact,
+  applyReview,
+  applySuite,
   applyTestRun,
   awardFor,
   claimGhost,
   claimIssue,
   CONFIG,
+  creaturesAt,
+  EMPTY_CREATURES,
   EMPTY_GHOSTS,
   EMPTY_GREMLINS,
   EMPTY_LEDGER,
@@ -41,6 +46,7 @@ import {
   totals,
   touchClaims,
   type CalendarItem,
+  type CreatureFacts,
   type FinishedWork,
   type GhostChanges,
   type GhostState,
@@ -56,12 +62,15 @@ import {
   type Notify,
   type PrEvent,
   type PrRec,
+  type PullFactEvent,
+  type ReviewEvent,
+  type SuiteEvent,
   type ReplayEnemies,
   type RepoFile,
   type SpikeState,
   type XpAward,
 } from "@reporealm/shared";
-import { ReplayEnemiesSchema, type LintRunInput, type TestRunInput } from "@reporealm/shared/schemas";
+import { CreatureFactsSchema, ReplayEnemiesSchema, type LintRunInput, type TestRunInput } from "@reporealm/shared/schemas";
 import type { Logger } from "pino";
 import type { Db } from "../db.ts";
 import type { Prisma } from "../generated/prisma/client.ts";
@@ -94,6 +103,9 @@ interface RepoRow {
   /** The default branch's head commit when its tree was last read. */
   headSha: string | null;
 }
+
+/** How many pull requests per repository are asked about reviews when a Realm loads. */
+const REVIEW_LOOKUPS = 20;
 
 /** How many default-branch commits the History_Slider lists (Requirement 34.1). */
 export const REPLAY_COMMITS = 100;
@@ -141,6 +153,10 @@ export class RealmHost {
   private spikes = new Map<number, SpikeState>();
   private gremlins = new Map<number, GremlinState>();
   private lichState = new Map<number, LichState>();
+  /** What the creatures are derived from, by repository id (Requirement 43). */
+  private creatureFacts = new Map<number, CreatureFacts>();
+  /** The creatures last sent to the simulation, so the minute check only sends changes. */
+  private creaturesShown = new Map<number, string>();
   private ledger: Ledger = EMPTY_LEDGER;
   /** Loot grants by repository id (Requirement 30). */
   private loot = new Map<number, LootState>();
@@ -205,6 +221,8 @@ export class RealmHost {
       this.spikes.set(r.id, s);
       this.gremlins.set(r.id, i);
       this.lichState.set(r.id, l);
+      this.creatureFacts.set(r.id, creatureFactsOf(r.creatureFacts));
+      this.showCreatures(this.repoById(r.id)!, { quiet: true });
       this.runtime.command((sim) => {
         sim.setRepoGhosts(r.name, Object.values(g.ghosts));
         sim.setRepoSpikes(r.name, Object.values(s.files));
@@ -455,10 +473,12 @@ export class RealmHost {
 
   /* ================= Merge_Liches (Requirement 8) ================= */
 
-  private async lichEvent(repo: RepoRow, apply: (s: LichState) => { state: LichState; changes: LichChanges }): Promise<void> {
+  private async lichEvent(repo: RepoRow, apply: (s: LichState) => { state: LichState; changes: LichChanges }, creatures?: (s: CreatureFacts) => CreatureFacts): Promise<void> {
     const before = this.lichState.get(repo.id) ?? EMPTY_LICHES;
     const res = apply(before);
-    if (res.state === before) return;
+    const facts = this.creatureFacts.get(repo.id) ?? EMPTY_CREATURES;
+    const nextFacts = creatures?.(facts) ?? facts;
+    if (res.state === before && nextFacts === facts) return;
     const work: FinishedWork[] = res.changes.damaged.filter((d) => d.by).map((d) => ({ kind: "lich", repo: repo.name, pr: d.pr, runId: d.runId, playerId: d.by!, amount: d.amount }));
     const xp = this.stage(work);
     const guilds = this.runtime.sim.world.guilds.filter((g) => g.repos.includes(repo.name));
@@ -466,12 +486,16 @@ export class RealmHost {
     const snap = this.snapshotWrite(repo.id, { liches: res.state });
     await this.deps.db.$transaction(async (tx) => {
       await writePulls(tx, repo.id, before, res.state);
+      if (nextFacts !== facts) await writeCreatures(tx, repo.id, nextFacts);
       await xp.ops(tx);
       if (trophies.length) await tx.trophy.createMany({ data: trophies.map((t) => ({ realmId: this.realmId, ...t })) });
       if (snap) await tx.cryptSnapshot.upsert(snap.args);
     });
     snap?.done();
     this.lichState.set(repo.id, res.state);
+    this.creatureFacts.set(repo.id, nextFacts);
+    this.showCreatures(repo);
+    if (res.state === before) return;
     this.runtime.command((sim) => {
       sim.setRepoLiches(repo.name, activeLiches(res.state), res.changes);
       xp.show(sim);
@@ -480,11 +504,68 @@ export class RealmHost {
   }
 
   /** A `pull_request` webhook. */
-  pullEvent(repoId: number, p: GhPull): Promise<void> {
+  pullEvent(repoId: number, p: GhPull, markedReady = false): Promise<void> {
     return this.queue.run(async () => {
       const repo = this.repoById(repoId);
-      if (repo) await this.lichEvent(repo, (s) => applyPrEvent(s, prEventOf(repo, p)));
+      if (repo) await this.lichEvent(repo, (s) => applyPrEvent(s, prEventOf(repo, p)), (f) => applyPullFact(f, pullFactOf(p, markedReady)));
     });
+  }
+
+  /* ================= Creatures (Requirement 43) ================= */
+
+  /** Creature facts alone changed: persist, then show the creatures they make. */
+  private async creatureEvent(repo: RepoRow, apply: (s: CreatureFacts) => CreatureFacts): Promise<void> {
+    const before = this.creatureFacts.get(repo.id) ?? EMPTY_CREATURES;
+    const next = apply(before);
+    if (next === before) return;
+    await this.deps.db.$transaction((tx) => writeCreatures(tx, repo.id, next));
+    this.creatureFacts.set(repo.id, next);
+    this.showCreatures(repo);
+  }
+
+  /** Derive a repository's creatures now, and send them when they differ from what the world shows. */
+  private showCreatures(repo: RepoRow, opts: { quiet?: boolean } = {}): void {
+    const creatures = creaturesAt(this.creatureFacts.get(repo.id) ?? EMPTY_CREATURES, this.now());
+    const key = JSON.stringify(creatures);
+    if (this.creaturesShown.get(repo.id) === key) return;
+    this.creaturesShown.set(repo.id, key);
+    this.runtime.command((sim) => sim.setRepoCreatures(repo.name, creatures, opts));
+  }
+
+  /** A `pull_request_review` webhook: a review was submitted. */
+  reviewEvent(repoId: number, e: ReviewEvent): Promise<void> {
+    return this.queue.run(async () => {
+      const repo = this.repoById(repoId);
+      if (repo) await this.creatureEvent(repo, (s) => applyReview(s, e));
+    });
+  }
+
+  /** A completed `check_suite` on the default branch. */
+  suiteEvent(repoId: number, e: SuiteEvent): Promise<void> {
+    return this.queue.run(async () => {
+      const repo = this.repoById(repoId);
+      if (repo) await this.creatureEvent(repo, (s) => applySuite(s, e));
+    });
+  }
+
+  /**
+   * Catch up with the open pull requests (on load and after a sync): ones closed while nobody
+   * listened go, and those that would have a Headless_Horseman are asked about reviews once.
+   */
+  private async importCreatures(installationId: number, repo: RepoRow, pulls: GhPull[]): Promise<void> {
+    const open = new Set(pulls.map((p) => p.number));
+    await this.creatureEvent(repo, (s) => {
+      let next = pulls.reduce((f, p) => applyPullFact(f, pullFactOf(p)), s);
+      for (const f of Object.values(next.pulls)) if (f.open && !open.has(f.number)) next = applyPullFact(next, { ...f, open: false, createdAt: f.readyAt, updatedAt: f.updatedAt + 1 });
+      return next;
+    });
+    const unreviewed = creaturesAt(this.creatureFacts.get(repo.id) ?? EMPTY_CREATURES, this.now()).horsemen.slice(0, REVIEW_LOOKUPS);
+    const reviews: ReviewEvent[] = [];
+    for (const h of unreviewed) {
+      const submittedAt = await this.gh.lastReview(installationId, repo, h.pr);
+      if (submittedAt !== null) reviews.push({ number: h.pr, submittedAt });
+    }
+    await this.creatureEvent(repo, (s) => reviews.reduce(applyReview, s));
   }
 
   /** A completed `check_suite`: failed check runs stand in for Test_Runs (Requirement 8.6). */
@@ -514,6 +595,7 @@ export class RealmHost {
         if (!openNow.has(r.number)) await this.applyIssue(repo, { number: r.number, title: r.title, state: "closed", labels: r.labels, body: "", url: r.url, updatedAt: r.updatedAt + 1, assignees: r.assignees ?? [], milestone: r.milestone ?? null });
       const pulls = await this.gh.openPulls(realm.installationId, repo);
       for (const p of pulls) await this.lichEvent(repo, (s) => applyPrEvent(s, prEventOf(repo, p)));
+      await this.importCreatures(realm.installationId, repo, pulls);
       const openPrs = new Set(pulls.map((p) => p.number));
       for (const pr of Object.values((this.lichState.get(repo.id) ?? EMPTY_LICHES).prs))
         if (pr.state === "open" && !openPrs.has(pr.number)) await this.lichEvent(repo, (s) => applyPrEvent(s, { number: pr.number, title: pr.title, state: "closed", toDefault: pr.toDefault, headSha: pr.headSha, url: pr.url, updatedAt: pr.updatedAt + 1 }));
@@ -934,6 +1016,8 @@ export class RealmHost {
   expire(): Promise<void> {
     return this.queue.run(async () => {
       for (const repo of this.repos.values()) {
+        // A review that stayed out too long: time alone brings a Headless_Horseman.
+        this.showCreatures(repo);
         const g = this.ghosts.get(repo.id);
         if (g) {
           const r = expireClaims(g, this.now(), CONFIG.claimTimeoutMs);
@@ -1209,6 +1293,20 @@ export function issueEventOf(gi: GhIssue): IssueEvent {
 
 export function prEventOf(repo: { defaultBranch: string }, p: GhPull): PrEvent {
   return { number: p.number, title: p.title, state: p.state, toDefault: p.baseRef === repo.defaultBranch, headSha: p.headSha, url: p.url, updatedAt: p.updatedAt };
+}
+
+/** Stored creature facts, or none when they are missing or not in the expected shape. */
+export function creatureFactsOf(json: unknown): CreatureFacts {
+  const parsed = json ? CreatureFactsSchema.safeParse(json) : null;
+  return parsed?.success ? (parsed.data as CreatureFacts) : EMPTY_CREATURES;
+}
+
+export function pullFactOf(p: GhPull, markedReady = false): PullFactEvent {
+  return { number: p.number, title: p.title, url: p.url, author: p.author ?? "", open: p.state === "open", draft: !!p.draft, createdAt: p.createdAt ?? p.updatedAt, updatedAt: p.updatedAt, ...(markedReady ? { markedReady } : {}) };
+}
+
+export async function writeCreatures(tx: Tx, repoId: number, facts: CreatureFacts): Promise<void> {
+  await tx.repo.update({ where: { id: repoId }, data: { creatureFacts: facts as unknown as Prisma.InputJsonObject } });
 }
 
 export async function writeGhosts(tx: Tx, repoId: number, before: GhostState, after: GhostState): Promise<void> {

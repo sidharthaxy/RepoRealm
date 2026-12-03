@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CONFIG } from "./config.ts";
+import type { CreatureFacts } from "./domain/creatures.ts";
 import { isDiffPath } from "./diff.ts";
 import type { BridgeAction, BridgePermission, ClientAction, InputMsg, ReplayEnemies, Request, SpotRef, VoiceSignal } from "./protocol.ts";
 
@@ -174,6 +175,15 @@ export const ReplayEnemiesSchema = z.object({
   liches: z.array(z.object({ pr: z.number().int().positive(), title: z.string().max(1000), hp: z.number().int().nonnegative(), maxHp: z.number().int().nonnegative() })).max(1000),
 }) satisfies z.ZodType<ReplayEnemies>;
 
+/** Creature facts (Requirement 43), checked when the Server reads them back from storage. */
+export const CreatureFactsSchema = z.object({
+  pulls: z.record(
+    z.string().regex(/^\d{1,10}$/),
+    z.object({ number: z.number().int().positive(), title: z.string().max(300), url: z.string().max(500), author: z.string().max(100), open: z.boolean(), draft: z.boolean(), readyAt: z.number(), reviewedAt: z.number(), updatedAt: z.number(), version: z.string().max(3000) }),
+  ),
+  suite: z.object({ id: z.number().int().positive(), at: z.number(), failed: z.boolean() }).optional(),
+}) satisfies z.ZodType<CreatureFacts>;
+
 /* ---------------- GitHub webhooks (GitHub → Server, after the signature check) ---------------- */
 
 const ghId = z.number().int().positive();
@@ -216,8 +226,13 @@ export const GitHubWebhookSchema = z.object({
       head: z.object({ sha: ghSha }),
       html_url: z.string().max(500),
       updated_at: ghDate,
+      // For the creatures (Requirement 43): who opened it, when, and whether it is a draft.
+      created_at: ghDate.optional(),
+      draft: z.boolean().nullable().optional(),
+      user: z.object({ login: z.string().min(1).max(100) }).nullable().optional(),
     })
     .optional(),
+  review: z.object({ submitted_at: ghDate.nullable().optional() }).optional(),
   check_suite: z
     .object({
       id: ghId,
@@ -225,6 +240,7 @@ export const GitHubWebhookSchema = z.object({
       conclusion: z.string().max(40).nullable().optional(),
       head_branch: z.string().max(300).nullable().optional(),
       head_sha: ghSha.optional(),
+      updated_at: ghDate.optional(),
       pull_requests: z.array(z.object({ number: ghId })).max(500).optional(),
     })
     .optional(),

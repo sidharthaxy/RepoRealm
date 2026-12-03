@@ -218,6 +218,14 @@ export class AppGitHub implements GitHubApi {
     return list.map((p) => pullFrom(p as Parameters<typeof pullFrom>[0]));
   }
 
+  async lastReview(installationId: number, r: GhRepo, pr: number): Promise<number | null> {
+    const kit = await this.kit(installationId);
+    const [owner, name] = r.fullName.split("/") as [string, string];
+    const list = await kit.paginate(kit.rest.pulls.listReviews, { owner, repo: name, pull_number: pr, per_page: 100 });
+    const at = list.flatMap((x) => (x.submitted_at ? [Date.parse(x.submitted_at)] : []));
+    return at.length ? Math.max(...at) : null;
+  }
+
   async failedChecks(installationId: number, r: GhRepo, suiteId: number): Promise<number> {
     const kit = await this.kit(installationId);
     const [owner, name] = r.fullName.split("/") as [string, string];
@@ -284,8 +292,8 @@ export function issueFrom(i: {
   };
 }
 
-export function pullFrom(p: { number: number; title: string; state: string; merged?: boolean | null; merged_at?: string | null; base: { ref: string }; head: { sha: string }; html_url: string; updated_at: string }): GhPull {
-  return { number: p.number, title: p.title, state: p.merged || p.merged_at ? "merged" : p.state === "closed" ? "closed" : "open", baseRef: p.base.ref, headSha: p.head.sha, url: p.html_url, updatedAt: Date.parse(p.updated_at) };
+export function pullFrom(p: { number: number; title: string; state: string; merged?: boolean | null; merged_at?: string | null; base: { ref: string }; head: { sha: string }; html_url: string; updated_at: string; created_at?: string; draft?: boolean | null; user?: { login: string } | null }): GhPull {
+  return { number: p.number, title: p.title, state: p.merged || p.merged_at ? "merged" : p.state === "closed" ? "closed" : "open", baseRef: p.base.ref, headSha: p.head.sha, url: p.html_url, updatedAt: Date.parse(p.updated_at), ...(p.created_at ? { createdAt: Date.parse(p.created_at) } : {}), draft: !!p.draft, ...(p.user ? { author: p.user.login } : {}) };
 }
 
 function account(a: { id: number; login: string; type?: string; name?: string | null }): GhAccount {

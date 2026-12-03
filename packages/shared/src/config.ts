@@ -31,6 +31,14 @@ export const CONFIG = {
   jointHighFiveMs: 3_000,
   noticeLimit: 30,
 
+  /** An open pull request without a review for this long has a Headless_Horseman (Requirement 43.1). */
+  reviewPeriodMs: 72 * 60 * 60_000,
+  /** Creatures drawn at once (Requirement 43.6); the Realm_Map counts them all. */
+  creaturesPerRoomMax: 3,
+  horsemenPerHallMax: 1,
+  /** How far ahead of its Player a Will_o_Wisp floats, along the path (Requirement 44.1). */
+  wispLeadTiles: 3,
+
   playerMaxHp: 100,
   spikeDamage: 5,
   spikeTickMs: 500,

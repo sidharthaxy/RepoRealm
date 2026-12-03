@@ -70,7 +70,7 @@ const manifest = {
   public: true,
   request_oauth_on_install: false,
   default_permissions: { contents: "read", metadata: "read", issues: "read", pull_requests: "read", checks: "read", members: "read" },
-  default_events: ["push", "issues", "pull_request", "check_suite", "member", "membership", "organization", "team", "team_add"],
+  default_events: ["push", "issues", "pull_request", "pull_request_review", "check_suite", "member", "membership", "organization", "team", "team_add"],
 };
 
 const target = org ? `https://github.com/organizations/${encodeURIComponent(org)}/settings/apps/new?state=${state}` : `https://github.com/settings/apps/new?state=${state}`;

@@ -4,22 +4,28 @@ import {
   applyGreenPush,
   applyIssueEvent,
   applyPrEvent,
+  applyPullFact,
+  applyReview,
+  applySuite,
   awardFor,
   EMPTY_LEDGER,
   EMPTY_LOOT,
   generateCryptLayout,
   recordAwards,
+  type CreatureFacts,
   type FinishedWork,
   type GremlinState,
   type LichChanges,
   type LichState,
   type RepoFile,
+  type ReviewEvent,
+  type SuiteEvent,
 } from "@reporealm/shared";
 import type { Db } from "../db.ts";
 import { timedGitHub, type GhIssue, type GhPull, type GitHubApi } from "../github/api.ts";
 import { refreshTree } from "../github/sync.ts";
 import { refreshKeepers } from "./keepers.ts";
-import { ghostStateOf, issueEventOf, issueRow, prEventOf, prRow, writeGhosts, writeIssues, writePulls, type Tx } from "./RealmHost.ts";
+import { creatureFactsOf, ghostStateOf, issueEventOf, issueRow, prEventOf, prRow, pullFactOf, writeCreatures, writeGhosts, writeIssues, writePulls, type Tx } from "./RealmHost.ts";
 
 /**
  * Webhook changes for a GitHub Realm that isn't loaded (nobody is in it), so a webhook never
@@ -64,14 +70,16 @@ export async function persistIssue(db: Db, realmId: string, repoId: number, gi: 
 type LichRepo = { id: number; name: string; pulls: Parameters<typeof prRow>[0][]; guilds: { guild: { slug: string } }[] };
 
 /** A Merge_Lich change, with the trophies and damage XP the host would write. */
-async function persistLich(db: Db, realmId: string, repo: LichRepo, apply: (s: LichState) => { state: LichState; changes: LichChanges }): Promise<void> {
+async function persistLich(db: Db, realmId: string, repo: LichRepo, apply: (s: LichState) => { state: LichState; changes: LichChanges }, facts?: { before: CreatureFacts; after: CreatureFacts }): Promise<void> {
   const before: LichState = { prs: Object.fromEntries(repo.pulls.map((x) => [x.number, prRow(x)])) };
   const res = apply(before);
-  if (res.state === before) return;
+  const factsChanged = !!facts && facts.after !== facts.before;
+  if (res.state === before && !factsChanged) return;
   const work: FinishedWork[] = res.changes.damaged.filter((d) => d.by).map((d) => ({ kind: "lich", repo: repo.name, pr: d.pr, runId: d.runId, playerId: d.by!, amount: d.amount }));
   const trophies = res.changes.defeated.flatMap((pr) => repo.guilds.map((g) => ({ realmId, guildSlug: g.guild.slug, title: `Lich Slayer · ${repo.name} #${pr.number}` })));
   await db.$transaction(async (tx) => {
     await writePulls(tx, repo.id, before, res.state);
+    if (factsChanged) await writeCreatures(tx, repo.id, facts.after);
     await writeAwards(tx, realmId, work);
     if (trophies.length) await tx.trophy.createMany({ data: trophies });
   });
@@ -80,10 +88,29 @@ async function persistLich(db: Db, realmId: string, repo: LichRepo, apply: (s: L
 const lichRepo = { pulls: true, guilds: { include: { guild: { select: { slug: true } } } } } as const;
 
 /** A `pull_request` webhook. */
-export async function persistPull(db: Db, realmId: string, repoId: number, p: GhPull): Promise<void> {
+export async function persistPull(db: Db, realmId: string, repoId: number, p: GhPull, markedReady = false): Promise<void> {
   const repo = await db.repo.findUnique({ where: { id: repoId }, include: lichRepo });
   if (!repo || repo.realmId !== realmId) return;
-  await persistLich(db, realmId, repo, (s) => applyPrEvent(s, prEventOf(repo, p)));
+  const before = creatureFactsOf(repo.creatureFacts);
+  await persistLich(db, realmId, repo, (s) => applyPrEvent(s, prEventOf(repo, p)), { before, after: applyPullFact(before, pullFactOf(p, markedReady)) });
+}
+
+async function persistCreatures(db: Db, realmId: string, repoId: number, apply: (s: CreatureFacts) => CreatureFacts): Promise<void> {
+  const repo = await db.repo.findUnique({ where: { id: repoId }, select: { realmId: true, creatureFacts: true } });
+  if (!repo || repo.realmId !== realmId) return;
+  const before = creatureFactsOf(repo.creatureFacts);
+  const after = apply(before);
+  if (after !== before) await db.$transaction((tx) => writeCreatures(tx, repoId, after));
+}
+
+/** A `pull_request_review` webhook: a review was submitted (Requirement 43.1). */
+export function persistReview(db: Db, realmId: string, repoId: number, e: ReviewEvent): Promise<void> {
+  return persistCreatures(db, realmId, repoId, (s) => applyReview(s, e));
+}
+
+/** A completed `check_suite` on the default branch (Requirement 43.3). */
+export function persistSuite(db: Db, realmId: string, repoId: number, e: SuiteEvent): Promise<void> {
+  return persistCreatures(db, realmId, repoId, (s) => applySuite(s, e));
 }
 
 /** A completed `check_suite` on pull requests: failed check runs stand in for Test_Runs (Requirement 8.6). */

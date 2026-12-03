@@ -19,7 +19,7 @@ export interface FixtureOrg {
   account: GhAccount;
   users: GhUser[];
   teams: (GhTeam & { members: { login: string; role: "member" | "maintainer" }[]; repos: string[] })[];
-  repos: (GhRepo & { files: GhTreeFile[]; issues: GhIssue[]; pulls: (GhPull & { author?: string })[]; checks: Record<number, number>; commits: Record<string, FixtureCommit>; /** CODEOWNERS files by path. */ codeowners: Record<string, string>; /** The demo repository its files (and canned diffs) come from. */ demo?: string })[];
+  repos: (GhRepo & { files: GhTreeFile[]; issues: GhIssue[]; pulls: GhPull[]; checks: Record<number, number>; commits: Record<string, FixtureCommit>; /** Last submitted review by pull request. */ reviews: Record<number, number>; /** CODEOWNERS files by path. */ codeowners: Record<string, string>; /** The demo repository its files (and canned diffs) come from. */ demo?: string })[];
   /** Logins of the organization's owners (Realm admins). */
   owners: string[];
   /** Explicit permissions; team members otherwise read their teams' repositories. */
@@ -32,7 +32,7 @@ const files = (demo: string) => (REPOS[demo] ?? []).map((f) => ({ path: f.path, 
 export function fixtureOrg(): FixtureOrg {
   const at = Date.UTC(2026, 10, 20);
   const issue = (repo: string, number: number, title: string, labels: string[], body = "", more: Partial<Pick<GhIssue, "assignees" | "milestone">> = {}): GhIssue => ({ number, title, state: "open", labels, body, url: `https://github.com/crypt-keepers/${repo}/issues/${number}`, updatedAt: at + number, assignees: [], milestone: null, ...more });
-  const repo = (id: number, name: string, demo: string, issues: GhIssue[] = []) => ({ id, name, fullName: `crypt-keepers/${name}`, defaultBranch: "main", private: true, demo, files: files(demo), issues, pulls: [] as (GhPull & { author?: string })[], checks: {} as Record<number, number>, commits: {} as Record<string, FixtureCommit>, codeowners: {} as Record<string, string> });
+  const repo = (id: number, name: string, demo: string, issues: GhIssue[] = []) => ({ id, name, fullName: `crypt-keepers/${name}`, defaultBranch: "main", private: true, demo, files: files(demo), issues, pulls: [] as GhPull[], checks: {} as Record<number, number>, commits: {} as Record<string, FixtureCommit>, reviews: {} as Record<number, number>, codeowners: {} as Record<string, string> });
   /** A repository with a CODEOWNERS file, which is also in its tree. */
   const owned = (r: ReturnType<typeof repo>, path: string, text: string) => ({ ...r, codeowners: { [path]: text }, files: [...r.files, { path, bytes: text.length, lastModified: at }] });
   return {
@@ -200,6 +200,10 @@ export class FixtureGitHub implements GitHubApi {
 
   async openPulls(installationId: number, repo: GhRepo): Promise<GhPull[]> {
     return this.repoOf(installationId, repo).pulls.filter((p) => p.state === "open").map((p) => ({ ...p }));
+  }
+
+  async lastReview(installationId: number, repo: GhRepo, pr: number): Promise<number | null> {
+    return this.repoOf(installationId, repo).reviews[pr] ?? null;
   }
 
   async failedChecks(installationId: number, repo: GhRepo, suiteId: number): Promise<number> {

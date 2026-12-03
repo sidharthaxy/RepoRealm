@@ -3,7 +3,7 @@ import express, { type Router } from "express";
 import { GitHubWebhookSchema, issuesOf, type GitHubWebhook } from "@reporealm/shared/schemas";
 import type { Logger } from "pino";
 import type { Db } from "../db.ts";
-import { persistCheckSuite, persistGreenPush, persistIssue, persistPull, persistPush } from "../realms/offline.ts";
+import { persistCheckSuite, persistGreenPush, persistIssue, persistPull, persistPush, persistReview, persistSuite } from "../realms/offline.ts";
 import type { Realms } from "../realms/Realms.ts";
 import { issueFrom, pullFrom } from "./octokit.ts";
 
@@ -77,7 +77,7 @@ export function webhookRoutes(deps: { db: Db; realms: Realms; secret: string | n
       return { done: scheduleSync(inst, accountId) };
     }
     if (SYNC_EVENTS.has(event) && inst) return { done: scheduleSync(inst, accountId) };
-    if (!p.repository || !["push", "issues", "pull_request", "check_suite"].includes(event)) return null;
+    if (!p.repository || !["push", "issues", "pull_request", "pull_request_review", "check_suite"].includes(event)) return null;
     const repo = await db.repo.findUnique({ where: { id: p.repository.id }, select: { id: true, realmId: true, defaultBranch: true } });
     if (!repo) return null;
     const { realmId, id: repoId } = repo;
@@ -93,15 +93,29 @@ export function webhookRoutes(deps: { db: Db; realms: Realms; secret: string | n
     }
     if (event === "pull_request" && p.pull_request) {
       const pr = pullFrom(p.pull_request);
-      return { done: realms.forRealm(realmId, (h) => h.pullEvent(repoId, pr), (d) => persistPull(d, realmId, repoId, pr)) };
+      const ready = p.action === "ready_for_review";
+      return { done: realms.forRealm(realmId, (h) => h.pullEvent(repoId, pr, ready), (d) => persistPull(d, realmId, repoId, pr, ready)) };
+    }
+    // A submitted review sends its pull request's Headless_Horseman away (Requirement 43.1).
+    if (event === "pull_request_review" && p.action === "submitted" && p.pull_request && p.review?.submitted_at) {
+      const review = { number: p.pull_request.number, submittedAt: Date.parse(p.review.submitted_at) };
+      return { done: realms.forRealm(realmId, (h) => h.reviewEvent(repoId, review), (d) => persistReview(d, realmId, repoId, review)) };
     }
     if (event === "check_suite" && p.check_suite && p.action === "completed") {
       const cs = p.check_suite;
       const prs = (cs.pull_requests ?? []).map((x) => x.number);
-      if (prs.length) return { done: realms.forRealm(realmId, (h) => h.checkSuiteEvent(repoId, cs.id, prs), (d, gh) => persistCheckSuite(d, gh, realmId, repoId, cs.id, prs)) };
+      const jobs: Promise<void>[] = [];
+      // The default branch's latest suite: red main has a Banshee (Requirement 43.3).
+      if (cs.head_branch === repo.defaultBranch && cs.conclusion && cs.updated_at) {
+        const suite = { id: cs.id, at: Date.parse(cs.updated_at), conclusion: cs.conclusion };
+        jobs.push(realms.forRealm(realmId, (h) => h.suiteEvent(repoId, suite), (d) => persistSuite(d, realmId, repoId, suite)));
+      }
+      const also = (job: Promise<void>) => ({ done: Promise.all([...jobs, job]).then(() => undefined) });
+      if (prs.length) return also(realms.forRealm(realmId, (h) => h.checkSuiteEvent(repoId, cs.id, prs), (d, gh) => persistCheckSuite(d, gh, realmId, repoId, cs.id, prs)));
       // A green suite for a commit on the default branch: maybe Loot (Requirement 30.1).
       const sha = cs.head_sha;
-      if (cs.head_branch === repo.defaultBranch && cs.conclusion === "success" && sha && /^[0-9a-f]{40}$/.test(sha)) return { done: realms.forRealm(realmId, (h) => h.greenPush(repoId, sha), (d, gh) => persistGreenPush(d, gh, realmId, repoId, sha, now())) };
+      if (cs.head_branch === repo.defaultBranch && cs.conclusion === "success" && sha && /^[0-9a-f]{40}$/.test(sha)) return also(realms.forRealm(realmId, (h) => h.greenPush(repoId, sha), (d, gh) => persistGreenPush(d, gh, realmId, repoId, sha, now())));
+      if (jobs.length) return { done: jobs[0]! };
     }
     return null;
   };
