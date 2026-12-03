@@ -67,7 +67,7 @@ integration tests skip themselves until Phase 5.
   - 2.2a Locked "Private repository" Portals: layouts, counts, notices, and messages name only repositories the viewer can read
   - 2.2b Keeper shown on signposts, the Lobby plaque, and the map; "Ask the Keeper"; `keeper:set`
   - _Requirements: 50.2–50.5_ (50.4's notices come with the creatures in Phase 3)
-- [ ] 2.3 `[Kiro]` Write the property test for Keepers [P0]
+- [x] 2.3 `[Kiro]` Write the property test for Keepers [P0]
   - **Property 21: Keepers and admin settings never change access**
   - _Requirements: 50.2, 50.5_
 - [x] 2.4 `[Claude]` `rr note <text>` CLI command through the existing `report_progress` route, with tests [P0]
