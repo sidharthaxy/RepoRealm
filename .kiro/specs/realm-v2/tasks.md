@@ -78,7 +78,7 @@ integration tests skip themselves until Phase 5.
   - _Requirements: 47.1, 47.2_
 - [x] 2.7 `[Kiro]` Hooks `guard-domain.json` (Pre Tool Use, agent prompt, narrow matcher), `pbt-after-task.json` (Post Task Execution), `familiar-done.json` (Stop → `rr note`) [P0]
   - _Requirements: 49.1–49.3_
-- [ ] 2.8 `[Kiro]` Scoped steering: `forge-art.md` (fileMatch), `server-security.md` (fileMatch), `demo-script.md` (manual) [P0]
+- [x] 2.8 `[Kiro]` Scoped steering: `forge-art.md` (fileMatch), `server-security.md` (fileMatch), `demo-script.md` (manual) [P0]
   - _Requirements: 49.4_
 - [x] 2.9 `[Claude]` Summon prompts name an agent when `kiro-cli acp` supports it (check the Kiro docs; never run `kiro-cli` in tests); otherwise document it [P1]
   - _Requirements: 48.3_
