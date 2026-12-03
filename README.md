@@ -431,6 +431,8 @@ They stay silent until you run `pnpm rr login`. After that, if Kiro breaks a tes
 3. Press **F** in the Crypt (or **Summon Familiar** on a Ghost, Gremlin, or Merge Lich card). Kiro gets a prompt built from the target and starts working: reading shows as studying scrolls, edits as attacks, shell commands as spells.
 4. When Kiro needs permission, the Familiar raises its hand. Press **Y** or **N** in the world, or answer in the terminal. No answer in 2 minutes means no.
 
+Custom agents: if Kiro offers the workspace's `ghost-hunter` or `lich-raider` agent (`.kiro/agents/`) as a session mode, as the CLI's V3 engine can, a summon onto a Ghost or a Merge Lich switches to it; otherwise the summon runs as usual. On the V2 engine, start one yourself: `pnpm rr familiar --agent "kiro-cli acp --agent ghost-hunter"`.
+
 Only a summary (action kind, file path, a title of 80 characters or fewer, status) leaves your machine; your local path never does. To rehearse without Kiro, use the fake ACP agent:
 
 ```bash

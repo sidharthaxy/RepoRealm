@@ -135,7 +135,9 @@ Nothing here adds a runtime service, writes to GitHub, or stores per-person acti
 - **Power.** `powers/reporealm/POWER.md`, `powers/reporealm/mcp.json`,
   `powers/reporealm/steering/{hunt-ghosts,fight-the-lich,world-rules}.md`.
 - **Agents.** `.kiro/agents/{ghost-hunter,lich-raider,realm-oracle}.md` (Markdown agents), each with
-  its tools and write paths, prompts adapted from `cli/src/acp/prompts.ts`.
+  its tools and write paths, prompts adapted from `cli/src/acp/prompts.ts`. A summon switches the session to
+  the matching agent only when `session/new` advertises it as a mode (`session/set_mode`; Kiro docs, 3 Dec:
+  V3 offers agents as modes, V2 only has the launch flag `kiro-cli acp --agent <name>`). Not yet seen live.
 - **Hooks.** `.kiro/hooks/` v1 JSON files:
   `guard-domain.json` (PreToolUse, matcher on writes under `packages/shared/src/domain/`, agent prompt),
   `pbt-after-task.json` (PostTaskExecution, command), `familiar-done.json` (Stop, command `pnpm -s rr note "…"`).

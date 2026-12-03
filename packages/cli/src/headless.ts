@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { SummonTarget } from "@reporealm/shared";
 import { FamiliarBridge, RR_COMMAND, describeTarget, type BridgeOptions } from "./acp/bridge.ts";
-import { promptFor } from "./acp/prompts.ts";
+import { agentFor, promptFor } from "./acp/prompts.ts";
 import { EXIT, test, type Io, type TestOptions } from "./commands.ts";
 import { resolveAuth } from "./config.ts";
 import { repoName, repoRoot, toRepoPath } from "./git.ts";
@@ -186,7 +186,7 @@ export async function headless(io: Io, opts: HeadlessOptions): Promise<number> {
   process.once("SIGTERM", stop);
   try {
     io.out("The Familiar is in the world. One turn, then the tests decide.");
-    const { stopReason } = await bridge.runOnce(promptFor(picked.target, rr));
+    const { stopReason } = await bridge.runOnce(promptFor(picked.target, rr), agentFor(picked.target));
     clearTimeout(timer);
     const normal = stopReason === "end_turn" && !timedOut;
     io.out(normal ? "The turn ended." : `The turn didn't end normally (${timedOut ? "timed out" : stopReason}).`);
