@@ -267,7 +267,7 @@ export class CardBoard {
           this.sim.placeAtSpot(p, c.spot);
           if (from) this.toast(from.id, `${p.name} came to your Meet.`, "star");
         } else {
-          this.toast(p.id, "You can't go there: GitHub doesn't give you access.", "door");
+          this.toast(p.id, "You can't go there: you don't have access.", "door");
           if (from) this.toast(from.id, `${p.name} can't enter there.`, "door");
         }
         return;

@@ -1,4 +1,4 @@
-import { colorFor, hashString, type RepoFile, type WorldAlliance, type WorldDef, type WorldGuild, type WorldKeeper, type WorldRepo } from "@reporealm/shared";
+import { colorFor, hashString, projectsOf, readableIn, type CompanyGuild, type CompanyRoles, type RepoFile, type WorldAlliance, type WorldDef, type WorldGuild, type WorldKeeper, type WorldRepo } from "@reporealm/shared";
 import type { Db } from "../db.ts";
 import { READ_LEVELS, type GhPermission, type GhRepo, type GitHubApi } from "../github/api.ts";
 
@@ -52,9 +52,9 @@ export interface PlayerAccess {
   guilds: string[];
   /** Guilds whose GitHub team this Player maintains (Guildmaster). */
   guildmasterOf: string[];
-  /** An owner of the GitHub organization (a Realm admin). */
+  /** A Realm admin: an owner of the GitHub organization, or made one in RepoRealm. */
   admin: boolean;
-  /** Repository names GitHub lets the Player read (among this Realm's Crypts). */
+  /** Repository names GitHub lets the Player read and their Projects let them enter (among this Realm's Crypts). */
   readable: string[];
 }
 
@@ -77,7 +77,7 @@ export async function playerAccess(db: Db, gh: GitHubApi, realmId: string, playe
   const member = await db.orgMember.findUnique({ where: { realmId_playerId: { realmId, playerId } } });
   const player = await db.player.findUnique({ where: { id: playerId } });
   if (!realm || !member || !player) return null;
-  const memberships = await db.guildMember.findMany({ where: { playerId, guild: { realmId } }, include: { guild: true } });
+  const memberships = await db.guildMember.findMany({ where: { playerId, guild: { realmId, archivedAt: null } }, include: { guild: true } });
   // Primary Guild: one the Player leads, else the first by name.
   memberships.sort((a, b) => Number(b.role === "maintainer") - Number(a.role === "maintainer") || a.guild.slug.localeCompare(b.guild.slug));
   const crypts = await db.repo.findMany({ where: { realmId, guilds: { some: {} } } });
@@ -89,5 +89,35 @@ export async function playerAccess(db: Db, gh: GitHubApi, realmId: string, playe
     const level = hit ?? (await readPermission(db, gh, realm.installationId, r, player, now));
     if (READ_LEVELS.has(level)) readable.push(r.name);
   }
-  return { guilds: memberships.map((m) => m.guild.slug), guildmasterOf: memberships.filter((m) => m.role === "maintainer").map((m) => m.guild.slug), admin: member.admin, readable: readable.sort() };
+  // The second key (Requirement 53.1): a Project's repositories are for its people and admins.
+  const roles = await rolesOf(db, realmId, playerId);
+  const project = new Map(crypts.map((r) => [r.name, r.projectId]));
+  const mine = projectsOf(roles, memberships.map((m) => companyGuild(m.guild)));
+  return { guilds: memberships.map((m) => m.guild.slug), guildmasterOf: [...roles.leadOf], admin: roles.admin, readable: readableIn(readable, (r) => project.get(r), mine, roles.admin).sort() };
+}
+
+export const companyGuild = (g: { slug: string; source: string; projectId: string | null }): CompanyGuild => ({ id: g.slug, source: g.source === "realm" ? "realm" : "github", projectId: g.projectId });
+
+/** A Player's roles in a Realm, as the role rules in `access.ts` take them. Nothing for someone who isn't a member. */
+export async function rolesOf(db: Pick<Db, "orgMember" | "projectManager" | "guildMember">, realmId: string, playerId: string): Promise<CompanyRoles> {
+  const member = await db.orgMember.findUnique({ where: { realmId_playerId: { realmId, playerId } } });
+  if (!member) return { admin: false, managerOf: new Set(), leadOf: new Set(), memberOf: new Set() };
+  const managed = await db.projectManager.findMany({ where: { playerId, project: { realmId, archivedAt: null } }, select: { projectId: true } });
+  const guilds = await db.guildMember.findMany({ where: { playerId, guild: { realmId, archivedAt: null } }, select: { role: true, guild: { select: { slug: true } } } });
+  return {
+    admin: member.admin || member.adminGrant,
+    owner: member.admin,
+    managerOf: new Set(managed.map((m) => m.projectId)),
+    leadOf: new Set(guilds.filter((g) => g.role === "maintainer").map((g) => g.guild.slug)),
+    memberOf: new Set(guilds.map((g) => g.guild.slug)),
+  };
+}
+
+/** Whether someone may enter a repository's Crypt as far as its Project goes (GitHub's key is checked apart). */
+export async function inProjectOf(db: Pick<Db, "repo" | "orgMember" | "projectManager" | "guildMember">, realmId: string, repoId: number, playerId: string): Promise<boolean> {
+  const repo = await db.repo.findUnique({ where: { id: repoId }, select: { name: true, projectId: true } });
+  if (!repo?.projectId) return !!repo;
+  const roles = await rolesOf(db, realmId, playerId);
+  const guilds = await db.guildMember.findMany({ where: { playerId, guild: { realmId, archivedAt: null } }, select: { guild: { select: { slug: true, source: true, projectId: true } } } });
+  return readableIn([repo.name], () => repo.projectId, projectsOf(roles, guilds.map((g) => companyGuild(g.guild))), roles.admin).length > 0;
 }

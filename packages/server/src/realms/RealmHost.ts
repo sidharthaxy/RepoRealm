@@ -89,7 +89,7 @@ import { almanacItems, type AlmanacViewer } from "./almanac.ts";
 import { Familiars } from "./familiars.ts";
 import { Streams } from "./streams.ts";
 import { refreshKeepers } from "./keepers.ts";
-import { buildWorld, keeperOf, playerAccess, readPermission, type PlayerAccess } from "./world.ts";
+import { buildWorld, inProjectOf, keeperOf, playerAccess, readPermission, type PlayerAccess } from "./world.ts";
 
 export class HttpError extends Error {
   constructor(
@@ -300,7 +300,7 @@ export class RealmHost {
     const repo = this.repoFor(repoName);
     if (!repo) throw new HttpError(404, "unknown_repo", `This Realm has no repository named ${repoName}.`);
     const access = await this.access(playerId);
-    if (!access?.readable.includes(repo.name)) throw new HttpError(403, "no_access", `GitHub doesn't give you read access to ${repo.fullName}.`);
+    if (!access?.readable.includes(repo.name)) throw new HttpError(403, "no_access", `You don't have access to ${repo.fullName}.`);
     return repo;
   }
 
@@ -1003,7 +1003,7 @@ export class RealmHost {
     } else {
       const member = await db.orgMember.findUnique({ where: { realmId_playerId: { realmId: this.realmId, playerId: keeperId } }, include: { player: true } });
       // Asked of GitHub now, not of the cache.
-      const reads = !!member && READ_LEVELS.has(await readPermission(db, this.gh, realm.installationId, repo, member.player, this.now()));
+      const reads = !!member && READ_LEVELS.has(await readPermission(db, this.gh, realm.installationId, repo, member.player, this.now())) && (await inProjectOf(db, this.realmId, repo.id, keeperId));
       if (!member || !canEnter(this.factsOf([], reads ? [repo.name] : []), { kind: "crypt", id: repo.name })) return this.toast(playerId, "A Keeper must be a member of this Realm who can read the repository.");
       await db.repo.update({ where: { id: repo.id }, data: { keeperId, keeperSetBy: "manual" } });
       this.toast(playerId, `${member.player.name || member.player.login} is now the Keeper of ${repo.name}.`);
@@ -1300,7 +1300,7 @@ export class RealmHost {
     for (const playerId of this.runtime.connectedPlayers()) {
       const a = await this.access(playerId, { fresh: true });
       if (!a) {
-        this.runtime.kick(playerId, "You are no longer a member of this organization on GitHub.");
+        this.runtime.kick(playerId, "You are no longer a member of this Realm.");
         continue;
       }
       this.runtime.command((sim) => sim.setAccess(playerId, { guilds: a.guilds, readable: a.readable, guild: a.guilds[0] ?? "", guildmasterOf: a.guildmasterOf, admin: a.admin }));

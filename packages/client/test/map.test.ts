@@ -21,7 +21,7 @@ describe("choosing a place", () => {
   });
 
   it("does nothing for a locked place or the place the Player is in", () => {
-    expect(chooseAction(place({ enter: { ok: false, reason: "GitHub doesn't give you access." } }), HALL)).toBeNull();
+    expect(chooseAction(place({ enter: { ok: false, reason: "You don't have access." } }), HALL)).toBeNull();
     expect(chooseAction(place(), { kind: "crypt", id: "web" })).toBeNull();
   });
 });

@@ -120,7 +120,7 @@ describe.skipIf(!DB_URL)("War_Rooms: manual Alliances between Guilds (database)"
     expect(o.area).toBe("hall:night-watch");
     // An Alliance never opens a Crypt (Requirement 31.4): Mira still can't read grimoire-api.
     m.act({ type: "travel", to: { kind: "crypt", id: "grimoire-api" } });
-    await m.until(() => toasted(m, "GitHub doesn't give you access"), 3000, "Crypt refusal");
+    await m.until(() => toasted(m, "you don't have access"), 3000, "Crypt refusal");
     expect(m.area).toBe(area);
   });
 

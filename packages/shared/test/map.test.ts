@@ -80,7 +80,7 @@ describe("MapView", () => {
     s.setRepoSpikes("secrets", [{ filePath: "src/a.ts", errorCount: 3 }]);
     const v = view(s);
     const locked = v.places.find((p) => p.label === "Private repository")!;
-    expect(locked.enter).toEqual({ ok: false, reason: "GitHub doesn't give you access." });
+    expect(locked.enter).toEqual({ ok: false, reason: "You don't have access." });
     expect(Object.values(locked.counts).every((n) => n === 0)).toBe(true);
     expect(JSON.stringify(v)).not.toContain("secrets");
     expect(find(v, "hall:web").counts.spikes).toBe(0);

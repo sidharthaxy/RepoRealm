@@ -1,7 +1,7 @@
 import { codeownersPath, keeperCandidates, type RepoFile } from "@reporealm/shared";
 import type { Db } from "../db.ts";
 import { READ_LEVELS, type GitHubApi } from "../github/api.ts";
-import { readPermission } from "./world.ts";
+import { inProjectOf, readPermission } from "./world.ts";
 
 /**
  * Work out the Keeper of each Crypt (Requirement 50.1), or of `repoIds` only. A manual Keeper
@@ -22,7 +22,7 @@ export async function refreshKeepers(db: Db, gh: GitHubApi, realmId: string, ins
     try {
       const reads = async (playerId: string): Promise<boolean> => {
         const p = byId.get(playerId);
-        return !!p && READ_LEVELS.has(await readPermission(db, gh, installationId, r, p));
+        return !!p && READ_LEVELS.has(await readPermission(db, gh, installationId, r, p)) && (await inProjectOf(db, realmId, r.id, playerId));
       };
       if (r.keeperSetBy === "manual" && r.keeperId && (await reads(r.keeperId))) continue;
       // One tree at a time: they can be large.

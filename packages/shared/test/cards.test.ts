@@ -59,7 +59,7 @@ describe("invites", () => {
     const [card] = cardsIn(s.drain(), "d");
     s.act("d", { type: "card:answer", cardId: card!.id, accept: true });
     expect(s.players.get("d")!.areaId).toBe("hall:data");
-    expect(toasts(s.drain(), "d")).toContain("GitHub doesn't give you access");
+    expect(toasts(s.drain(), "d")).toContain("You don't have access");
   });
 
   it("put a visitor in the Foyer, not past the velvet rope", () => {
@@ -201,7 +201,7 @@ describe("asking to join (Requirement 40)", () => {
     s.act("d", { type: "card:answer", cardId: card.id, accept: true });
     expect(s.players.get("a")!.areaId).toBe("hall:web");
     const out = s.drain();
-    expect(toasts(out, "a")).toContain("GitHub doesn't give you access.");
+    expect(toasts(out, "a")).toContain("You don't have access.");
     expect(toasts(out, "a")).not.toContain("ledger");
     expect(toasts(out, "d")).toContain("A can't enter the place you're in.");
   });

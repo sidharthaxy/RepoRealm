@@ -1130,7 +1130,7 @@ export class RealmSim {
     if (!canEnter(facts, target)) {
       const why =
         ref.kind === "crypt"
-          ? "You can't enter that Crypt: GitHub doesn't give you access to it."
+          ? "You can't enter that Crypt: you don't have access to it."
           : ref.kind === "forest"
             ? "Only Guild members can enter this Guild's Haunted Forest."
             : ref.kind === "warroom"
@@ -1232,7 +1232,7 @@ export class RealmSim {
     const [kind] = p.areaId.split(":") as [string, string];
     if (ref.kind === "crypt" && (p.visitor || !canEnter(this.facts(p), ref))) {
       // Bounce them back so they don't keep hitting the Portal, without naming what is behind it.
-      this.travelDenied(p, canEnter(this.facts(p), ref) ? "Visitors stay in the Foyer. Use the Realm Map to enter that Crypt." : "That Portal is locked: GitHub doesn't give you access. You can ask its Keeper.");
+      this.travelDenied(p, canEnter(this.facts(p), ref) ? "Visitors stay in the Foyer. Use the Realm Map to enter that Crypt." : "That Portal is locked: you don't have access. You can ask its Keeper.");
       return;
     }
     if (ref.kind === "hall" && kind === "warroom") {
@@ -1949,7 +1949,7 @@ export class RealmSim {
     const member = kind !== "hall" || p.guilds.includes(key);
     if (!this.hasArea(areaId) || !canEnter(this.facts(p), { kind, id: key, foyer: !member })) {
       // Never which repository: the Player may not know it exists.
-      const why = kind === "hall" ? "That Guild's Foyer isn't open to you." : kind === "warroom" ? "Only members of the two allied Guilds can enter that War Room." : kind === "forest" ? "Only Guild members can enter that Haunted Forest." : "GitHub doesn't give you access.";
+      const why = kind === "hall" ? "That Guild's Foyer isn't open to you." : kind === "warroom" ? "Only members of the two allied Guilds can enter that War Room." : kind === "forest" ? "Only Guild members can enter that Haunted Forest." : "You don't have access.";
       this.notify(p.id, { kind: "toast", text: `You can't go there: ${why}`, icon: "door" });
       return false;
     }
@@ -2483,10 +2483,10 @@ export class RealmSim {
     this.sendHome(
       p,
       kind === "crypt"
-        ? "GitHub no longer gives you access to that Crypt, so you're back home."
+        ? "You no longer have access to that Crypt, so you're back home."
         : kind === "warroom"
           ? "You're no longer in either of this War Room's Guilds on GitHub, so you're back home."
-          : "Your access changed on GitHub, so you're back home.",
+          : "Your access changed, so you're back home.",
     );
   }
 
@@ -3218,13 +3218,13 @@ export class RealmSim {
         const ref: AreaRef = { kind: "crypt", id: repo };
         if (canEnter(facts, ref)) add("crypt", ref, repo, { ...sum([repo]), ...at(ref) }, { ok: true }, this.world.repos[repo]!.color, this.keeperOf(repo));
         // Its ref names no repository; "/" can't be in a repository's name, so it is never a real one.
-        else add("crypt", { kind: "crypt", id: privateCryptId(g.id, k) }, PRIVATE_REPO, {}, enter({ kind: "crypt", id: privateCryptId(g.id, k) }, "GitHub doesn't give you access."), undefined, this.keeperOf(repo));
+        else add("crypt", { kind: "crypt", id: privateCryptId(g.id, k) }, PRIVATE_REPO, {}, enter({ kind: "crypt", id: privateCryptId(g.id, k) }, "You don't have access."), undefined, this.keeperOf(repo));
       });
     }
     // Repositories GitHub lets the Player read outside their Guilds (no Portal, but the Crypt is open to them).
     for (const { repo } of portalOrder([...viewer.readable].filter((r) => !shown.has(r) && Object.hasOwn(this.world.repos, r)).map((r) => ({ repo: r })))) {
       const ref: AreaRef = { kind: "crypt", id: repo };
-      add("crypt", ref, repo, { ...sum([repo]), ...at(ref) }, enter(ref, "GitHub doesn't give you access."), this.world.repos[repo]!.color, this.keeperOf(repo));
+      add("crypt", ref, repo, { ...sum([repo]), ...at(ref) }, enter(ref, "You don't have access."), this.world.repos[repo]!.color, this.keeperOf(repo));
     }
     for (const a of warDoorOrder(this.warRoomsFor(viewer))) {
       const ref: AreaRef = { kind: "warroom", id: a.id };
