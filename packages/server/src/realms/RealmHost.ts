@@ -70,6 +70,7 @@ import { RealmRuntime, realScheduler, type Scheduler } from "../runtime/RealmRun
 import { almanacItems, type AlmanacViewer } from "./almanac.ts";
 import { Familiars } from "./familiars.ts";
 import { Streams } from "./streams.ts";
+import { refreshKeepers } from "./keepers.ts";
 import { buildWorld, playerAccess, type PlayerAccess } from "./world.ts";
 
 export class HttpError extends Error {
@@ -997,7 +998,8 @@ export class RealmHost {
     return this.queue.run(async () => {
       const realm = await this.deps.db.realm.findUnique({ where: { id: this.realmId } });
       if (!realm?.installationId) return;
-      await syncRealm(this.deps.db, this.gh, realm.installationId);
+      const { keepersFailed } = await syncRealm(this.deps.db, this.gh, realm.installationId);
+      if (keepersFailed.length) this.deps.log.warn({ realm: this.realmId, repos: keepersFailed }, "reading Keepers failed");
       await this.reloadWorld();
       await this.refreshAccess();
       await this.importOpenWork();
@@ -1020,6 +1022,7 @@ export class RealmHost {
         state = r.state;
         banished.push(...r.changes.banished);
       }
+      if (changed.codeowners && (await refreshKeepers(db, this.gh, this.realmId, row.realm.installationId, [repoId])).length) this.deps.log.warn({ realm: this.realmId, repo: repo.name }, "reading the Keeper failed");
       if (changed.removed.length) await db.lintFile.deleteMany({ where: { repoId, filePath: { in: changed.removed } } });
       await this.reloadWorld();
       await this.commitGhosts(repo, state, { risen: [], banished });

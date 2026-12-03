@@ -19,7 +19,9 @@ export interface FixtureOrg {
   account: GhAccount;
   users: GhUser[];
   teams: (GhTeam & { members: { login: string; role: "member" | "maintainer" }[]; repos: string[] })[];
-  repos: (GhRepo & { files: GhTreeFile[]; issues: GhIssue[]; pulls: (GhPull & { author?: string })[]; checks: Record<number, number>; commits: Record<string, FixtureCommit>; /** The demo repository its files (and canned diffs) come from. */ demo?: string })[];
+  repos: (GhRepo & { files: GhTreeFile[]; issues: GhIssue[]; pulls: (GhPull & { author?: string })[]; checks: Record<number, number>; commits: Record<string, FixtureCommit>; /** CODEOWNERS files by path. */ codeowners: Record<string, string>; /** The demo repository its files (and canned diffs) come from. */ demo?: string })[];
+  /** Logins of the organization's owners (Realm admins). */
+  owners: string[];
   /** Explicit permissions; team members otherwise read their teams' repositories. */
   permissions: Record<string, Record<string, GhPermission>>;
 }
@@ -30,7 +32,9 @@ const files = (demo: string) => (REPOS[demo] ?? []).map((f) => ({ path: f.path, 
 export function fixtureOrg(): FixtureOrg {
   const at = Date.UTC(2026, 10, 20);
   const issue = (repo: string, number: number, title: string, labels: string[], body = "", more: Partial<Pick<GhIssue, "assignees" | "milestone">> = {}): GhIssue => ({ number, title, state: "open", labels, body, url: `https://github.com/crypt-keepers/${repo}/issues/${number}`, updatedAt: at + number, assignees: [], milestone: null, ...more });
-  const repo = (id: number, name: string, demo: string, issues: GhIssue[] = []) => ({ id, name, fullName: `crypt-keepers/${name}`, defaultBranch: "main", private: true, demo, files: files(demo), issues, pulls: [] as (GhPull & { author?: string })[], checks: {} as Record<number, number>, commits: {} as Record<string, FixtureCommit> });
+  const repo = (id: number, name: string, demo: string, issues: GhIssue[] = []) => ({ id, name, fullName: `crypt-keepers/${name}`, defaultBranch: "main", private: true, demo, files: files(demo), issues, pulls: [] as (GhPull & { author?: string })[], checks: {} as Record<number, number>, commits: {} as Record<string, FixtureCommit>, codeowners: {} as Record<string, string> });
+  /** A repository with a CODEOWNERS file, which is also in its tree. */
+  const owned = (r: ReturnType<typeof repo>, path: string, text: string) => ({ ...r, codeowners: { [path]: text }, files: [...r.files, { path, bytes: text.length, lastModified: at }] });
   return {
     installationId: 4242,
     account: { id: 9001, login: "crypt-keepers", type: "Organization", name: "Crypt Keepers" },
@@ -41,16 +45,18 @@ export function fixtureOrg(): FixtureOrg {
       { id: 503, slug: "night-watch", name: "Night Watch", privacy: "secret", members: [{ login: "oskar", role: "maintainer" }], repos: ["warden"] },
     ],
     repos: [
-      repo(7001, "spellbook-web", "hollowmere-web", [
+      // Wren is listed first but can't read it, so Tobias is its Keeper.
+      owned(repo(7001, "spellbook-web", "hollowmere-web", [
         // Mira's deadline in the Almanac (Requirement 36.4): assigned to her, in a milestone with a due date.
         issue("spellbook-web", 12, "Lantern flickers in Safari", ["bug", "area:src/components"], "", { assignees: ["mira"], milestone: { title: "Kiroween launch", dueOn: Date.UTC(2026, 11, 4, 22) } }),
         issue("spellbook-web", 15, "Cauldron button has no focus ring", ["good first issue", "size:S"], "The button in src/components/Cauldron.tsx loses its outline."),
-      ]),
+      ]), "CODEOWNERS", "* @crypt-keepers/web @wren @tobias\n/docs/ @mira\n"),
       // Also assigned to Mira, who can't read grimoire-api: only Wren gets this deadline.
       repo(7002, "grimoire-api", "hollowmere-api", [issue("grimoire-api", 4, "Rate limit returns 500", ["help wanted", "size:M"], "", { assignees: ["wren", "mira"], milestone: { title: "API v2", dueOn: Date.UTC(2026, 11, 10, 17) } })]),
       repo(7003, "shared-runes", "hollowmere-infra"),
       repo(7004, "warden", "hollowmere-infra"),
     ],
+    owners: ["tobias"],
     permissions: {},
   };
 }
@@ -111,7 +117,7 @@ export class FixtureGitHub implements GitHubApi {
 
   async members(installationId: number): Promise<GhUser[]> {
     this.check(installationId);
-    return this.org.users.map((u) => ({ ...u }));
+    return this.org.users.map((u) => ({ ...u, admin: this.org.owners.includes(u.login) }));
   }
 
   async teams(installationId: number): Promise<GhTeam[]> {
@@ -152,6 +158,11 @@ export class FixtureGitHub implements GitHubApi {
     const r = this.org.repos.find((x) => x.id === repo.id);
     if (!r) throw new Error("Not Found");
     return { sha: treeSha(r.files), files: r.files.map((f) => ({ ...f })) };
+  }
+
+  async codeowners(installationId: number, repo: GhRepo, path: string): Promise<string | null> {
+    const r = this.repoOf(installationId, repo);
+    return r.files.some((f) => f.path === path) ? (r.codeowners[path] ?? null) : null;
   }
 
   /**

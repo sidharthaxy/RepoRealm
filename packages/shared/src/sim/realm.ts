@@ -31,7 +31,7 @@ import { CardBoard } from "./cards.ts";
 import { DiffBoard, type DiffContent } from "./diff.ts";
 import { selectVoicePeers, voicePeersChanged, type VoiceParticipant } from "./voice.ts";
 import { applySeatFacing, faceVelocity, nearestFree, shortTest, stepAlong } from "./util.ts";
-import { demoWorld, foyerSettings, type WorldDef, type WorldGuild, type WorldRepo } from "./world.ts";
+import { castAppearance, demoWorld, foyerSettings, type WorldDef, type WorldGuild, type WorldRepo } from "./world.ts";
 
 export interface SimPlayer {
   id: string;
@@ -702,7 +702,7 @@ export class RealmSim {
   }
 
   appearanceOf(p: DemoPerson): Appearance {
-    return { cls: p.cls, seed: p.name, hair: p.hair, hairStyle: p.hairStyle, skin: p.skin };
+    return castAppearance(p);
   }
 
   private npc(p: DemoPerson, x: number, y: number, extra: Partial<CharacterEntity> = {}): CharacterEntity {

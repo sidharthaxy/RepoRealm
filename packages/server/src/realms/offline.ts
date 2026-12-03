@@ -18,6 +18,7 @@ import {
 import type { Db } from "../db.ts";
 import { timedGitHub, type GhIssue, type GhPull, type GitHubApi } from "../github/api.ts";
 import { refreshTree } from "../github/sync.ts";
+import { refreshKeepers } from "./keepers.ts";
 import { ghostStateOf, issueEventOf, issueRow, prEventOf, prRow, writeGhosts, writeIssues, writePulls, type Tx } from "./RealmHost.ts";
 
 /**
@@ -98,6 +99,7 @@ export async function persistPush(db: Db, gh: GitHubApi, realmId: string, repoId
   const row = await db.repo.findUnique({ where: { id: repoId }, include: { realm: true } });
   if (!row || row.realmId !== realmId || ref !== `refs/heads/${row.defaultBranch}` || !row.realm.installationId) return;
   const changed = await refreshTree(db, timedGitHub(gh), row.realm.installationId, repoId);
+  if (changed?.codeowners) await refreshKeepers(db, timedGitHub(gh), realmId, row.realm.installationId, [repoId]);
   if (!changed?.removed.length) return;
   const stored = await db.repo.findUniqueOrThrow({ where: { id: repoId }, include: { ghosts: true, testFiles: true } });
   const before = ghostStateOf(stored);

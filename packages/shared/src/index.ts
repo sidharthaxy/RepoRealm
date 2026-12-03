@@ -23,10 +23,11 @@ export { applyPrEvent, applyPrRun, applyCheckSuite, activeLiches, acceptsPrRuns,
 export { awardFor, recordAwards, totals, levelOf, LEVEL_XP, EMPTY_LEDGER, type FinishedWork, type XpAward, type Ledger } from "./domain/progress.ts";
 export { applyGreenPush, busiestRoom, lootChestId, rankLeaderboard, EMPTY_LOOT, type LootGrant, type LootState, type GreenPushEvent, type LeaderboardEntry } from "./domain/loot.ts";
 export { ALLIANCE_PROPOSAL_MS, checkProposal, pairTaken, proposalOpen, warRoomPool, type ProposalFacts, type WarRoomPoolFacts, type WorldAlliance } from "./domain/alliance.ts";
+export { CODEOWNERS_PATHS, codeownersPath, defaultKeeper, keeperCandidates, starOwners, type CodeownersPath, type KeeperChoice, type KeeperMember, type KeeperSetBy, type KeeperTeam } from "./domain/keeper.ts";
 export { openPool, forestCreatures, sizeFromLabels, type PoolFacts } from "./domain/forest.ts";
 export { applyLintRun, spikyFiles, trapsFor, MAX_TRAPS_PER_FILE, EMPTY_SPIKES, type LintFileRec, type SpikeState, type SpikeChanges, type LintRunEvent } from "./domain/spikes.ts";
 export { daylightAt, lightIsBurning, skyAlphas, formatHour, describeSky, normalizeHour, PHASE_LABEL, type Daylight, type DayPhase } from "./domain/daylight.ts";
-export { demoWorld, colorFor, foyerSettings, type WorldDef, type WorldGuild, type WorldRepo } from "./sim/world.ts";
+export { demoWorld, colorFor, foyerSettings, type WorldDef, type WorldGuild, type WorldKeeper, type WorldRepo } from "./sim/world.ts";
 export { RealmSim, type HostEvent, type SimPlayer, type AreaState, type Outbound, type RealmSimOptions } from "./sim/realm.ts";
 export { DEMO_STEPS } from "./sim/script.ts";
 export { DEMO_STREAM, demoBuildOutput, STREAM_BACKLOG, StreamBoard, streamPlace, trimBacklog } from "./sim/stream.ts";
@@ -36,4 +37,4 @@ export { cannedLatestDiff, cannedPullDiff, cannedPullFiles, DEMO_DIFF_PR, DEMO_D
 export { AreaDiffer, isEmpty, toDelta, type AreaChanges } from "./sim/broadcast.ts";
 export { mirrorFromSnapshot, applyDelta, type Mirror } from "./sim/mirror.ts";
 export { faceVelocity, applySeatFacing, shortTest } from "./sim/util.ts";
-export { demoAreaIds, demoBusyUntil, DEMO_ALLIANCES, DEMO_NOW, GUILDS, PEOPLE, REPO_COLORS, REPOS, RESIDENTS, type DemoGuild, type DemoPerson } from "./demo/data.ts";
+export { CODEOWNERS, demoAreaIds, demoBusyUntil, DEMO_ALLIANCES, DEMO_NOW, GUILDS, PEOPLE, REPO_COLORS, REPOS, RESIDENTS, type DemoGuild, type DemoPerson } from "./demo/data.ts";

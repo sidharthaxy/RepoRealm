@@ -13,7 +13,7 @@
 |---|---|---|---|---|
 | 0 | Set-up: rules, spec, progress | P0 | ✅ Done | 3 Dec, 3 AM |
 | 1 | Realm Map, Room Map, clear navigation, Join_Card, Ask to join, Meet | P0 | ✅ Built (1.2 and 1.10 are in the Kiro queue) | 3 Dec, 6 PM |
-| 2 | Keeper, `rr note`; Kiro: agents, Power, hooks, steering | P0 | ⬜ Not started | 3 Dec, 11 PM |
+| 2 | Keeper, `rr note`; Kiro: agents, Power, hooks, steering | P0 | 🟨 In progress | 3 Dec, 11 PM |
 | 3 | Creatures, wisps, glowing portals, Spookiness, Bestiary, keepers' props | P1 | ⬜ Not started | 4 Dec, 11 AM |
 | 4 | Town Crier, `post_notice`, Crew job | P1 | ⬜ Not started | 4 Dec, 2 PM |
 | 5 | Keys, live checks, push, deploy, recording, write-up, video, submit | P0 | ⬜ Not started | 4 Dec, 10 PM |
@@ -22,11 +22,15 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked · ✂️
 
 ## Now
 
-- **Next `[Claude]` task:** 2.1 Keeper domain (waits for the owner to say "continue")
+- **Next `[Claude]` task:** 2.2 Keeper in the world
 - **Working on:** —
-- **Blocked by:** no `kiro-cli` on this Mac (owner's decision, 3 Dec, for now). This blocks only 5.6 (live Familiar recording, Crew job run) as written; no `[Claude]` task needs it.
+- **Blocked by:** nothing for `[Claude]` tasks. `[Kiro]` tasks and live Kiro testing run on a **teammate's laptop** (the owner has no Kiro credits and installs no Kiro here). The teammate needs the branch, so the owner pushes `feat/realm-map` by hand before 5.4 (a push only; nothing merges).
 
 ## Kiro queue (`[Kiro]` tasks ready to run in Kiro)
+
+**Where:** the teammate's laptop (Kiro with credits), on `feat/realm-map` once the owner has pushed it. The teammate
+commits with the same message format, pushes the branch, and the owner pulls it here. One person edits a file
+at a time: Kiro tasks add test files and `.kiro/` files, Claude Code leaves those alone.
 
 Run each by clicking **Start task** on the sub-task in `tasks.md` (not by typing in chat), model **Auto**.
 A task is ready once the `[Claude]` task it depends on is done.
@@ -48,6 +52,7 @@ A task is ready once the `[Claude]` task it depends on is done.
 
 | Task | When | Status |
 |---|---|---|
+| Push `feat/realm-map` so the teammate can pull it (branch only, no merge) | now, then after each phase | ⬜ |
 | 2.10 One task in Kiro Web with a custom agent as a sub-agent | after 2.5 | ⬜ |
 | 5.1 Neon branches and `.env` | start of Phase 5 | ⬜ |
 | 5.3 GitHub test org, dev App, live check | Phase 5 | ⬜ |
@@ -83,10 +88,10 @@ Put values straight into files and dashboards, never into chat.
 | `VITE_SERVER_URL` | Vercel | Render URL |
 | `SERVER_URL` (repository variable) | RepoRealm repo settings | Render URL (turns on keep-alive) |
 | `RR_SERVER_URL`, `RR_TOKEN` | Secrets in the test-org repos | Render URL; `rr login` |
-| Kiro login | the Mac | `kiro-cli login` (check `kiro-cli` is already installed) |
+| Kiro login | the teammate's laptop | `kiro-cli login` |
 | Not needed | — | `TURN_URLS`, `TURN_SECRET`, `VITE_GOOGLE_CLIENT_ID`, `KIRO_API_KEY` |
 
-## Kiro credit plan (500 credits, model Auto)
+## Kiro credit plan (500 credits on the teammate's account, model Auto)
 
 | Use | Credits |
 |---|---|
@@ -126,7 +131,8 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 3 Dec | All keys and accounts at the end (Phase 5) | Owner's choice; build offline first |
 | 3 Dec | Property tests and Kiro-native files are built in Kiro; features in Claude Code; the write-up says so | Honest Kiro story; credits |
 | 3 Dec | Skip TURN (task 41) and real Google OAuth (task 54) | Guests can't use either |
-| 3 Dec | No Kiro CLI on this Mac for now | Owner's choice |
+| 3 Dec | No Kiro CLI on this Mac | Owner's choice |
+| 3 Dec | `[Kiro]` tasks and live Kiro testing (2.10, 5.6) run on a teammate's laptop | The teammate has Kiro credits, the owner has none |
 | 3 Dec | Category stays Frankenstein | Matches the story |
 | 3 Dec | pnpm runs repo-local through corepack; stay on pnpm, not bun | Lockfile, CI, Render, and hooks all use pnpm; owner chose it |
 | 3 Dec | Performance: keep new work fast (lazy chunks, cheap map); no rewrites of existing code | Owner's choice; deadline |
@@ -139,7 +145,7 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 ## Risks
 
 - **Keys at the end** compress Phase 5: push, deploy, live checks, recording, and video all fall on 4 Dec. Start Phase 5 by 2 PM IST even if Phase 3 or 4 is unfinished (cut line in `tasks.md`).
-- **`kiro-cli` is not installed on the Mac, and the owner is not installing it for now (3 Dec).** It blocks the live Familiar shot and the Crew run in 5.6. `[Kiro]` tasks still need Kiro somewhere (not found on this Mac either); Claude Code does not write them. Never describe a fake-agent run as a live Kiro run in the video or write-up.
+- **Kiro runs only on a teammate's laptop.** The `[Kiro]` queue, the live Familiar shot, and the Crew run (5.6) wait for that laptop and for a pushed branch. If it isn't available by 4 Dec, 2 PM IST, the property tests and agents are the first thing at risk, not the app. Claude Code does not write `[Kiro]` tasks. Never describe a fake-agent run as a live Kiro run in the video or write-up.
 - **Commit author:** set your own git name and email on the Mac before committing.
 
 ## Session log
@@ -157,3 +163,4 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 3 Dec, 03:54 | 1.8 | `join:ask`: one open request, always asks first, from People tab and cards; demo cast answer offline | (this commit) |
 | 3 Dec, 03:56 | 1.9 | `meet` action with its Spot and people pickers; seats on accept; demo cast come by their own access and go home; checked offline | (this commit) |
 | 3 Dec, 03:58 | 1.11 | Demo guide steps 8–10 (map, join, Meet), played offline in the browser; smoke test extended (runs in CI); README | (this commit) |
+| 3 Dec, 21:18 | 2.1 | `defaultKeeper`, CODEOWNERS through `GitHubApi`, `Repo.keeperId`/`keeperSetBy` and `OrgMember.admin` in one migration, fixture and demo Keepers; DB tests written, skipped until Phase 5 | (this commit) |

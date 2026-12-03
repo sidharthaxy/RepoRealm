@@ -1,3 +1,5 @@
+import type { CodeownersPath } from "@reporealm/shared";
+
 /**
  * Everything RepoRealm asks of GitHub, read-only (architecture rule 6). Two implementations:
  * the GitHub App over Octokit, and a fixture organization for tests and offline development.
@@ -15,6 +17,8 @@ export interface GhUser {
   login: string;
   name: string | null;
   avatarUrl: string | null;
+  /** In a member list: an owner of the organization (a Realm admin, Requirement 50.2). */
+  admin?: boolean;
 }
 
 export interface GhTeam {
@@ -89,6 +93,8 @@ export interface GitHubApi {
   permission(installationId: number, repo: GhRepo, login: string): Promise<GhPermission>;
   /** The default branch's file tree with sizes and last-modified times. */
   tree(installationId: number, repo: GhRepo): Promise<{ sha: string; files: GhTreeFile[] }>;
+  /** A CODEOWNERS file on the default branch, or null when it isn't there (Requirement 50.1). */
+  codeowners(installationId: number, repo: GhRepo, path: CodeownersPath): Promise<string | null>;
   /** Open issues (pull requests excluded). */
   openIssues(installationId: number, repo: GhRepo): Promise<GhIssue[]>;
   openPulls(installationId: number, repo: GhRepo): Promise<GhPull[]>;
@@ -191,6 +197,7 @@ export function timedGitHub(gh: GitHubApi, ms = GITHUB_TIMEOUT_MS): GitHubApi {
     installationRepos: (id) => t("installationRepos", gh.installationRepos(id)),
     permission: (id, repo, login) => t("permission", gh.permission(id, repo, login)),
     tree: (id, repo) => gh.tree(id, repo),
+    codeowners: (id, repo, path) => t("codeowners", gh.codeowners(id, repo, path)),
     openIssues: (id, repo) => t("openIssues", gh.openIssues(id, repo)),
     openPulls: (id, repo) => t("openPulls", gh.openPulls(id, repo)),
     failedChecks: (id, repo, suiteId) => t("failedChecks", gh.failedChecks(id, repo, suiteId)),

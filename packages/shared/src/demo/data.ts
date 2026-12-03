@@ -119,6 +119,12 @@ export const REPOS: Record<string, RepoFile[]> = {
   ],
 };
 
+/** CODEOWNERS of the demo repositories; hollowmere-infra has none, so its Guildmaster keeps it. */
+export const CODEOWNERS: Record<string, string> = {
+  "hollowmere-web": "# The lanterns\n* @hollowmere/frontend @mira\n/docs/ @theo\n",
+  "hollowmere-api": "* @rowan @juno\n",
+};
+
 export interface DemoPerson {
   id: string;
   name: string;

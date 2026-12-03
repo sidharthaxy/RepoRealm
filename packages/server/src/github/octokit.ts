@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { isDiffPath, PULL_FILES_MAX } from "@reporealm/shared";
+import { isDiffPath, PULL_FILES_MAX, type CodeownersPath } from "@reporealm/shared";
 import { App, Octokit } from "octokit";
 import type { GitHubAppEnv } from "../env.ts";
 import { GITHUB_TIMEOUT_MS, type GhAccount, type GhCommit, type GhCommitAuthor, type GhCommitChecks, type GhDiff, type GhIssue, type GhPermission, type GhPull, type GhPullFile, type GhRepo, type GhTeam, type GhTreeFile, type GhUser, type GitHubApi } from "./api.ts";
@@ -73,10 +73,11 @@ export class AppGitHub implements GitHubApi {
     const kit = await this.kit(installationId);
     if (acct.type === "User") {
       const { data } = await kit.rest.users.getByUsername({ username: acct.login });
-      return [{ id: data.id, login: data.login, name: data.name ?? null, avatarUrl: data.avatar_url ?? null }];
+      return [{ id: data.id, login: data.login, name: data.name ?? null, avatarUrl: data.avatar_url ?? null, admin: true }];
     }
     const list = await kit.paginate(kit.rest.orgs.listMembers, { org: acct.login, per_page: 100 });
-    return list.map((m) => ({ id: m.id, login: m.login, name: null, avatarUrl: m.avatar_url ?? null }));
+    const owners = new Set((await kit.paginate(kit.rest.orgs.listMembers, { org: acct.login, role: "admin", per_page: 100 })).map((m) => m.id));
+    return list.map((m) => ({ id: m.id, login: m.login, name: null, avatarUrl: m.avatar_url ?? null, admin: owners.has(m.id) }));
   }
 
   async teams(installationId: number, org: string): Promise<GhTeam[]> {
@@ -187,6 +188,19 @@ export class AppGitHub implements GitHubApi {
     const anchor = `#diff-${createHash("sha256").update(path).digest("hex")}`;
     const url = pr !== undefined ? `https://github.com/${r.fullName}/pull/${pr}/files${anchor}` : `https://github.com/${r.fullName}/commit/${d.head}${anchor}`;
     return { text: d.text, url, truncated: d.truncated, binary: d.binary, ...(d.base ? { base: d.base } : {}), head: d.head };
+  }
+
+  async codeowners(installationId: number, r: GhRepo, path: CodeownersPath): Promise<string | null> {
+    const kit = await this.kit(installationId);
+    const [owner, name] = r.fullName.split("/") as [string, string];
+    try {
+      const { data } = await kit.rest.repos.getContent({ owner, repo: name, path, ref: r.defaultBranch });
+      if (Array.isArray(data) || data.type !== "file" || !("content" in data)) return null;
+      return Buffer.from(data.content, "base64").toString("utf8");
+    } catch (err) {
+      if ((err as { status?: number }).status === 404) return null;
+      throw err;
+    }
   }
 
   async openIssues(installationId: number, r: GhRepo): Promise<GhIssue[]> {

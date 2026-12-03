@@ -25,6 +25,7 @@ model Player {
   createdAt DateTime @default(now())
 
   memberships OrgMember[]
+  keeps       Repo[]
   guilds      GuildMember[]
   access      RepoAccess[]
   tokens      RepoToken[]
@@ -57,6 +58,8 @@ model Realm {
 model OrgMember {
   realmId  String
   playerId String
+  /// An owner of the GitHub organization: a Realm admin (Requirement 50.2).
+  admin    Boolean @default(false)
   realm    Realm  @relation(fields: [realmId], references: [id], onDelete: Cascade)
   player   Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
 
@@ -111,6 +114,11 @@ model Repo {
   treeAt        DateTime?
   /// The default branch's head commit when the tree was read (State_Snapshots are recorded for it).
   headSha       String?
+  /// Its Keeper (Requirement 50): a label and someone to ask, never a permission.
+  keeperId      String?
+  /// "codeowners" | "team" | "manual"; a manual choice survives re-syncs until cleared.
+  keeperSetBy   String?
+  keeper        Player?   @relation(fields: [keeperId], references: [id], onDelete: SetNull)
   realm         Realm     @relation(fields: [realmId], references: [id], onDelete: Cascade)
 
   guilds    GuildRepo[]

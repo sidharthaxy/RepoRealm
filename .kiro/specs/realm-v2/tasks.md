@@ -61,7 +61,7 @@ integration tests skip themselves until Phase 5.
 
 ### Phase 2: Keepers and deeper Kiro [P0]
 
-- [ ] 2.1 `[Claude]` Keeper domain: `defaultKeeper` in `shared/src/domain/keeper.ts`, CODEOWNERS read through `GitHubApi`, `Repo.keeperId` and `keeperSetBy` (migration written without a database), fixture and demo Keepers [P0]
+- [x] 2.1 `[Claude]` Keeper domain: `defaultKeeper` in `shared/src/domain/keeper.ts`, CODEOWNERS read through `GitHubApi`, `Repo.keeperId` and `keeperSetBy` (migration written without a database), fixture and demo Keepers [P0]
   - _Requirements: 50.1, 50.6_
 - [ ] 2.2 `[Claude]` Keeper in the world: `keeper:set` action with its permission check, Portal signpost, Lobby plaque, map card, "Ask the Keeper", locked "Private repository" Portals [P0]
   - _Requirements: 50.2–50.5_

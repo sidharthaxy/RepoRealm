@@ -1,5 +1,6 @@
-import { colorFor } from "@reporealm/shared";
+import { CODEOWNERS_PATHS, colorFor } from "@reporealm/shared";
 import type { Db } from "../db.ts";
+import { refreshKeepers } from "../realms/keepers.ts";
 import type { GhRepo, GhUser, GitHubApi } from "./api.ts";
 
 /**
@@ -15,6 +16,8 @@ export interface SyncResult {
   realmId: string;
   /** Repositories whose default-branch tree was (re)read. */
   treesRead: string[];
+  /** Repositories whose Keeper couldn't be read this time (the one they had stays). */
+  keepersFailed: string[];
 }
 
 export async function upsertPlayer(db: Db, u: GhUser): Promise<string> {
@@ -52,9 +55,13 @@ export async function syncRealm(db: Db, gh: GitHubApi, installationId: number): 
   const members = await gh.members(installationId, account);
   const playerIds = new Map<number, string>();
   for (const u of members) playerIds.set(u.id, await upsertPlayer(db, u));
+  const admins = members.flatMap((m) => (m.admin ? [playerIds.get(m.id)!] : []));
   await db.$transaction([
     db.orgMember.deleteMany({ where: { realmId, playerId: { notIn: [...playerIds.values()] } } }),
     db.orgMember.createMany({ data: [...playerIds.values()].map((playerId) => ({ realmId, playerId })), skipDuplicates: true }),
+    // Organization owners are Realm admins (Requirement 50.2).
+    db.orgMember.updateMany({ where: { realmId }, data: { admin: false } }),
+    db.orgMember.updateMany({ where: { realmId, playerId: { in: admins } }, data: { admin: true } }),
   ]);
 
   // Guilds.
@@ -94,15 +101,17 @@ export async function syncRealm(db: Db, gh: GitHubApi, installationId: number): 
   for (const r of await db.repo.findMany({ where: { realmId, guilds: { some: {} }, treeSha: null } })) {
     if (await refreshTree(db, gh, installationId, r.id)) treesRead.push(r.name);
   }
+  const keepersFailed = await refreshKeepers(db, gh, realmId, installationId);
   await db.realm.update({ where: { id: realmId }, data: { syncedAt: new Date() } });
-  return { realmId, treesRead };
+  return { realmId, treesRead, keepersFailed };
 }
 
 /**
  * Re-read a repository's default-branch tree. Returns the test files that disappeared (their
- * Ghosts must go, Requirement 6.7), or null when nothing changed.
+ * Ghosts must go, Requirement 6.7) and whether a CODEOWNERS file changed (the Keeper may too,
+ * Requirement 50.1), or null when nothing changed.
  */
-export async function refreshTree(db: Db, gh: GitHubApi, installationId: number, repoId: number): Promise<{ removed: string[] } | null> {
+export async function refreshTree(db: Db, gh: GitHubApi, installationId: number, repoId: number): Promise<{ removed: string[]; codeowners: boolean } | null> {
   const r = await db.repo.findUnique({ where: { id: repoId } });
   if (!r) return null;
   const { sha, files } = await gh.tree(installationId, { id: r.id, name: r.name, fullName: r.fullName, defaultBranch: r.defaultBranch, private: r.private });
@@ -115,7 +124,9 @@ export async function refreshTree(db: Db, gh: GitHubApi, installationId: number,
   const now = new Set(files.map((f) => f.path));
   // `sha` is the default branch's head commit (the trees call is made at that commit).
   await db.repo.update({ where: { id: repoId }, data: { tree: files.map((f) => ({ path: f.path, bytes: f.bytes, lastModified: f.lastModified })), treeSha: sha, headSha: sha, treeAt: new Date() } });
-  return { removed: [...before].filter((p) => !now.has(p)) };
+  const owners = (tree: readonly { path: string; bytes: number; lastModified: number }[]) => JSON.stringify(tree.filter((f) => (CODEOWNERS_PATHS as readonly string[]).includes(f.path)).map((f) => [f.path, f.bytes, f.lastModified]).sort());
+  const old = Array.isArray(r.tree) ? (r.tree as unknown as { path: string; bytes: number; lastModified: number }[]) : [];
+  return { removed: [...before].filter((p) => !now.has(p)), codeowners: owners(old) !== owners(files) };
 }
 
 /** Team slugs are already lowercase; personal logins may not be. */

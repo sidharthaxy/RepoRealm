@@ -1,0 +1,44 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Harness } from "./harness.ts";
+
+/** Keepers end to end, on a real PostgreSQL and the fixture GitHub organization (Requirement 50). */
+const DB_URL = process.env.TEST_DATABASE_URL;
+
+describe.skipIf(!DB_URL)("Keepers on a synced Realm", () => {
+  const h = new Harness();
+  beforeAll(async () => {
+    await h.start(DB_URL!);
+    await h.signIn("mira");
+  });
+  afterAll(() => h.stop());
+
+  const keeper = async (name: string) => {
+    const r = await h.db.repo.findFirstOrThrow({ where: { name }, include: { keeper: true } });
+    return { login: r.keeper?.login ?? null, by: r.keeperSetBy };
+  };
+
+  it("a sync stores each Crypt's Keeper and who the Realm admins are", async () => {
+    expect(await keeper("spellbook-web")).toEqual({ login: "tobias", by: "codeowners" });
+    expect(await keeper("grimoire-api")).toEqual({ login: "wren", by: "team" });
+    const admins = await h.db.orgMember.findMany({ where: { admin: true }, include: { player: true } });
+    expect(admins.map((a) => a.player.login)).toEqual(["tobias"]);
+  });
+
+  it("a push that changes CODEOWNERS changes the Keeper, and a manual Keeper survives it", async () => {
+    const web = h.gh.org.repos.find((r) => r.name === "spellbook-web")!;
+    const push = async (text: string, delivery: string) => {
+      web.codeowners.CODEOWNERS = text;
+      const f = web.files.find((x) => x.path === "CODEOWNERS")!;
+      Object.assign(f, { bytes: text.length, lastModified: f.lastModified + 1000 });
+      expect((await h.webhook("push", { ref: "refs/heads/main", repository: { id: 7001, owner: { id: 9001 } }, installation: { id: 4242 } }, delivery)).status).toBe(202);
+    };
+    await push("* @mira", "keeper-1");
+    await expect.poll(() => keeper("spellbook-web"), { timeout: 5000 }).toEqual({ login: "mira", by: "codeowners" });
+    const tobias = await h.db.player.findFirstOrThrow({ where: { login: "tobias" } });
+    await h.db.repo.update({ where: { id: 7001 }, data: { keeperId: tobias.id, keeperSetBy: "manual" } });
+    await push("* @mira # again", "keeper-2");
+    const size = web.files.find((x) => x.path === "CODEOWNERS")!.bytes;
+    await expect.poll(async () => ((await h.db.repo.findFirstOrThrow({ where: { id: 7001 } })).tree as { path: string; bytes: number }[]).find((f) => f.path === "CODEOWNERS")?.bytes, { timeout: 5000 }).toBe(size);
+    expect(await keeper("spellbook-web")).toEqual({ login: "tobias", by: "manual" });
+  });
+});
