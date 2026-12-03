@@ -9,6 +9,7 @@ import { archway, bones, brazier, chest, cobweb, grave, pillar, vaultDoor, wallT
 import { broom, bush, campfire, deadTree, fence, hut, lantern, log, mushroom, pine, pumpkin, rock, tree } from "./props/forest.ts";
 import { bench, barrel, candelabra, candle, cauldron, chair, counter, crate, firewood, food, plant, signPost, standingBoard, stool, table, velvetRope, waystone } from "./props/tavern.ts";
 import { pixelText } from "./text.ts";
+import { keeperPortrait } from "./ui.ts";
 import { P } from "./palette.ts";
 import type { C } from "./color.ts";
 
@@ -317,6 +318,10 @@ export class Forge {
         })),
       );
     return a;
+  }
+
+  keeperPortrait(id: string, look: Look): SpriteArt {
+    return this.art(`keeper:${id}:${JSON.stringify(look)}`, () => keeperPortrait(look));
   }
 
   prop(key: string, make: () => Art | null): SpriteArt | null {

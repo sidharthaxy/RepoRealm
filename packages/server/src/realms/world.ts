@@ -52,6 +52,8 @@ export interface PlayerAccess {
   guilds: string[];
   /** Guilds whose GitHub team this Player maintains (Guildmaster). */
   guildmasterOf: string[];
+  /** An owner of the GitHub organization (a Realm admin). */
+  admin: boolean;
   /** Repository names GitHub lets the Player read (among this Realm's Crypts). */
   readable: string[];
 }
@@ -87,5 +89,5 @@ export async function playerAccess(db: Db, gh: GitHubApi, realmId: string, playe
     const level = hit ?? (await readPermission(db, gh, realm.installationId, r, player, now));
     if (READ_LEVELS.has(level)) readable.push(r.name);
   }
-  return { guilds: memberships.map((m) => m.guild.slug), guildmasterOf: memberships.filter((m) => m.role === "maintainer").map((m) => m.guild.slug), readable: readable.sort() };
+  return { guilds: memberships.map((m) => m.guild.slug), guildmasterOf: memberships.filter((m) => m.role === "maintainer").map((m) => m.guild.slug), admin: member.admin, readable: readable.sort() };
 }

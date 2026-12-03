@@ -1,7 +1,9 @@
 import {
   acceptsPrRuns,
   activeLiches,
+  canEnter,
   canSeeGuild,
+  canSetKeeper,
   checkProposal,
   foyerSettings,
   proposalOpen,
@@ -63,7 +65,7 @@ import { ReplayEnemiesSchema, type LintRunInput, type TestRunInput } from "@repo
 import type { Logger } from "pino";
 import type { Db } from "../db.ts";
 import type { Prisma } from "../generated/prisma/client.ts";
-import { GITHUB_TIMEOUT_MS, timedGitHub, type GhCommit, type GhIssue, type GhPull, type GitHubApi } from "../github/api.ts";
+import { GITHUB_TIMEOUT_MS, READ_LEVELS, timedGitHub, type GhCommit, type GhIssue, type GhPull, type GitHubApi } from "../github/api.ts";
 import { refreshTree, syncRealm } from "../github/sync.ts";
 import { EventQueue } from "../runtime/EventQueue.ts";
 import { RealmRuntime, realScheduler, type Scheduler } from "../runtime/RealmRuntime.ts";
@@ -71,7 +73,7 @@ import { almanacItems, type AlmanacViewer } from "./almanac.ts";
 import { Familiars } from "./familiars.ts";
 import { Streams } from "./streams.ts";
 import { refreshKeepers } from "./keepers.ts";
-import { buildWorld, playerAccess, type PlayerAccess } from "./world.ts";
+import { buildWorld, keeperOf, playerAccess, readPermission, type PlayerAccess } from "./world.ts";
 
 export class HttpError extends Error {
   constructor(
@@ -723,6 +725,10 @@ export class RealmHost {
         }
         return;
       }
+      case "keeper-set":
+        return this.setKeeper(e.playerId, e.repo, e.keeperId);
+      case "keeper-list":
+        return this.listKeepers(e.playerId, e.repo);
       case "chest": {
         // Once per Player per chest (Requirement 30.4): the key names the chest.
         const xp = this.stage([{ kind: "chest", repo: e.repo, playerId: e.playerId, chestId: e.chestId }]);
@@ -868,6 +874,60 @@ export class RealmHost {
     const who = await db.player.findUnique({ where: { id: playerId }, select: { name: true, login: true } });
     const by = who?.name || who?.login || "A Guildmaster";
     this.runtime.command((sim) => sim.allianceNews([row.guildA, row.guildB], `${by} dissolved the Alliance "${row.name}". Its War Room is closed.`));
+  }
+
+  /* ================= Keepers (Requirement 50) ================= */
+
+  /** Access as `access.ts` sees it, from a Player's Guilds and the repositories they can read. */
+  private factsOf(guilds: readonly string[], readable: readonly string[]) {
+    return { isGuest: false, realmIsDemo: false, realmMember: true, guildsOf: new Set(guilds), readableRepos: new Set(readable), foyer: foyerSettings(this.runtime.sim.world.guilds), admittedByKnock: new Set<string>() };
+  }
+
+  /** The repository, when this Player may change its Keeper. A refusal looks the same whether or not it exists. */
+  private async keeperAuthority(playerId: string, repoName: string): Promise<RepoRow | null> {
+    const access = await this.access(playerId);
+    const repo = this.repos.get(repoName);
+    const guilds = this.runtime.sim.world.guilds.filter((g) => g.repos.includes(repoName)).map((g) => g.id);
+    if (access && repo && canSetKeeper(this.factsOf(access.guilds, access.readable), { guildmasterOf: access.guildmasterOf, realmAdmin: access.admin }, repoName, guilds)) return repo;
+    this.toast(playerId, "Only a Guildmaster or a Realm admin can change a Crypt's Keeper.");
+    return null;
+  }
+
+  /**
+   * Change a Crypt's Keeper (Requirement 50.2) to a Realm member GitHub lets read it, kept
+   * through re-syncs; null goes back to the default. It changes no one's access.
+   */
+  private async setKeeper(playerId: string, repoName: string, keeperId: string | null): Promise<void> {
+    const { db } = this.deps;
+    const repo = await this.keeperAuthority(playerId, repoName);
+    const realm = repo && (await db.realm.findUnique({ where: { id: this.realmId }, select: { installationId: true } }));
+    if (!repo || !realm?.installationId) return;
+    if (keeperId === null) {
+      await db.repo.update({ where: { id: repo.id }, data: { keeperSetBy: null } });
+      await refreshKeepers(db, this.gh, this.realmId, realm.installationId, [repo.id]);
+      this.toast(playerId, `The Keeper of ${repo.name} is the default again.`);
+    } else {
+      const member = await db.orgMember.findUnique({ where: { realmId_playerId: { realmId: this.realmId, playerId: keeperId } }, include: { player: true } });
+      // Asked of GitHub now, not of the cache.
+      const reads = !!member && READ_LEVELS.has(await readPermission(db, this.gh, realm.installationId, repo, member.player, this.now()));
+      if (!member || !canEnter(this.factsOf([], reads ? [repo.name] : []), { kind: "crypt", id: repo.name })) return this.toast(playerId, "A Keeper must be a member of this Realm who can read the repository.");
+      await db.repo.update({ where: { id: repo.id }, data: { keeperId, keeperSetBy: "manual" } });
+      this.toast(playerId, `${member.player.name || member.player.login} is now the Keeper of ${repo.name}.`);
+    }
+    await this.reloadWorld();
+  }
+
+  /** Members who could be its Keeper: those on a team with the repository, or last seen able to read it. */
+  private async listKeepers(playerId: string, repoName: string): Promise<void> {
+    const repo = await this.keeperAuthority(playerId, repoName);
+    if (!repo) return;
+    const rows = await this.deps.db.orgMember.findMany({
+      where: { realmId: this.realmId, player: { OR: [{ guilds: { some: { guild: { realmId: this.realmId, repos: { some: { repoId: repo.id } } } } } }, { access: { some: { repoId: repo.id, level: { in: [...READ_LEVELS] } } } }] } },
+      include: { player: { select: { id: true, name: true, login: true } } },
+      take: 300,
+    });
+    const people = rows.map((r) => keeperOf(r.player)).sort((a, b) => a.name.localeCompare(b.name));
+    this.runtime.command((sim) => sim.notify(playerId, { kind: "keeper:list", repo: repo.name, people }));
   }
 
   /** Claims expire after 30 minutes without activity (Requirement 10.1). */
@@ -1116,7 +1176,7 @@ export class RealmHost {
         this.runtime.kick(playerId, "You are no longer a member of this organization on GitHub.");
         continue;
       }
-      this.runtime.command((sim) => sim.setAccess(playerId, { guilds: a.guilds, readable: a.readable, guild: a.guilds[0] ?? "", guildmasterOf: a.guildmasterOf }));
+      this.runtime.command((sim) => sim.setAccess(playerId, { guilds: a.guilds, readable: a.readable, guild: a.guilds[0] ?? "", guildmasterOf: a.guildmasterOf, admin: a.admin }));
     }
   }
 }

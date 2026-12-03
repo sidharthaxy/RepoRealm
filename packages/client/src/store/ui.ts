@@ -1,6 +1,6 @@
 import type { Entry } from "../net/connect.ts";
 import type { Me } from "../net/account.ts";
-import type { AllianceProposal, DiffFile, DiffView, Hunt, JoinCard, StreamInfo, WarRoomInfo } from "@reporealm/shared";
+import type { AllianceProposal, DiffFile, DiffView, Hunt, JoinCard, KeeperInfo, StreamInfo, WarRoomInfo } from "@reporealm/shared";
 import type { Appearance, AreaKind, ClassName, CommitInfo } from "@reporealm/shared";
 import { create } from "zustand";
 import { loadAudioPrefs, saveAudioPrefs } from "../audio/prefs.ts";
@@ -13,6 +13,8 @@ export type Panel =
   | { kind: "card"; personId: string }
   /** The Realm_Map (Requirement 37). */
   | { kind: "map"; tab: "realm" | "people" }
+  /** A Crypt's Keeper (Requirement 50), by place: a repository, or a locked Portal's opaque id. */
+  | { kind: "keeper"; place: string }
   /** Gather people at a Spot (Requirement 41). */
   | { kind: "meet" }
   | { kind: "bounty" }
@@ -171,6 +173,10 @@ interface UiState {
   guildName: string;
   /** Join_Cards waiting for an answer, oldest first; one is shown at a time (Requirement 42.3). */
   cards: JoinCard[];
+  /** Who could keep a Crypt, as the host last listed them. */
+  keeperList: { repo: string; people: KeeperInfo[] } | null;
+  /** Bumped when a Keeper changes, so an open panel asks again. */
+  keeperTick: number;
   /** An Alliance proposal for a Guild this Player leads (Requirement 31.1). */
   alliance: AllianceProposal | null;
   /** The War_Room the Player stands in, if any. */
@@ -222,6 +228,8 @@ export const useUi = create<UiState>((set) => ({
   screen: "title",
   entry: null,
   cards: [],
+  keeperList: null,
+  keeperTick: 0,
   alliance: null,
   warRoom: null,
   hunt: null,

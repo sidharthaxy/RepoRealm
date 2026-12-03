@@ -127,6 +127,7 @@ export class Game {
   private lastSentAt = -1;
   private lastSent = { x: 0, y: 0 };
   private standRequested = false;
+  private layoutKey = "";
   private interaction: Interaction | null = null;
   private hudAt = 0;
   private starting: Promise<void> | null = null;
@@ -228,6 +229,9 @@ export class Game {
     // Moved out of the Crypt being remembered (a teleport, a flare): back to the live world.
     const hist = ui().history;
     if (hist && s.areaId !== `crypt:${hist.repo}`) this.closeHistory(false);
+    // The same Area with another layout (a push, a repository opened to the Player): draw it again.
+    if (this.layoutKey !== s.layoutKey) this.renderer?.invalidate();
+    this.layoutKey = s.layoutKey;
     const firstArea = !this.ready || this.state.layout.id !== s.areaId;
     this.offset = this.state.time - s.serverTime;
     this.mirror = mirrorFromSnapshot(s);
@@ -249,6 +253,7 @@ export class Game {
       hour: this.state.hour,
       vaultOpen: s.vaultOpen,
       visitor: s.visitor,
+      keepers: s.keepers ?? {},
     };
     this.serverCounts = s.counts;
     for (const [zoneId, topic] of Object.entries(s.topics ?? {})) this.applyTopic(zoneId, topic);
@@ -405,6 +410,14 @@ export class Game {
         break;
       case "hunt":
         s.set({ hunt: n.hunt ? { ...n.hunt, endsAtLocal: n.hunt.endsAt + this.offset } : null });
+        break;
+      case "keepers":
+        this.state.keepers = n.keepers;
+        this.renderer?.invalidate();
+        s.set({ keeperTick: s.keeperTick + 1 });
+        break;
+      case "keeper:list":
+        s.set({ keeperList: { repo: n.repo, people: n.people } });
         break;
       case "topic":
         this.applyTopic(n.zoneId, n.topic);
@@ -970,7 +983,7 @@ export class Game {
 }
 
 function blankState(): WorldState {
-  return { layout: EMPTY_LAYOUT, entities: new Map(), selfId: "", time: 0, fx: [], haunt: new Map(), vaultOpen: false, visitor: false, epoch: 0, hour: localHour() };
+  return { layout: EMPTY_LAYOUT, entities: new Map(), selfId: "", time: 0, fx: [], haunt: new Map(), vaultOpen: false, visitor: false, keepers: {}, epoch: 0, hour: localHour() };
 }
 
 /** Visitors walk the Hall with the velvet rope solid. */

@@ -574,6 +574,13 @@ export function moonPhaseIcon(phase: number): PixelBuffer {
   return b;
 }
 
+/** A Keeper's portrait on their signpost or plaque (Requirement 50.3). */
+export function keeperPortrait(look: Look): { buf: PixelBuffer; ax: number; ay: number } {
+  const buf = portrait(look);
+  buf.outline(P.ink);
+  return { buf, ax: 12, ay: 24 };
+}
+
 /** Portrait: head and shoulders over a dark backdrop, 24 × 24. */
 export function portrait(look: Look): PixelBuffer {
   const b = new PixelBuffer(24, 24);

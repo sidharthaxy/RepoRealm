@@ -51,7 +51,7 @@ export function chooseAction(p: MapPlace, current: AreaRef): ClientAction | null
 /** Screen-reader text for a place: name, state, counts. */
 export function placeLabel(p: MapPlace, current: AreaRef): string {
   const state = isHere(p, current) ? "You are here" : p.enter.ok ? "Travel here" : p.enter.reason;
-  return [p.label, state, ...chipsOf(p.counts).map((c) => c.label)].join(", ");
+  return [p.label, state, ...(p.keeper ? [`Keeper: ${p.keeper.name}`] : []), ...chipsOf(p.counts).map((c) => c.label)].join(", ");
 }
 
 /** The Tab key (Requirement 37.1): opens the map when nothing else is open, closes it when it is. */

@@ -4,7 +4,8 @@ import type { WorldAlliance } from "../domain/alliance.ts";
 import { defaultKeeper } from "../domain/keeper.ts";
 import type { Appearance } from "../entities.ts";
 import { hashString } from "../hash.ts";
-import type { ClassName, RepoFile } from "../types.ts";
+import type { KeeperInfo } from "../protocol.ts";
+import type { RepoFile } from "../types.ts";
 
 /**
  * What a Realm is made of, independent of where it came from: the bundled Demo_Realm, or a
@@ -42,14 +43,8 @@ export interface WorldRepo {
   keeper?: WorldKeeper;
 }
 
-/** The Keeper of a Crypt, as signposts, the Lobby plaque, and the Realm_Map show them. */
-export interface WorldKeeper {
-  /** Player id (a cast member's in the Demo_Realm). */
-  id: string;
-  name: string;
-  cls: ClassName;
-  appearance: Appearance;
-}
+/** The Keeper of a Crypt, as signposts, the Lobby plaque, and the Realm_Map show them (a cast member in the Demo_Realm). */
+export type WorldKeeper = KeeperInfo;
 
 export interface WorldDef {
   realmId: string;
@@ -87,7 +82,7 @@ export function castAppearance(p: DemoPerson): Appearance {
 }
 
 /** Each demo Crypt's Keeper (Requirement 50.6), by the same rule as a real one: its readers are its Guilds' cast. */
-function demoKeeper(repo: string): WorldKeeper | undefined {
+export function demoKeeper(repo: string): WorldKeeper | undefined {
   const guilds = GUILDS.filter((g) => g.repos.includes(repo));
   const readers = PEOPLE.filter((p) => guilds.some((g) => g.id === p.guild));
   const teams = guilds.map((g) => ({ slug: g.id, maintainers: readers.filter((p) => p.guild === g.id && p.guildmaster).map((p) => p.id) }));

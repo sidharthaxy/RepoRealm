@@ -37,6 +37,7 @@ export function buildReplayState(view: ReplayView, opts: { time: number; hour: n
     // Without a snapshot the Vault's state isn't known: it stays sealed.
     vaultOpen: !!view.enemies && view.enemies.liches.length === 0,
     visitor: false,
+    keepers: {},
     epoch: 0,
     hour: opts.hour,
     focus,

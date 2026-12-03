@@ -26,6 +26,8 @@ interface SimCard {
   spot?: SpotRef;
   /** Where a flare was fired. */
   at?: { areaId: string; x: number; y: number };
+  /** The Crypt whose Keeper is asked (Requirement 50.3). */
+  about?: { repo: string; access: boolean };
 }
 
 /** Who a card is from: a Player, or a Demo_Realm cast member. */
@@ -70,6 +72,8 @@ export class CardBoard {
       appearance: from.appearance,
       // A join request is about where its receiver is, a Meet about its Spot; the others, about the sender.
       place: c.spot ? this.sim.spotName(to, c.spot) : c.kind === "join" ? this.sim.placeFor(to, to.areaId) : c.kind === "knock" ? `at the ${this.sim.guildOf(c.guildId ?? "")?.name ?? ""} Foyer` : this.sim.placeFor(to, c.at?.areaId ?? from.areaId),
+      // Only to a Keeper who can still read it.
+      ...(c.about && this.sim.canRead(to, c.about.repo) ? { about: c.about } : {}),
     };
   }
 
@@ -159,19 +163,19 @@ export class CardBoard {
   }
 
   /** "May I come to you?" (Requirement 40). One open request per Player; nothing moves until it is accepted. */
-  join(p: SimPlayer, id: string): void {
+  join(p: SimPlayer, id: string, about?: SimCard["about"]): void {
     const why = this.cantJoin(p, id);
     if (why) return this.toast(p.id, why);
     const open = [...this.cards.values()].find((c) => c.kind === "join" && c.fromId === p.id);
     if (open || this.castAsked.has(p.id)) return this.toast(p.id, `You've already asked ${open ? (this.sim.players.get(open.toId)?.name ?? "someone") : "someone"} to let you join. Wait for their answer.`);
     const to = this.sim.players.get(id);
-    if (!to) return this.askCast(p, id);
-    this.send({ kind: "join", fromId: p.id, toId: id, group: this.newGroup(), until: this.sim.time + CONFIG.inviteTtlMs / 1000 });
+    if (!to) return this.askCast(p, id, about);
+    this.send({ kind: "join", fromId: p.id, toId: id, group: this.newGroup(), until: this.sim.time + CONFIG.inviteTtlMs / 1000, ...(about ? { about } : {}) });
     this.toast(p.id, `You asked to join ${to.name}. They'll answer in a moment.`);
   }
 
   /** In the Demo_Realm a cast member reads the request and says yes after a moment. */
-  private askCast(p: SimPlayer, id: string): void {
+  private askCast(p: SimPlayer, id: string, about?: SimCard["about"]): void {
     const name = this.sim.people.get(id)!.name;
     this.castAsked.add(p.id);
     this.toast(p.id, `You asked to join ${name}. They'll answer in a moment.`);
@@ -179,7 +183,7 @@ export class CardBoard {
       this.castAsked.delete(p.id);
       const at = this.sim.castSpot(id);
       if (!at || this.sim.players.get(p.id) !== p) return;
-      if (this.sim.placeNear(p, at.areaId, at.x, at.y)) this.toast(p.id, `${name}: "Come on over!"`, "star");
+      if (this.sim.placeNear(p, at.areaId, at.x, at.y)) this.toast(p.id, about?.access ? `${name}: "Come over, let's talk about your GitHub access."` : `${name}: "Come on over!"`, "star");
     });
   }
 

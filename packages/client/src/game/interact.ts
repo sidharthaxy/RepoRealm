@@ -45,6 +45,8 @@ function zoneLabel(z: Zone): string | null {
       return `Sit at ${z.label} · ${z.topic ?? "open"}`;
     case "notice":
       return "Read the notice board";
+    case "keeper":
+      return "Read the Keeper's plaque";
     case "leaderboard":
       return "Read the Guild leaderboard";
     case "vault":
@@ -52,7 +54,7 @@ function zoneLabel(z: Zone): string | null {
     case "door":
     case "portal":
     case "exit":
-      if (z.locked) return `Locked: ${z.label}`;
+      if (z.locked) return "Locked: private repository · Keeper";
       return z.target ? `Enter: ${z.label}` : null;
     default:
       return null;
@@ -66,6 +68,9 @@ function inZone(z: Zone, x: number, y: number, pad: number): boolean {
 /** The nearest thing the Player can act on, and what E does. Prompts are computed locally; effects go to the host. */
 export function describePrompt(game: Game, me: CharacterEntity): Interaction | null {
   const s = game.state;
+  // Standing at the Keeper's plaque, the plaque comes before the Lich looming beside it.
+  const plaque = s.layout.zones.find((z) => z.kind === "keeper" && inZone(z, me.x, me.y, 0.1));
+  if (plaque) return { label: "Read the Keeper's plaque", run: () => runZone(game, plaque) };
   // This runs every frame: find the winner first, and make its Interaction only once.
   let bestE: Entity | null = null;
   let bestLabel = "";
@@ -131,6 +136,13 @@ export function describePrompt(game: Game, me: CharacterEntity): Interaction | n
       if (Math.hypot(me.x - wx, me.y - wy) > 2) continue;
       return { label: "Look at the trophy wall", run: () => ui().set({ panel: { kind: "trophies" } }) };
     }
+  // A Portal's signpost, right beside it: the Crypt's Keeper (Requirement 50.3).
+  for (const p of s.layout.props) {
+    if (!p.signpost || Math.hypot(p.i + 0.5 - me.x, p.j + 0.5 - me.y) > 1.25) continue;
+    const place = s.layout.zones.find((z) => z.id === p.signpost && z.kind === "portal")?.target?.id;
+    const keeper = place === undefined ? undefined : s.keepers[place];
+    if (keeper) return { label: `Keeper: ${keeper.name}`, run: () => ui().set({ panel: { kind: "keeper", place: place! } }) };
+  }
   for (const z of s.layout.zones) {
     const pad = z.kind === "table" ? 0.4 : z.kind === "portal" || z.kind === "door" || z.kind === "exit" ? 0.6 : 0.2;
     if (!inZone(z, me.x, me.y, pad)) continue;
@@ -189,6 +201,9 @@ function runZone(game: Game, z: Zone): void {
     case "notice":
       ui().set({ panel: { kind: "notices" } });
       break;
+    case "keeper":
+      ui().set({ panel: { kind: "keeper", place: game.areaId.slice(6) } });
+      break;
     case "leaderboard":
       ui().set({ panel: { kind: "leaderboard", guildId: game.areaId.startsWith("hall:") ? game.areaId.slice(5) : "" } });
       break;
@@ -197,6 +212,7 @@ function runZone(game: Game, z: Zone): void {
       else ui().toast("The Vault is sealed while the Merge Lich stands. Make the PR's tests pass.", "lich");
       break;
     default:
-      if (z.target) game.act({ type: "travel", to: z.target });
+      if (z.locked && z.target) ui().set({ panel: { kind: "keeper", place: z.target.id } });
+      else if (z.target) game.act({ type: "travel", to: z.target });
   }
 }

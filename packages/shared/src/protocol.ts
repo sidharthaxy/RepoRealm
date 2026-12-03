@@ -80,6 +80,31 @@ export interface JoinCard {
   appearance: Appearance;
   /** Where, as this receiver may know it, e.g. "in the Tavern". */
   place: string;
+  /** Sent through "Ask the Keeper" (Requirement 50.3): the Crypt it is about, and whether they ask for GitHub access. */
+  about?: { repo: string; access: boolean };
+}
+
+/** The Keeper of a Crypt (Requirement 50): a name and a portrait, never a permission. */
+export interface KeeperInfo {
+  id: string;
+  name: string;
+  cls: ClassName;
+  appearance: Appearance;
+}
+
+/** What one viewer may know about a Crypt's Keeper. */
+export interface KeeperView {
+  /** The Crypt's id, or the opaque id of one the viewer can't read. */
+  place: string;
+  /** The repository's name, or "Private repository". */
+  label: string;
+  locked: boolean;
+  keeper: KeeperInfo | null;
+  /** The viewer is the Keeper. */
+  mine: boolean;
+  /** "Ask the Keeper" can be sent now: they are online, sharing their location, and not in a Sealed_Chamber. */
+  canAsk: boolean;
+  canSet: boolean;
 }
 
 /** A manual Alliance proposed to a Guild, shown to that Guild's Guildmasters (Requirement 31.1). */
@@ -142,6 +167,8 @@ export interface AreaSnapshot {
   topics: Record<string, string>;
   /** The Guild's Slack link, shown in its Hall when set. */
   slack?: string;
+  /** Keepers of the Crypts behind a Hall's Portals, or of the Crypt itself, by place (Requirement 50.3). */
+  keepers?: Record<string, KeeperInfo>;
   /** A Blood_Moon_Hunt running for this Area's Guild. */
   hunt?: Hunt | null;
   /** The Hall's trophy wall. */
@@ -259,6 +286,10 @@ export type Notify =
   /** A Guild calendar event was added, changed, or removed: refetch the Almanac. */
   | { kind: "calendar"; guildId: string; text: string }
   | { kind: "channel"; channel: string }
+  /** The Keepers shown in this Area changed. */
+  | { kind: "keepers"; keepers: Record<string, KeeperInfo> }
+  /** Who could be a Crypt's Keeper, for someone who may change it. */
+  | { kind: "keeper:list"; repo: string; people: KeeperInfo[] }
   /** History_Replay (Requirement 34), to the asking Player only: recent commits, newest first. */
   | { kind: "replay:list"; repo: string; commits: CommitInfo[] }
   /**
@@ -312,6 +343,11 @@ export type ClientAction =
   | { type: "flare" }
   /** "May I come to you?" (Requirement 40): sends a Join_Card; nothing moves until they accept. */
   | { type: "join:ask"; id: string }
+  /** Ask a Crypt's Keeper (Requirement 50.3): a Join_Card, also for a locked Portal's opaque id. */
+  | { type: "keeper:ask"; place: string }
+  /** Change a Crypt's Keeper (Guildmasters and Realm admins); null goes back to the default. */
+  | { type: "keeper:list"; repo: string }
+  | { type: "keeper:set"; repo: string; playerId: string | null }
   /** Gather people at a Spot (Requirement 41): one Join_Card each; the organiser goes there at once. */
   | { type: "meet"; spot: SpotRef; people: string[] }
   /** Answer a Join_Card: an invite, a flare, a knock, a request to join, or a Meet. */
@@ -438,6 +474,8 @@ export interface MapPlace {
   counts: MapCounts;
   /** `canEnter`'s answer. `knock`: travelling there knocks at the Foyer. */
   enter: { ok: true } | { ok: false; reason: string; knock?: true };
+  /** A Crypt's Keeper, also for one the viewer can't read (Requirement 50.5). */
+  keeper?: KeeperInfo;
 }
 
 /** One Room of the Crypt the Player stands in, on the Room_Map. */
@@ -483,7 +521,7 @@ export interface Card {
   busyUntil?: number;
 }
 
-export type Request = { kind: "board" } | { kind: "dice"; size?: "S" | "M" | "L" } | { kind: "directory"; q?: string } | { kind: "map" } | { kind: "spots"; repo?: string } | { kind: "card"; id: string } | { kind: "notices" } | { kind: "leaderboard"; guildId: string };
+export type Request = { kind: "board" } | { kind: "dice"; size?: "S" | "M" | "L" } | { kind: "directory"; q?: string } | { kind: "map" } | { kind: "spots"; repo?: string } | { kind: "keeper"; place: string } | { kind: "card"; id: string } | { kind: "notices" } | { kind: "leaderboard"; guildId: string };
 
 export interface ResponseOf {
   board: PoolItem[];
@@ -491,6 +529,7 @@ export interface ResponseOf {
   directory: Directory;
   map: MapView;
   spots: MeetSpots;
+  keeper: KeeperView | null;
   card: Card | null;
   notices: Notice[];
   /** Null when the viewer may not see it (Requirement 29.5). */

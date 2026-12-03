@@ -1,4 +1,4 @@
-import { canEnter, canSeeGuild, canSeeLeaderboard, guildIsPublic, warRoomsOf, type AccessFacts, type AccessTarget } from "../access.ts";
+import { canEnter, canSeeGuild, canSeeLeaderboard, canSetKeeper, guildIsPublic, warRoomsOf, type AccessFacts, type AccessTarget } from "../access.ts";
 import { CONFIG } from "../config.ts";
 import { DEMO_ALLIANCES, demoBusyUntil, GHOSTS, ISSUES, LINT, PRS, RESIDENTS, SCRIPTED_GHOST, type DemoGhost, type DemoIssue, type DemoPerson } from "../demo/data.ts";
 import { checkProposal, pairTaken, warRoomPool, type WorldAlliance } from "../domain/alliance.ts";
@@ -22,7 +22,7 @@ import { generateTavernLayout } from "../layout/tavern.ts";
 import { generateWarRoomLayout } from "../layout/warroom.ts";
 import { moveCircle, MOVE, type WalkGrid } from "../physics/movement.ts";
 import { findPath } from "../physics/path.ts";
-import type { AllianceProposal, AreaSnapshot, BridgeAction, BridgePermission, Card, ChatLine, ClientAction, Counts, Directory, DirectoryPerson, DirectoryWarRoom, Hunt, InputMsg, Leaderboard, MapCounts, MapPlace, MapRoom, MapView, MeetSpots, Notice, Notify, PoolItem, Request, ResponseOf, SpotRef, SummonTarget, WarRoomInfo } from "../protocol.ts";
+import type { AllianceProposal, AreaSnapshot, BridgeAction, BridgePermission, Card, ChatLine, ClientAction, Counts, Directory, DirectoryPerson, DirectoryWarRoom, Hunt, InputMsg, KeeperInfo, KeeperView, Leaderboard, MapCounts, MapPlace, MapRoom, MapView, MeetSpots, Notice, Notify, PoolItem, Request, ResponseOf, SpotRef, SummonTarget, WarRoomInfo } from "../protocol.ts";
 import type { AreaLayout, AreaRef, ClassName, RoomInfo, Zone } from "../types.ts";
 import { FamiliarBrain } from "./familiar.ts";
 import { runDemoStep } from "./script.ts";
@@ -31,7 +31,7 @@ import { CardBoard } from "./cards.ts";
 import { DiffBoard, type DiffContent } from "./diff.ts";
 import { selectVoicePeers, voicePeersChanged, type VoiceParticipant } from "./voice.ts";
 import { applySeatFacing, faceVelocity, nearestFree, shortTest, stepAlong } from "./util.ts";
-import { castAppearance, demoWorld, foyerSettings, type WorldDef, type WorldGuild, type WorldRepo } from "./world.ts";
+import { castAppearance, castKeeper, demoKeeper, demoWorld, foyerSettings, type WorldDef, type WorldGuild, type WorldRepo } from "./world.ts";
 
 export interface SimPlayer {
   id: string;
@@ -64,6 +64,8 @@ export interface SimPlayer {
   admitted: Set<string>;
   familiar: FamiliarBrain;
   guildmasterOf: string[];
+  /** A Realm admin: an owner of the GitHub organization (Requirement 50.2). */
+  admin: boolean;
   sealed: boolean;
   hideLocation: boolean;
   status: string;
@@ -131,6 +133,9 @@ export type HostEvent =
   | { kind: "alliance-propose"; playerId: string; guildId: string; name: string; label?: string }
   | { kind: "alliance-answer"; playerId: string; allianceId: string; accept: boolean }
   | { kind: "alliance-dissolve"; playerId: string; allianceId: string }
+  /** Keepers (Requirement 50.2): the host checks who asks and who it would be, persists, then rebuilds the world. */
+  | { kind: "keeper-set"; playerId: string; repo: string; keeperId: string | null }
+  | { kind: "keeper-list"; playerId: string; repo: string }
   /** History_Replay (Requirement 34): read-only; the host asks the Repo_Mirror and answers the Player alone. */
   | { kind: "replay-open"; playerId: string; repo: string }
   | { kind: "replay-pick"; playerId: string; repo: string; sha: string }
@@ -335,6 +340,7 @@ export class RealmSim {
       // A Guest may have dissolved the demo Alliance or made new ones: back to the one from the story.
       const demoAlliances = DEMO_ALLIANCES.map((a): WorldAlliance => ({ ...a, guilds: [...a.guilds] }));
       this.proposals = [];
+      this.resetKeepers(() => true);
       if (JSON.stringify(this.alliances) !== JSON.stringify(demoAlliances)) this.setAlliances(demoAlliances);
       this.broadcastCounts();
       for (const p of this.players.values()) this.notify(p.id, { kind: "toast", text: "The Crypts stir: the demo world has reset.", icon: "ghost" });
@@ -931,12 +937,12 @@ export class RealmSim {
 
   /* ================= Players ================= */
 
-  join(input: { id: string; name: string; guild: string; guilds?: string[]; readable?: string[]; isGuest: boolean; appearance?: Appearance; cls?: ClassName; guildmasterOf?: string[]; xp?: number; leaderboard?: boolean }): SimPlayer {
+  join(input: { id: string; name: string; guild: string; guilds?: string[]; readable?: string[]; isGuest: boolean; appearance?: Appearance; cls?: ClassName; guildmasterOf?: string[]; xp?: number; leaderboard?: boolean; admin?: boolean }): SimPlayer {
     const existing = this.players.get(input.id);
     if (existing) {
       // A reconnect inside the grace period: apply the access computed for this connection, not the old one.
       const guilds = input.guilds ?? (input.guild ? [input.guild] : []);
-      this.setAccess(existing.id, { guilds, readable: input.readable ?? guilds.flatMap((g) => this.guildOf(g)?.repos ?? []), guild: input.guild, ...(input.guildmasterOf ? { guildmasterOf: input.guildmasterOf } : {}) });
+      this.setAccess(existing.id, { guilds, readable: input.readable ?? guilds.flatMap((g) => this.guildOf(g)?.repos ?? []), guild: input.guild, ...(input.guildmasterOf ? { guildmasterOf: input.guildmasterOf } : {}), ...(input.admin !== undefined ? { admin: input.admin } : {}) });
       // The new connection hasn't seen its Room's Diff_View yet.
       this.diffs.resend(existing.id);
       this.cards.resend(existing);
@@ -973,6 +979,7 @@ export class RealmSim {
       familiar: null as unknown as FamiliarBrain,
       // In the demo every Guest leads their Guild, so they can try Guildmaster things.
       guildmasterOf: input.guildmasterOf ?? (this.world.isDemo ? [input.guild] : []),
+      admin: input.admin ?? false,
       sealed: false,
       hideLocation: false,
       status: "",
@@ -1017,6 +1024,8 @@ export class RealmSim {
     a?.entities.delete(p.id);
     a?.entities.delete(p.familiar.id);
     this.players.delete(id);
+    // A Guest who kept a demo Crypt leaves it to its default Keeper.
+    this.resetKeepers((k) => k?.id === id);
   }
 
   facts(p: SimPlayer): AccessFacts {
@@ -1843,6 +1852,124 @@ export class RealmSim {
     return true;
   }
 
+  /* ================= Keepers (Requirement 50) ================= */
+
+  /** Whether a Player can read a repository right now, as `canEnter` says. */
+  canRead(p: SimPlayer, repo: string): boolean {
+    return Object.hasOwn(this.world.repos, repo) && canEnter(this.facts(p), { kind: "crypt", id: repo });
+  }
+
+  /** A Crypt's Keeper, unless the world knows they can't read it (any more). */
+  keeperOf(repo: string): KeeperInfo | null {
+    const k = Object.hasOwn(this.world.repos, repo) ? this.world.repos[repo]!.keeper : undefined;
+    if (!k) return null;
+    const online = this.players.get(k.id);
+    if (online) return this.canRead(online, repo) ? k : null;
+    if (!this.world.isDemo) return k;
+    const cast = this.people.get(k.id);
+    return cast && canEnter(this.castFacts(cast), { kind: "crypt", id: repo }) ? k : null;
+  }
+
+  /** The repositories of a Guild's Portals, in order. */
+  private portalRepos(g: WorldGuild): string[] {
+    return portalOrder(g.repos.filter((r) => Object.hasOwn(this.world.repos, r)).map((repo) => ({ repo }))).map((x) => x.repo);
+  }
+
+  /** The Crypt a place names for one viewer: its repository if they can read it, or a Portal of a Hall or Foyer they may enter. */
+  private cryptAt(p: SimPlayer, place: string): { repo: string; readable: boolean } | null {
+    if (this.canRead(p, place)) return { repo: place, readable: true };
+    const m = /^private\/(.+)\/(\d{1,4})$/.exec(place);
+    const g = m && this.guildOf(m[1]!);
+    if (!g || (p.areaId !== `hall:${g.id}` && !canEnter(this.facts(p), { kind: "hall", id: g.id, foyer: !p.guilds.includes(g.id) }))) return null;
+    const repo = this.portalRepos(g)[Number(m[2])];
+    return repo ? { repo, readable: this.canRead(p, repo) } : null;
+  }
+
+  /** The Keepers shown in an Area, by place: a Hall's Portals, or the Crypt itself. */
+  private keepersIn(p: SimPlayer, areaId: string): Record<string, KeeperInfo> {
+    const [kind, id] = areaId.split(/:(.*)/s) as [string, string];
+    const out: Record<string, KeeperInfo> = {};
+    const g = kind === "hall" ? this.guildOf(id) : undefined;
+    if (g) {
+      this.portalRepos(g).forEach((repo, k) => {
+        const keeper = this.keeperOf(repo);
+        if (keeper) out[this.canRead(p, repo) ? repo : privateCryptId(g.id, k)] = keeper;
+      });
+    } else if (kind === "crypt" && this.canRead(p, id)) {
+      const keeper = this.keeperOf(id);
+      if (keeper) out[id] = keeper;
+    }
+    return out;
+  }
+
+  private sendKeepers(): void {
+    for (const p of this.players.values()) if (/^(hall|crypt):/.test(p.areaId)) this.notify(p.id, { kind: "keepers", keepers: this.keepersIn(p, p.areaId) });
+  }
+
+  private maySetKeeper(p: SimPlayer, repo: string): boolean {
+    return Object.hasOwn(this.world.repos, repo) && canSetKeeper(this.facts(p), { guildmasterOf: p.guildmasterOf, realmAdmin: p.admin }, repo, this.guildsOfRepo(repo).map((g) => g.id));
+  }
+
+  private keeperView(p: SimPlayer, place: string): KeeperView | null {
+    const c = this.cryptAt(p, place);
+    if (!c) return null;
+    const keeper = this.keeperOf(c.repo);
+    return {
+      place: c.readable ? c.repo : place,
+      label: c.readable ? c.repo : PRIVATE_REPO,
+      locked: !c.readable,
+      keeper,
+      mine: keeper?.id === p.id,
+      canAsk: !!keeper && this.cards.canJoin(p, keeper.id),
+      canSet: this.maySetKeeper(p, c.repo),
+    };
+  }
+
+  /** "Ask the Keeper": a Join_Card, also from someone who can't read the repository. It opens nothing. */
+  private askKeeper(p: SimPlayer, place: string): void {
+    const c = this.cryptAt(p, place);
+    const keeper = c && this.keeperOf(c.repo);
+    if (!keeper) return this.notify(p.id, { kind: "toast", text: "That Crypt has no Keeper to ask.", icon: "door" });
+    if (keeper.id === p.id) return this.notify(p.id, { kind: "toast", text: "You're its Keeper.", icon: "star" });
+    if (!this.players.has(keeper.id) && !this.castSpot(keeper.id)) return this.notify(p.id, { kind: "toast", text: `${keeper.name}, its Keeper, isn't online right now.`, icon: "chat" });
+    this.cards.join(p, keeper.id, { repo: c.repo, access: !c.readable });
+  }
+
+  /** Who could be a Demo_Realm Crypt's Keeper: the cast and Players who can read it. */
+  private demoKeepers(repo: string): KeeperInfo[] {
+    const ref: AreaRef = { kind: "crypt", id: repo };
+    return [...this.world.people.filter((x) => canEnter(this.castFacts(x), ref)).map(castKeeper), ...this.readers(repo).map((q) => ({ id: q.id, name: q.name, cls: q.cls, appearance: q.appearance }))];
+  }
+
+  private listKeepers(p: SimPlayer, repo: string): void {
+    if (!this.maySetKeeper(p, repo)) return;
+    if (this.persistent) this.outbox.push({ to: "host", event: { kind: "keeper-list", playerId: p.id, repo } });
+    else this.notify(p.id, { kind: "keeper:list", repo, people: this.demoKeepers(repo) });
+  }
+
+  private setKeeper(p: SimPlayer, repo: string, keeperId: string | null): void {
+    if (!this.maySetKeeper(p, repo)) return this.notify(p.id, { kind: "toast", text: "Only a Guildmaster or a Realm admin can change a Crypt's Keeper.", icon: "door" });
+    if (this.persistent) {
+      this.outbox.push({ to: "host", event: { kind: "keeper-set", playerId: p.id, repo, keeperId } });
+      return;
+    }
+    const keeper = keeperId === null ? demoKeeper(repo) : this.demoKeepers(repo).find((x) => x.id === keeperId);
+    if (!keeper) return this.notify(p.id, { kind: "toast", text: "A Keeper must be able to read the repository.", icon: "door" });
+    this.demoSetKeeper(repo, keeper);
+    this.notify(p.id, { kind: "toast", text: `${keeper.name} is now the Keeper of ${repo}.`, icon: "star" });
+  }
+
+  private demoSetKeeper(repo: string, keeper: KeeperInfo | undefined): void {
+    const { keeper: _, ...rest } = this.world.repos[repo]!;
+    this.world.repos[repo] = keeper ? { ...rest, keeper } : rest;
+    this.sendKeepers();
+  }
+
+  /** The Demo_Realm only: back to each Crypt's default Keeper where `when` says so. */
+  private resetKeepers(when: (k: KeeperInfo | undefined) => boolean): void {
+    if (this.world.isDemo) for (const r of Object.values(this.world.repos)) if (when(r.keeper) && r.keeper?.id !== demoKeeper(r.name)?.id) this.demoSetKeeper(r.name, demoKeeper(r.name));
+  }
+
   /* ================= Meet (Requirement 41) ================= */
 
   /** The Area and zone or Room a Spot names, if it exists. */
@@ -1920,15 +2047,19 @@ export class RealmSim {
   private castHomes = new Map<string, { areaId: string; e: CharacterEntity }>();
   private castMeets = new Map<string, number>();
 
+  /** A Demo_Realm cast member's access: that of a Player in their Guild. */
+  private castFacts(person: DemoPerson): AccessFacts {
+    const guildsOf = new Set([person.guild]);
+    return { isGuest: false, realmIsDemo: true, realmMember: true, guildsOf, readableRepos: new Set(this.guildOf(person.guild)?.repos ?? []), foyer: this.foyers(), admittedByKnock: new Set(), warRooms: warRoomsOf(guildsOf, this.alliances) };
+  }
+
   /** A Demo_Realm cast member walks to a Spot, by the same access rules as a Player of their Guild, and goes back after a few minutes. */
   moveCast(id: string, spot: SpotRef): boolean {
     const person = this.people.get(id);
     const at = this.castSpot(id);
     const t = this.spotTarget(spot);
     if (!person || !at || !t) return false;
-    const guildsOf = new Set([person.guild]);
-    const facts: AccessFacts = { isGuest: false, realmIsDemo: true, realmMember: true, guildsOf, readableRepos: new Set(this.guildOf(person.guild)?.repos ?? []), foyer: this.foyers(), admittedByKnock: new Set(), warRooms: warRoomsOf(guildsOf, this.alliances) };
-    if (!canEnter(facts, t.ref)) return false;
+    if (!canEnter(this.castFacts(person), t.ref)) return false;
     const old = this.area(at.areaId);
     const home = old.entities.get(id) as CharacterEntity;
     if (!this.castHomes.has(id)) this.castHomes.set(id, { areaId: at.areaId, e: { ...home, bubble: undefined } });
@@ -2164,6 +2295,7 @@ export class RealmSim {
         .sort();
     const hallKey = (g: WorldGuild | undefined, w: WorldDef) => (g ? JSON.stringify([g.name, g.color, g.repos.filter((r) => w.repos[r]).map((r) => [r, w.repos[r]!.color]), warDoors(g.id, w)]) : "");
     const repoKey = (r: WorldRepo | undefined) => (r ? JSON.stringify([r.at, r.files]) : "");
+    const keeperKey = (w: WorldDef) => JSON.stringify(Object.values(w.repos).map((r) => [r.name, r.keeper ?? null]));
     const warKey = (allianceId: string, w: WorldDef) => {
       const a = alliancesIn(w).find((x) => x.id === allianceId);
       return a ? JSON.stringify([a.name, a.label ?? "", a.guilds.map((g) => w.guilds.find((x) => x.id === g)).map((g) => [g?.id, g?.name, g?.color])]) : "";
@@ -2205,17 +2337,19 @@ export class RealmSim {
     // A Guild may have turned secret or hidden its Foyer: entities stop naming it.
     this.retag(this.players.values());
     for (const p of this.players.values()) this.recheckAccess(p);
+    if (keeperKey(old) !== keeperKey(def)) this.sendKeepers();
     this.broadcastCounts();
   }
 
   /** Host command: a Player's Guilds or repository access changed on GitHub. */
-  setAccess(playerId: string, access: { guilds: string[]; readable: string[]; guild?: string; guildmasterOf?: string[] }): void {
+  setAccess(playerId: string, access: { guilds: string[]; readable: string[]; guild?: string; guildmasterOf?: string[]; admin?: boolean }): void {
     const p = this.players.get(playerId);
     if (!p) return;
     const [wasIn, wasSeen] = [p.areaId, this.layoutKey(this.facts(p), p.areaId)];
     p.guilds = [...access.guilds];
     if (access.guildmasterOf) p.guildmasterOf = [...access.guildmasterOf];
     p.readable = new Set(access.readable);
+    if (access.admin !== undefined) p.admin = access.admin;
     if (access.guild !== undefined) p.guild = access.guild;
     else if (!p.guilds.includes(p.guild)) p.guild = p.guilds[0] ?? "";
     this.retag([p]);
@@ -2224,6 +2358,8 @@ export class RealmSim {
     if (p.areaId === wasIn && this.layoutKey(this.facts(p), p.areaId) !== wasSeen) this.outbox.push({ to: "transfer", id: p.id });
     this.notify(p.id, { kind: "counts", counts: this.guildCounts(p.guild, p) });
     this.sendProposal(p);
+    // Someone who can no longer read a repository isn't shown as its Keeper.
+    if (Object.values(this.world.repos).some((r) => r.keeper?.id === p.id)) this.sendKeepers();
   }
 
   /** Move a Player home if they may no longer be where they are. */
@@ -2557,6 +2693,15 @@ export class RealmSim {
       case "join:ask":
         this.cards.join(p, action.id);
         break;
+      case "keeper:ask":
+        this.askKeeper(p, action.place);
+        break;
+      case "keeper:list":
+        this.listKeepers(p, action.repo);
+        break;
+      case "keeper:set":
+        this.setKeeper(p, action.repo, action.playerId);
+        break;
       case "meet":
         this.cards.meet(p, action.spot, action.people);
         break;
@@ -2660,6 +2805,8 @@ export class RealmSim {
         return this.directory(p, (req as Extract<Request, { kind: "directory" }>).q ?? "") as ResponseOf[K];
       case "map":
         return this.mapView(p) as ResponseOf[K];
+      case "keeper":
+        return this.keeperView(p, (req as Extract<Request, { kind: "keeper" }>).place) as ResponseOf[K];
       case "spots":
         return this.meetSpots(p, (req as Extract<Request, { kind: "spots" }>).repo) as ResponseOf[K];
       case "card":
@@ -2914,8 +3061,8 @@ export class RealmSim {
     };
     const at = (ref: AreaRef) => ({ here: here.get(`${ref.kind}:${ref.id}`) ?? 0 });
     const enter = (target: AccessTarget, reason: string, knock = false): MapPlace["enter"] => (canEnter(facts, target) ? { ok: true } : { ok: false, reason, ...(knock ? { knock: true as const } : {}) });
-    const add = (group: MapPlace["group"], ref: AreaRef, label: string, counts: Partial<MapCounts>, ok: MapPlace["enter"], color?: string) =>
-      places.push({ ref, label, group, order: places.filter((p) => p.group === group).length, ...(color ? { color } : {}), counts: { ...none, ...counts }, enter: ok });
+    const add = (group: MapPlace["group"], ref: AreaRef, label: string, counts: Partial<MapCounts>, ok: MapPlace["enter"], color?: string, keeper?: KeeperInfo | null) =>
+      places.push({ ref, label, group, order: places.filter((p) => p.group === group).length, ...(color ? { color } : {}), counts: { ...none, ...counts }, enter: ok, ...(keeper ? { keeper } : {}) });
 
     const tavern: AreaRef = { kind: "tavern", id: this.world.realmId };
     add("tavern", tavern, "The Haunted Tavern", at(tavern), enter(tavern, "You aren't a member of this Realm."));
@@ -2928,19 +3075,19 @@ export class RealmSim {
       add("hall", hall, `${g.name} Guild Hall`, { ...sum(g.repos), ...at(hall) }, enter(hall, "Only Guild members can enter this Hall."), g.color);
       const forest: AreaRef = { kind: "forest", id: g.id };
       add("forest", forest, mine.length > 1 ? `${g.name} Haunted Forest` : "The Haunted Forest", { ...at(forest), forest: this.openPool(g.id, viewer.readable).length }, enter(forest, "Only Guild members can enter this Guild's Haunted Forest."));
-      portalOrder(g.repos.filter((r) => Object.hasOwn(this.world.repos, r)).map((repo) => ({ repo }))).forEach(({ repo }, k) => {
+      this.portalRepos(g).forEach((repo, k) => {
         if (shown.has(repo)) return;
         shown.add(repo);
         const ref: AreaRef = { kind: "crypt", id: repo };
-        if (canEnter(facts, ref)) add("crypt", ref, repo, { ...sum([repo]), ...at(ref) }, { ok: true }, this.world.repos[repo]!.color);
+        if (canEnter(facts, ref)) add("crypt", ref, repo, { ...sum([repo]), ...at(ref) }, { ok: true }, this.world.repos[repo]!.color, this.keeperOf(repo));
         // Its ref names no repository; "/" can't be in a repository's name, so it is never a real one.
-        else add("crypt", { kind: "crypt", id: privateCryptId(g.id, k) }, PRIVATE_REPO, {}, enter({ kind: "crypt", id: privateCryptId(g.id, k) }, "GitHub doesn't give you access."));
+        else add("crypt", { kind: "crypt", id: privateCryptId(g.id, k) }, PRIVATE_REPO, {}, enter({ kind: "crypt", id: privateCryptId(g.id, k) }, "GitHub doesn't give you access."), undefined, this.keeperOf(repo));
       });
     }
     // Repositories GitHub lets the Player read outside their Guilds (no Portal, but the Crypt is open to them).
     for (const { repo } of portalOrder([...viewer.readable].filter((r) => !shown.has(r) && Object.hasOwn(this.world.repos, r)).map((r) => ({ repo: r })))) {
       const ref: AreaRef = { kind: "crypt", id: repo };
-      add("crypt", ref, repo, { ...sum([repo]), ...at(ref) }, enter(ref, "GitHub doesn't give you access."), this.world.repos[repo]!.color);
+      add("crypt", ref, repo, { ...sum([repo]), ...at(ref) }, enter(ref, "GitHub doesn't give you access."), this.world.repos[repo]!.color, this.keeperOf(repo));
     }
     for (const a of warDoorOrder(this.warRoomsFor(viewer))) {
       const ref: AreaRef = { kind: "warroom", id: a.id };
@@ -3107,6 +3254,7 @@ export class RealmSim {
       visitor: p.visitor,
       counts: this.guildCounts(p.visitor ? gid : p.guild, p),
       topics: Object.fromEntries(a.topics),
+      ...(kind === "hall" || kind === "crypt" ? { keepers: this.keepersIn(p, a.id) } : {}),
       ...(kind === "hall" && this.guildOf(gid)?.slack ? { slack: this.guildOf(gid)!.slack } : {}),
       hunt: kind === "forest" ? this.huntInfo(gid) : null,
       ...(kind === "hall" ? { trophies: this.trophiesFor(facts, this.guildOf(gid)?.trophies ?? []) } : {}),

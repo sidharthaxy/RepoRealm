@@ -4,7 +4,7 @@ export * from "./hash.ts";
 export { CONFIG } from "./config.ts";
 export * from "./protocol.ts";
 export * from "./calendar.ts";
-export { canEnter, canSeeGuild, canSeeLeaderboard, warRoomsOf, canSeeCalendarEvent, canAddCalendarEvent, canEditCalendarEvent, type AccessFacts, type AccessTarget, type CalendarAccessTarget, type FoyerSetting } from "./access.ts";
+export { canEnter, canSeeGuild, canSetKeeper, canSeeLeaderboard, warRoomsOf, canSeeCalendarEvent, canAddCalendarEvent, canEditCalendarEvent, type AccessFacts, type AccessTarget, type CalendarAccessTarget, type FoyerSetting } from "./access.ts";
 export { LayoutBuilder } from "./layout/builder.ts";
 export { generateTavernLayout, TAVERN_TOPICS } from "./layout/tavern.ts";
 export { generateHallLayout, lockPortals, portalOrder, PRIVATE_REPO, privateCryptId, warDoorOrder, type HallInput } from "./layout/hall.ts";

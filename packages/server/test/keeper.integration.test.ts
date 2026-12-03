@@ -41,4 +41,30 @@ describe.skipIf(!DB_URL)("Keepers on a synced Realm", () => {
     await expect.poll(async () => ((await h.db.repo.findFirstOrThrow({ where: { id: 7001 } })).tree as { path: string; bytes: number }[]).find((f) => f.path === "CODEOWNERS")?.bytes, { timeout: 5000 }).toBe(size);
     expect(await keeper("spellbook-web")).toEqual({ login: "tobias", by: "manual" });
   });
+
+  it("a Realm admin sets a Keeper who can read it, nobody else, and null brings the default back", async () => {
+    const tobias = h.client(await h.signIn("tobias"));
+    await tobias.open();
+    const id = async (login: string) => (await h.db.player.findFirstOrThrow({ where: { login } })).id;
+    // Wren can't read spellbook-web.
+    tobias.act({ type: "keeper:set", repo: "spellbook-web", playerId: await id("wren") });
+    await tobias.until(() => tobias.notes.some((n) => n.kind === "toast" && /must be a member/.test(n.text)), 5000, "refusal");
+    expect((await keeper("spellbook-web")).login).toBe("tobias");
+    tobias.act({ type: "keeper:list", repo: "spellbook-web" });
+    await tobias.until(() => !!tobias.last("keeper:list"), 5000, "candidates");
+    expect(tobias.last("keeper:list")!.people.map((p) => p.name).sort()).toEqual(["Mira Vance", "Tobias Hale"]);
+    tobias.act({ type: "keeper:set", repo: "spellbook-web", playerId: await id("mira") });
+    await expect.poll(() => keeper("spellbook-web"), { timeout: 5000 }).toEqual({ login: "mira", by: "manual" });
+    tobias.act({ type: "keeper:set", repo: "shared-runes", playerId: null });
+    tobias.act({ type: "keeper:set", repo: "spellbook-web", playerId: null });
+    await expect.poll(() => keeper("spellbook-web"), { timeout: 5000 }).toEqual({ login: "mira", by: "codeowners" });
+    // Not in the Guild that has it, and no admin of what she can't read.
+    const wren = h.client(await h.signIn("wren"));
+    await wren.open();
+    wren.act({ type: "keeper:set", repo: "spellbook-web", playerId: await id("wren") });
+    await wren.until(() => wren.notes.some((n) => n.kind === "toast" && /Only a Guildmaster/.test(n.text)), 5000, "refusal");
+    expect((await keeper("spellbook-web")).login).toBe("mira");
+    tobias.close();
+    wren.close();
+  });
 });

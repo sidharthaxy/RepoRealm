@@ -73,6 +73,16 @@ export function canSeeGuild(f: AccessFacts, guildId: string): boolean {
   return f.realmMember && (f.foyer[guildId] ?? "hidden") !== "hidden";
 }
 
+/**
+ * Whether someone may change a Crypt's Keeper (Requirement 50.2): a Guildmaster of a Guild that
+ * can read the repository, or a Realm admin, and only for a Crypt they can enter themselves.
+ * Being a Keeper grants nothing: no rule here ever looks at who it is (Property 21).
+ */
+export function canSetKeeper(f: AccessFacts, who: { guildmasterOf: readonly string[]; realmAdmin: boolean }, repo: string, guildsOfRepo: readonly string[]): boolean {
+  if (!canEnter(f, { kind: "crypt", id: repo })) return false;
+  return who.realmAdmin || guildsOfRepo.some((g) => f.guildsOf.has(g) && who.guildmasterOf.includes(g));
+}
+
 /** A RepoRealm calendar event as access sees it (Requirement 36.3). */
 export interface CalendarAccessTarget {
   scope: "me" | "guild";

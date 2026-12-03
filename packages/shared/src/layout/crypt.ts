@@ -193,6 +193,13 @@ export function generateCryptLayout(
   const vc = root.i0 + Math.floor(root.side / 2) - 1;
   b.prop({ kind: "vault", i: vc, j: root.j0 - 1, w: 3, d: 1, facing: "+j" }, { solid: false });
   for (let i = vc; i < vc + 3; i++) occupied.add(key(i, root.j0 - 1));
+  // The Keeper's plaque on the same wall, clear of the Vault and its braziers (Requirement 50.3).
+  const pi = [vc + 3, vc - 1, vc + 4, vc - 2].find((i) => i >= root.i0 && i < root.i0 + root.side && tallWall(i, root.j0 - 1) && !occupied.has(key(i, root.j0 - 1)));
+  if (pi !== undefined) {
+    b.prop({ kind: "sign", i: pi, j: root.j0 - 1, facing: "+j", label: "Keeper", plaque: true }, { solid: false });
+    occupied.add(key(pi, root.j0 - 1));
+    b.zone({ id: "crypt-keeper", kind: "keeper", i: pi, j: root.j0, w: 1, d: 1, label: "Keeper" });
+  }
   b.zone({ id: "vault", kind: "vault", i: vc, j: root.j0, w: 3, d: 3, label: "The Vault (main)" });
   b.prop({ kind: "brazier", i: vc - 2, j: root.j0 + 1, room: "" });
   b.prop({ kind: "brazier", i: vc + 4, j: root.j0 + 1, room: "" });

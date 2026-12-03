@@ -52,40 +52,51 @@ function PlaceCard({ cell, view, first }: { cell: MapCell; view: MapView; first:
     close();
     if (a) game.act(a);
   };
+  const openKeeper = () => useUi.getState().set({ panel: { kind: "keeper", place: p.ref.id } });
+  // A locked Crypt still says whom to ask (Requirement 50.5).
+  const ask = locked && !!p.keeper;
   return (
-    <button
-      type="button"
-      data-place={cell.key}
-      onClick={choose}
-      autoFocus={first}
-      aria-disabled={locked && !(!p.enter.ok && p.enter.knock)}
-      aria-current={here ? "location" : undefined}
-      aria-label={placeLabel(p, view.current)}
-      title={here ? "You are here" : p.enter.ok ? `Travel to ${p.label}` : p.enter.reason}
-      className={`relative flex min-h-[92px] w-full flex-col items-start gap-1 border-[3px] border-ink px-2 py-1.5 text-left font-ui text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-gold-300 ${locked ? "cursor-not-allowed bg-parch-500/70 text-ink/80 grayscale" : "cursor-pointer bg-parch-100 hover:bg-parch-50"} ${!p.enter.ok && p.enter.knock ? "!cursor-pointer" : ""} ${here ? "shadow-[0_0_0_3px_var(--color-gold-300)]" : ""}`}
-      style={{ gridColumn: cell.col + 1, gridRow: cell.row + 1, borderTopColor: p.color ?? undefined, borderBottomColor: HEALTH_EDGE[health] }}
-    >
-      <span className="flex w-full items-center gap-1.5">
-        <Icon name={locked ? "lock" : GROUP_ICON[p.group]} size={18} />
-        <span className="min-w-0 flex-1 break-words text-[15px] font-bold leading-tight">{p.label}</span>
-      </span>
-      {here && (
-        <span className="flex items-center gap-1 font-pixel text-[10px] text-crimson-500">
-          <img src={portraitUrl(selfId || "hero", lookFor(look))} alt="" className="pixel h-5 w-5 border-2 border-ink" />
-          YOU ARE HERE
+    <div className="flex min-w-0 flex-col" style={{ gridColumn: cell.col + 1, gridRow: cell.row + 1 }}>
+      <button
+        type="button"
+        data-place={cell.key}
+        onClick={ask ? openKeeper : choose}
+        autoFocus={first}
+        aria-disabled={locked && !ask && !(!p.enter.ok && p.enter.knock)}
+        aria-current={here ? "location" : undefined}
+        aria-label={placeLabel(p, view.current)}
+        title={here ? "You are here" : p.enter.ok ? `Travel to ${p.label}` : p.enter.reason}
+        className={`relative flex min-h-[92px] w-full flex-1 flex-col items-start gap-1 border-[3px] border-ink px-2 py-1.5 text-left font-ui text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-gold-300 ${locked ? "cursor-not-allowed bg-parch-500/70 text-ink/80 grayscale" : "cursor-pointer bg-parch-100 hover:bg-parch-50"} ${ask || (!p.enter.ok && p.enter.knock) ? "!cursor-pointer" : ""} ${here ? "shadow-[0_0_0_3px_var(--color-gold-300)]" : ""}`}
+        style={{ borderTopColor: p.color ?? undefined, borderBottomColor: HEALTH_EDGE[health] }}
+      >
+        <span className="flex w-full items-center gap-1.5">
+          <Icon name={locked ? "lock" : GROUP_ICON[p.group]} size={18} />
+          <span className="min-w-0 flex-1 break-words text-[15px] font-bold leading-tight">{p.label}</span>
         </span>
-      )}
-      {!p.enter.ok && <span className="text-[12px] leading-tight">{p.enter.reason}</span>}
-      <span className="mt-auto flex flex-wrap gap-x-2 gap-y-0.5">
-        {chipsOf(p.counts).map((c) => (
-          <span key={c.label} className="flex items-center gap-0.5 font-pixel text-[11px]" title={c.label}>
-            <Icon name={c.icon} size={14} />
-            {c.n}
+        {here && (
+          <span className="flex items-center gap-1 font-pixel text-[10px] text-crimson-500">
+            <img src={portraitUrl(selfId || "hero", lookFor(look))} alt="" className="pixel h-5 w-5 border-2 border-ink" />
+            YOU ARE HERE
           </span>
-        ))}
-        {health === "clean" && <span className="font-pixel text-[10px] text-ok">CLEAN</span>}
-      </span>
-    </button>
+        )}
+        {!p.enter.ok && <span className="text-[12px] leading-tight">{p.enter.reason}</span>}
+        <span className="mt-auto flex flex-wrap gap-x-2 gap-y-0.5">
+          {chipsOf(p.counts).map((c) => (
+            <span key={c.label} className="flex items-center gap-0.5 font-pixel text-[11px]" title={c.label}>
+              <Icon name={c.icon} size={14} />
+              {c.n}
+            </span>
+          ))}
+          {health === "clean" && <span className="font-pixel text-[10px] text-ok">CLEAN</span>}
+        </span>
+      </button>
+      {p.keeper && (
+        <button type="button" onClick={openKeeper} aria-label={`${ask ? "Ask the Keeper for GitHub access" : "Ask the Keeper"} of ${p.label}: ${p.keeper.name}`} className="flex w-full cursor-pointer items-center gap-1.5 border-[3px] border-t-0 border-ink bg-parch-200 px-1.5 py-1 text-left font-ui text-[12px] leading-tight text-ink hover:bg-parch-100 focus-visible:outline-3 focus-visible:outline-gold-300">
+          <img src={portraitUrl(p.keeper.id, lookFor(p.keeper.appearance))} alt="" className="pixel h-5 w-5 shrink-0 border-2 border-ink" />
+          <span className="min-w-0 flex-1 truncate">Keeper: {p.keeper.name}</span>
+        </button>
+      )}
+    </div>
   );
 }
 

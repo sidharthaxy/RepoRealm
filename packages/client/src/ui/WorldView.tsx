@@ -20,6 +20,7 @@ import { BountyPanel, CardPanel, ChatPanel, DemoGuide, EmotePanel, EncounterProm
 // The Realm_Map loads when it is first opened (and is fetched ahead once the world is running).
 const loadMap = () => import("./RealmMap.tsx");
 const RealmMap = lazy(() => loadMap().then((m) => ({ default: m.RealmMap })));
+const Keeper = lazy(() => import("./Keeper.tsx").then((m) => ({ default: m.Keeper })));
 const Meet = lazy(() => import("./Meet.tsx").then((m) => ({ default: m.Meet })));
 
 let renderer: IsoRenderer | null = null;
@@ -256,6 +257,11 @@ export function WorldView() {
           {panel?.kind === "meet" && (
             <Suspense fallback={null}>
               <Meet />
+            </Suspense>
+          )}
+          {panel?.kind === "keeper" && (
+            <Suspense fallback={null}>
+              <Keeper place={panel.place} key={panel.place} />
             </Suspense>
           )}
           {panel?.kind === "bounty" && <BountyPanel />}

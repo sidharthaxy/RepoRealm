@@ -20,10 +20,10 @@ export function cardWords(c: JoinCard): { title: string; text: string; yes: stri
     invite: `${c.fromName} invites you to join them ${c.place}.`,
     flare: `${c.fromName} needs a hand ${c.place}.`,
     knock: `${c.fromName} is ${c.place} and would like to come in.`,
-    join: `${c.fromName} would like to join you ${c.place}.`,
+    join: c.about ? `${c.fromName} asks you, the Keeper of ${c.about.repo}, ${c.about.access ? "about GitHub access" : "for a hand"}. May they join you ${c.place}?` : `${c.fromName} would like to join you ${c.place}.`,
     meet: `${c.fromName} is gathering people ${c.place}.`,
   };
-  return { title: TITLE[c.kind], text: text[c.kind], yes: "Accept", no: "Not now" };
+  return { title: c.about ? (c.about.access ? "Asks for GitHub access" : "Asks the Keeper") : TITLE[c.kind], text: text[c.kind], yes: "Accept", no: "Not now" };
 }
 
 /** Y and N answer the card on screen, unless a permission prompt needs them or the Player is typing. */

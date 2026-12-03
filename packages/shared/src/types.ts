@@ -139,13 +139,15 @@ export interface Prop {
   zone?: string;
   /** A signpost: the door, Portal, or exit zone whose destination its label names, always readable (Requirement 39.3). */
   signpost?: string;
+  /** The Lobby plaque naming the Crypt's Keeper (Requirement 50.3); the name comes with the Area, not the layout. */
+  plaque?: boolean;
   /** Crypt Room id this prop belongs to (torches use it for Room health). */
   room?: string;
   /** The repository file a Pillar or Gravestone stands for (Diff_View "Latest change"). */
   path?: string;
 }
 
-export type ZoneKind = "door" | "portal" | "waystone" | "board" | "table" | "vault" | "exit" | "foyer" | "notice" | "leaderboard";
+export type ZoneKind = "door" | "portal" | "waystone" | "board" | "table" | "vault" | "exit" | "foyer" | "notice" | "leaderboard" | "keeper";
 
 export interface Zone {
   id: string;

@@ -1,4 +1,4 @@
-import type { AreaLayout, Entity, FxEvent } from "@reporealm/shared";
+import type { AreaLayout, Entity, FxEvent, KeeperInfo } from "@reporealm/shared";
 
 export type {
   Bubble,
@@ -29,6 +29,8 @@ export interface WorldState {
   vaultOpen: boolean;
   /** Target highlighted by Roll the Dice or selection. */
   highlight?: string;
+  /** Keepers of the Crypts shown here, by place (Requirement 50.3). */
+  keepers: Record<string, KeeperInfo>;
   /** Whether the local player is a visitor (Foyer only). */
   visitor: boolean;
   epoch: number;

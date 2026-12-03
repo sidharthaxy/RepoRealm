@@ -1,4 +1,4 @@
-import type { Appearance, AreaLayout, DayPhase, Prop } from "@reporealm/shared";
+import type { Appearance, AreaLayout, DayPhase, KeeperInfo, Prop } from "@reporealm/shared";
 import { daylightAt, hashString, JACK_VARIANTS, lightIsBurning, skyAlphas } from "@reporealm/shared";
 import type { SkyKind } from "../forge/decals.ts";
 import { Application, ColorMatrixFilter, Container, Graphics, Rectangle, RenderTexture, Sprite, Texture } from "pixi.js";
@@ -342,7 +342,12 @@ export class IsoRenderer {
     for (const p of layout.props) {
       if (p.kind === "sign" && p.label) {
         const [x, y] = p.facing ? [isoX(p.i + 0.5, p.j + 1), isoY(p.i + 0.5, p.j + 1, 32)] : [isoX(p.i + 0.5, p.j + 0.5), isoY(p.i + 0.5, p.j + 0.5, 30)];
-        if (p.signpost) this.addStaticLabel(p.label, x, y, p.signpost.startsWith("portal-") ? hex("#9ad8ff") : hex("#ffd870"));
+        if (p.signpost) {
+          this.addStaticLabel(p.label, x, y, p.signpost.startsWith("portal-") ? hex("#9ad8ff") : hex("#ffd870"));
+          // Its Keeper's name, as you come near (Requirement 50.3).
+          const keeper = state.keepers[layout.zones.find((z) => z.id === p.signpost)?.target?.id ?? ""];
+          if (keeper) this.addKeeper(keeper, x, y + 11, { x: p.i + 0.5, y: p.j + 0.5, r: 4.5 }, 34);
+        } else if (p.plaque) this.addKeeper(state.keepers[layout.id.slice(6)], x, y, { x: p.i + 0.5, y: p.j + 0.5, r: 5 }, 12);
         else this.addStaticLabel(p.label, x, y, p.facing ? hex("#ffd870") : P.glint, { x: p.i + 0.5, y: p.j + 0.5, r: p.facing ? 7 : 3.5 });
       }
     }
@@ -380,6 +385,16 @@ export class IsoRenderer {
     s.anchor.set(0.5, 1);
     this.labelLayer.addChild(s);
     this.staticLabels.push({ s, x, y, near });
+  }
+
+  /** A Keeper's name, with their portrait `up` pixels above it. */
+  private addKeeper(keeper: KeeperInfo | undefined, x: number, y: number, near: { x: number; y: number; r: number }, up: number): void {
+    this.addStaticLabel(`Keeper: ${keeper?.name ?? "none yet"}`, x, y, P.glint, near);
+    if (!keeper) return;
+    const s = new Sprite(this.forge.keeperPortrait(keeper.id, lookFor(keeper.appearance)).tex);
+    s.anchor.set(0.5, 1);
+    this.labelLayer.addChild(s);
+    this.staticLabels.push({ s, x, y: y - up, near });
   }
 
   private propZ(p: Prop): number {

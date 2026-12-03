@@ -22,7 +22,7 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked · ✂️
 
 ## Now
 
-- **Next `[Claude]` task:** 2.2b Keeper in the world (2.2a done)
+- **Next `[Claude]` task:** 2.4 `rr note`
 - **Working on:** —
 - **Blocked by:** nothing for `[Claude]` tasks. `[Kiro]` tasks and live Kiro testing run on a **teammate's laptop** (the owner has no Kiro credits and installs no Kiro here). The teammate needs the branch, so the owner pushes `feat/realm-map` by hand before 5.4 (a push only; nothing merges).
 
@@ -39,7 +39,7 @@ A task is ready once the `[Claude]` task it depends on is done.
 |---|---|---|
 | 1.2 Property 17 (map) | 1.1 | ✅ ready |
 | 1.10 Property 18 (join and meet) | 1.7, 1.8, 1.9 | ✅ ready |
-| 2.3 Property 21 (Keepers) | 2.1, 2.2 | ⬜ waiting |
+| 2.3 Property 21 (Keepers) | 2.1, 2.2 | ✅ ready |
 | 2.5 Custom agents | now | ⬜ ready |
 | 2.6 RepoRealm Power | now | ⬜ ready |
 | 2.7 Hooks | 2.4 (`rr note`) | ⬜ waiting |
@@ -165,3 +165,4 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 3 Dec, 03:58 | 1.11 | Demo guide steps 8–10 (map, join, Meet), played offline in the browser; smoke test extended (runs in CI); README | (this commit) |
 | 3 Dec, 21:18 | 2.1 | `defaultKeeper`, CODEOWNERS through `GitHubApi`, `Repo.keeperId`/`keeperSetBy` and `OrgMember.admin` in one migration, fixture and demo Keepers; DB tests written, skipped until Phase 5 | (this commit) |
 | 3 Dec, 21:21 | 2.2a | Locked "Private repository" Portals per viewer; counts, trophies, notices, and messages name only readable repositories; Clients refetch a layout when it changes; War_Room layouts were refused by the Server (fixed) | (this commit) |
+| 3 Dec, 21:27 | 2.2 | 2.2b: Keeper's name and portrait on signposts, Lobby plaque, map; "Ask the Keeper" (a Join_Card, also for GitHub access); `keeper:set` with `canSetKeeper`; checked offline in the browser | (this commit) |
