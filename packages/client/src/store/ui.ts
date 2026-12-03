@@ -1,6 +1,6 @@
 import type { Entry } from "../net/connect.ts";
 import type { Me } from "../net/account.ts";
-import type { AllianceProposal, DiffFile, DiffView, Hunt, JoinCard, KeeperInfo, StreamInfo, WarRoomInfo } from "@reporealm/shared";
+import type { AllianceProposal, CreatureRef, DiffFile, DiffView, Hunt, JoinCard, KeeperInfo, StreamInfo, WarRoomInfo } from "@reporealm/shared";
 import type { Appearance, AreaKind, ClassName, CommitInfo } from "@reporealm/shared";
 import { create } from "zustand";
 import { loadAudioPrefs, saveAudioPrefs } from "../audio/prefs.ts";
@@ -15,6 +15,8 @@ export type Panel =
   | { kind: "map"; tab: "realm" | "people" }
   /** A Crypt's Keeper (Requirement 50), by place: a repository, or a locked Portal's opaque id. */
   | { kind: "keeper"; place: string }
+  /** A Headless_Horseman's or Mummy's pull requests (Requirement 43.5). */
+  | { kind: "creature"; creature: "horseman" | "mummy"; pulls: CreatureRef[] }
   /** Gather people at a Spot (Requirement 41). */
   | { kind: "meet" }
   | { kind: "bounty" }

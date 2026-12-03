@@ -12,6 +12,7 @@ export type {
   FxKind,
   GhostEntity,
   GremlinEntity,
+  HauntEntity,
   LichEntity,
   SpikeEntity,
 } from "@reporealm/shared";

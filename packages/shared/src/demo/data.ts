@@ -1,3 +1,4 @@
+import type { Creatures } from "../domain/creatures.ts";
 import type { HairStyle } from "../entities.ts";
 import type { ClassName, RepoFile } from "../types.ts";
 
@@ -244,6 +245,12 @@ export const PRS: DemoPr[] = [
     ],
   },
 ];
+
+/** The Demo_Realm's creatures (Requirement 43.8): a stalled review, a dependency update, and a red main. */
+export const DEMO_CREATURES: Record<string, Creatures> = {
+  "hollowmere-web": { horsemen: [{ pr: 44, title: "Moonlit theme", url: "" }], mummies: [{ pr: 46, title: "Bump candlewick from 3.1.0 to 3.2.4", url: "" }], banshee: false },
+  "hollowmere-api": { horsemen: [], mummies: [], banshee: true },
+};
 
 /** The Demo_Realm's resident characters, by entity id. */
 export const RESIDENTS: Record<string, string> = {

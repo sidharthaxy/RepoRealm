@@ -1,6 +1,6 @@
 import { canEnter, canSeeGuild, canSeeLeaderboard, canSetKeeper, guildIsPublic, warRoomsOf, type AccessFacts, type AccessTarget } from "../access.ts";
 import { CONFIG } from "../config.ts";
-import { DEMO_ALLIANCES, demoBusyUntil, GHOSTS, ISSUES, LINT, PRS, RESIDENTS, SCRIPTED_GHOST, type DemoGhost, type DemoIssue, type DemoPerson } from "../demo/data.ts";
+import { DEMO_ALLIANCES, DEMO_CREATURES, demoBusyUntil, GHOSTS, ISSUES, LINT, PRS, RESIDENTS, SCRIPTED_GHOST, type DemoGhost, type DemoIssue, type DemoPerson } from "../demo/data.ts";
 import { checkProposal, pairTaken, warRoomPool, type WorldAlliance } from "../domain/alliance.ts";
 import { applyTestRun, claimGhost, EMPTY_GHOSTS, releaseGhost, type GhostChanges, type GhostRec, type GhostState } from "../domain/ghosts.ts";
 import { NO_CREATURES, type Creatures } from "../domain/creatures.ts";
@@ -23,7 +23,7 @@ import { generateTavernLayout } from "../layout/tavern.ts";
 import { generateWarRoomLayout } from "../layout/warroom.ts";
 import { moveCircle, MOVE, type WalkGrid } from "../physics/movement.ts";
 import { findPath } from "../physics/path.ts";
-import type { AllianceProposal, AreaSnapshot, BridgeAction, BridgePermission, Card, ChatLine, ClientAction, Counts, Directory, DirectoryPerson, DirectoryWarRoom, Hunt, InputMsg, KeeperInfo, KeeperView, Leaderboard, MapCounts, MapPlace, MapRoom, MapView, MeetSpots, Notice, Notify, PoolItem, Request, ResponseOf, SpotRef, SummonTarget, WarRoomInfo } from "../protocol.ts";
+import type { AllianceProposal, AreaCreatures, AreaSnapshot, BridgeAction, BridgePermission, Card, ChatLine, ClientAction, Counts, Directory, DirectoryPerson, DirectoryWarRoom, Hunt, InputMsg, KeeperInfo, KeeperView, Leaderboard, MapCounts, MapPlace, MapRoom, MapView, MeetSpots, Notice, Notify, PoolItem, Request, ResponseOf, SpotRef, SummonTarget, WarRoomInfo } from "../protocol.ts";
 import type { AreaLayout, AreaRef, ClassName, RoomInfo, Zone } from "../types.ts";
 import { FamiliarBrain } from "./familiar.ts";
 import { runDemoStep } from "./script.ts";
@@ -299,6 +299,7 @@ export class RealmSim {
     }
     const pr = PRS[0]!;
     this.lich = { id: `lich:${pr.repo}#${pr.number}`, kind: "lich", x: 0, y: 0, repo: pr.repo, pr: pr.number, title: pr.title, hp: pr.failing.length, maxHp: 6, failing: [...pr.failing] };
+    for (const [repo, c] of Object.entries(DEMO_CREATURES)) this.setRepoCreatures(repo, c, { quiet: true });
     this.vaultOpen = false;
     for (const p of this.players.values()) p.claimed.clear();
     for (const [id, a] of this.areas) {
@@ -1675,8 +1676,28 @@ export class RealmSim {
   }
 
   /** Host command: a repository's creatures are now exactly these. `quiet`: the Realm just loaded. */
-  setRepoCreatures(repo: string, creatures: Creatures, _opts: { quiet?: boolean } = {}): void {
+  setRepoCreatures(repo: string, creatures: Creatures, opts: { quiet?: boolean } = {}): void {
+    const before = this.creaturesOf(repo);
     this.creatures.set(repo, creatures);
+    const halls = new Set(this.guildsOfRepo(repo).map((g) => `hall:${g.id}`));
+    for (const p of this.players.values()) if (halls.has(p.areaId) || p.areaId === `crypt:${repo}`) this.notify(p.id, { kind: "creatures", creatures: this.creaturesIn(p, p.areaId) });
+    if (opts.quiet) return;
+    // A new Headless_Horseman is news for the Keeper, when they are online (Requirement 50.4).
+    const known = new Set(before.horsemen.map((h) => h.pr));
+    const keeper = this.keeperOf(repo);
+    const fresh = creatures.horsemen.filter((h) => !known.has(h.pr));
+    if (!keeper || !this.players.has(keeper.id) || fresh.length === 0) return;
+    const which = fresh.length === 1 ? `PR #${fresh[0]!.pr}` : `${fresh.length} pull requests`;
+    this.notify(keeper.id, { kind: "toast", text: `A Headless Horseman rides for ${repo}: ${which} ${fresh.length === 1 ? "waits" : "wait"} for a review.`, icon: "flag" });
+  }
+
+  /** An Area's creatures as one viewer may see them: those of repositories they can read. */
+  private creaturesIn(p: SimPlayer, areaId: string): AreaCreatures {
+    const [kind, id] = areaId.split(/:(.*)/s) as [string, string];
+    const g = kind === "hall" ? this.guildOf(id) : undefined;
+    const repos = (g ? this.portalRepos(g) : kind === "crypt" ? [id] : []).filter((r) => this.canRead(p, r));
+    const refs = (pick: (c: Creatures) => Creatures["horsemen"]) => repos.flatMap((repo) => pick(this.creaturesOf(repo)).map((x) => ({ repo, pr: x.pr, title: x.title, url: x.url })));
+    return { horsemen: refs((c) => c.horsemen), mummies: kind === "crypt" ? refs((c) => c.mummies) : [], banshee: kind === "crypt" && repos.some((r) => this.creaturesOf(r).banshee) };
   }
 
   /** Keep each Player's claimed set in step with what the records say. */
@@ -3272,7 +3293,7 @@ export class RealmSim {
       visitor: p.visitor,
       counts: this.guildCounts(p.visitor ? gid : p.guild, p),
       topics: Object.fromEntries(a.topics),
-      ...(kind === "hall" || kind === "crypt" ? { keepers: this.keepersIn(p, a.id) } : {}),
+      ...(kind === "hall" || kind === "crypt" ? { keepers: this.keepersIn(p, a.id), creatures: this.creaturesIn(p, a.id) } : {}),
       ...(kind === "hall" && this.guildOf(gid)?.slack ? { slack: this.guildOf(gid)!.slack } : {}),
       hunt: kind === "forest" ? this.huntInfo(gid) : null,
       ...(kind === "hall" ? { trophies: this.trophiesFor(facts, this.guildOf(gid)?.trophies ?? []) } : {}),

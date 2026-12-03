@@ -249,6 +249,15 @@ exports[`Sprite Forge monsters > gremlin 1`] = `
 }
 `;
 
+exports[`Sprite Forge monsters > horseman 1`] = `
+{
+  "f0": "64x60@30,57 82bb76ece982954ed587458d9bb5d57652347a9d7226bb2a428f8e70d752ef3f",
+  "f1": "64x60@30,57 0835617044c1af6db21d3161c9046967fd185fa1a88df526469be3545f9e006a",
+  "f2": "64x60@30,57 82d37add67f2c2eedbfaebcd71ad1191069c8b90d7bcd7b7613a3a1f88b7422f",
+  "f3": "64x60@30,57 f9143933508f3c6577022cc1f32d78052b71d5941e4ff0b113237752e437eb03",
+}
+`;
+
 exports[`Sprite Forge monsters > lich 1`] = `
 {
   "f0": "60x66@30,64 020336cadf1589fd90126783f242cf06721f7f81faec6bafa1241e726f3c74dd",

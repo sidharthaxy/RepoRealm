@@ -12,6 +12,7 @@ export { generateCryptLayout, roomSlot, roomIdForFile, findRoomForFile, DEFAULT_
 export { cryptLayout, enemiesFromState, lichSpot, nearestSnapshot, NO_ENEMIES, replayEntities, snapshotEnemies, sortEnemies } from "./layout/replay.ts";
 export { commitList, demoSnapshots, DEMO_SNAPSHOT_AT, generateHistory, type HistoryCommit } from "./demo/history.ts";
 export { mapKey, mapLayout, roomWalkTarget, type MapCell, type MapGrid } from "./layout/map.ts";
+export { drawnCreatures, horsemanAt, type PlacedCreature } from "./layout/haunts.ts";
 export { generateForestLayout, forestSpawnPoints } from "./layout/forest.ts";
 export { generateWarRoomLayout, WAR_TABLE_ZONE, type WarRoomInput } from "./layout/warroom.ts";
 export * from "./physics/movement.ts";

@@ -21,6 +21,12 @@ function entityLabel(e: Entity): string | null {
       return `Inspect the Merge Lich (${e.hp}/${e.maxHp} HP)`;
     case "spike":
       return "Inspect spike trap";
+    case "horseman":
+      return e.pulls.length > 1 ? `${e.pulls.length} pull requests wait for a review` : `Headless Horseman: PR #${e.pulls[0]?.pr ?? ""} waits for a review`;
+    case "mummy":
+      return `Mummy: dependency update PR #${e.pulls[0]?.pr ?? ""}`;
+    case "banshee":
+      return "The Banshee wails: main is red";
     case "creature":
       return `Encounter: ${e.size} creature`;
     case "npc":
@@ -77,7 +83,7 @@ export function describePrompt(game: Game, me: CharacterEntity): Interaction | n
   let bestD = Infinity;
   for (const e of s.entities.values()) {
     if (e.id === me.id || e.kind === "familiar") continue;
-    const reach = e.kind === "lich" ? 2.6 : 1.6;
+    const reach = e.kind === "lich" || e.kind === "horseman" ? 2.6 : 1.6;
     const d = Math.hypot(e.x - me.x, e.y - me.y);
     if (d > reach) continue;
     if (bestE && d >= bestD) continue;
@@ -181,6 +187,17 @@ function runEntity(game: Game, e: Entity): void {
   }
   if (e.kind === "chest") {
     game.act({ type: "chest", id: e.id });
+    return;
+  }
+  if (e.kind === "horseman" || e.kind === "mummy") {
+    // A creature opens its pull request on GitHub (Requirement 43.5); a list when there are more.
+    const [only] = e.pulls;
+    if (e.pulls.length === 1 && only?.url) window.open(only.url, "_blank", "noopener,noreferrer");
+    else ui().set({ panel: { kind: "creature", creature: e.kind, pulls: e.pulls } });
+    return;
+  }
+  if (e.kind === "banshee") {
+    ui().toast(`The latest checks on ${e.repo}'s main branch failed. She leaves when they pass.`, "lich");
     return;
   }
   game.state.highlight = e.id;

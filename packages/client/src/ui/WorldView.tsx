@@ -21,6 +21,7 @@ import { BountyPanel, CardPanel, ChatPanel, DemoGuide, EmotePanel, EncounterProm
 const loadMap = () => import("./RealmMap.tsx");
 const RealmMap = lazy(() => loadMap().then((m) => ({ default: m.RealmMap })));
 const Keeper = lazy(() => import("./Keeper.tsx").then((m) => ({ default: m.Keeper })));
+const Creature = lazy(() => import("./Creature.tsx").then((m) => ({ default: m.Creature })));
 const Meet = lazy(() => import("./Meet.tsx").then((m) => ({ default: m.Meet })));
 
 let renderer: IsoRenderer | null = null;
@@ -262,6 +263,11 @@ export function WorldView() {
           {panel?.kind === "keeper" && (
             <Suspense fallback={null}>
               <Keeper place={panel.place} key={panel.place} />
+            </Suspense>
+          )}
+          {panel?.kind === "creature" && (
+            <Suspense fallback={null}>
+              <Creature creature={panel.creature} pulls={panel.pulls} />
             </Suspense>
           )}
           {panel?.kind === "bounty" && <BountyPanel />}

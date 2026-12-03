@@ -84,6 +84,22 @@ export interface JoinCard {
   about?: { repo: string; access: boolean };
 }
 
+/** A pull request a creature stands for (Requirement 43). */
+export interface CreatureRef {
+  repo: string;
+  pr: number;
+  title: string;
+  /** The pull request on GitHub ("" in the Demo_Realm). */
+  url: string;
+}
+
+/** The creatures of one Area, only of repositories its viewer can read. Drawn by the Client; they never change anything. */
+export interface AreaCreatures {
+  horsemen: CreatureRef[];
+  mummies: CreatureRef[];
+  banshee: boolean;
+}
+
 /** The Keeper of a Crypt (Requirement 50): a name and a portrait, never a permission. */
 export interface KeeperInfo {
   id: string;
@@ -169,6 +185,8 @@ export interface AreaSnapshot {
   slack?: string;
   /** Keepers of the Crypts behind a Hall's Portals, or of the Crypt itself, by place (Requirement 50.3). */
   keepers?: Record<string, KeeperInfo>;
+  /** Halloween creatures of a Hall or a Crypt (Requirement 43). */
+  creatures?: AreaCreatures;
   /** A Blood_Moon_Hunt running for this Area's Guild. */
   hunt?: Hunt | null;
   /** The Hall's trophy wall. */
@@ -286,6 +304,8 @@ export type Notify =
   /** A Guild calendar event was added, changed, or removed: refetch the Almanac. */
   | { kind: "calendar"; guildId: string; text: string }
   | { kind: "channel"; channel: string }
+  /** The creatures of this Area changed. */
+  | { kind: "creatures"; creatures: AreaCreatures }
   /** The Keepers shown in this Area changed. */
   | { kind: "keepers"; keepers: Record<string, KeeperInfo> }
   /** Who could be a Crypt's Keeper, for someone who may change it. */

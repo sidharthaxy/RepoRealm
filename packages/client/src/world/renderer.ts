@@ -508,7 +508,7 @@ export class IsoRenderer {
     let v = this.entities.get(e.id);
     if (v) return v;
     const root = new Container();
-    const shadowW = e.kind === "lich" ? 30 : e.kind === "creature" && e.size === "L" ? 26 : e.kind === "spike" || e.kind === "chest" ? 0 : 14;
+    const shadowW = e.kind === "lich" || e.kind === "horseman" ? 30 : e.kind === "creature" && e.size === "L" ? 26 : e.kind === "spike" || e.kind === "chest" ? 0 : 14;
     const shadow = new Sprite(shadowW ? this.forge.shadow(shadowW).tex : Texture.EMPTY);
     shadow.alpha = 0.45;
     if (shadowW) shadow.position.set(-Math.floor(shadowW / 2), -Math.floor(shadowW * 0.21));
@@ -635,6 +635,24 @@ export class IsoRenderer {
           label = near(e, 3.2) || state.highlight === e.id ? `size ${e.size}` : undefined;
           labelColor = hex("#ffb444");
           labelZ = e.size === "L" ? 34 : 28;
+          break;
+        case "horseman":
+          this.setBody(v, this.forge.haunt("horseman", Math.floor(t * 8) % 4, e.flip));
+          label = near(e, 3.5) ? (e.pulls.length > 1 ? `${e.pulls.length} reviews waiting` : `PR #${e.pulls[0]?.pr ?? ""} waits for review`) : undefined;
+          labelColor = hex("#ffb444");
+          labelZ = 62;
+          break;
+        case "mummy":
+          this.setBody(v, this.forge.haunt("mummy", Math.floor(t * 1.5 + v.seed) % 2, e.flip));
+          label = near(e, 3) ? `PR #${e.pulls[0]?.pr ?? ""}` : undefined;
+          labelColor = hex("#ece2c8");
+          break;
+        case "banshee":
+          this.setBody(v, this.forge.haunt("banshee", Math.floor(t * 5) % 4, e.flip), Math.sin(t * 1.8) * 2 - 6);
+          v.body.alpha = 0.92;
+          label = near(e, 4) ? "main is red" : undefined;
+          labelColor = hex("#9ccb52");
+          labelZ = 54;
           break;
         case "chest": {
           let s = this.chestViews.get(e.id);
@@ -1019,6 +1037,8 @@ export class IsoRenderer {
       if (e.kind === "ghost") this.dynLight(nDyn++, x + ox, y - 10 + oy, 40, 0x9ad8e8, 0.55);
       else if (e.kind === "familiar") this.dynLight(nDyn++, x + ox, y - 14 + oy, 56, 0x9046ff, 0.8);
       else if (e.kind === "lich") this.dynLight(nDyn++, x + ox, y - 30 + oy, 90, 0xb050e0, 0.7);
+      else if (e.kind === "horseman") this.dynLight(nDyn++, x + (e.flip ? -16 : 16) + ox, y - 48 + oy, 54, 0xff8a30, 0.75);
+      else if (e.kind === "banshee") this.dynLight(nDyn++, x + ox, y - 24 + oy, 60, 0x7ad4b0, 0.6);
       else if (e.kind === "creature" && e.size === "M") this.dynLight(nDyn++, x + ox, y - 10 + oy, 34, 0xff8a30, 0.6);
       // A Loot_Buff's golden aura, gently pulsing (Requirement 30.2).
       else if ((e.kind === "player" || e.kind === "npc") && e.buff === "loot" && (e.buffUntil ?? 0) > state.time) this.dynLight(nDyn++, x + ox, y - 14 + oy, 54, 0xffc840, 0.6 + Math.sin(t * 3) * 0.15);

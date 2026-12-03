@@ -2,6 +2,7 @@ import {
   applyDelta,
   clearLine,
   CONFIG,
+  drawnCreatures,
   easeVelocity,
   faceVelocity,
   mirrorFromSnapshot,
@@ -11,6 +12,7 @@ import {
   planWalk,
   roomWalkTarget,
   screenInputToWorld,
+  type AreaCreatures,
   type AreaDelta,
   type AreaLayout,
   type AreaSnapshot,
@@ -19,6 +21,7 @@ import {
   type EmoteKind,
   type Entity,
   type FxEvent,
+  type HauntEntity,
   type Mirror,
   type Notify,
   type Request,
@@ -61,6 +64,7 @@ const EMPTY_LAYOUT: AreaLayout = {
   slabDepth: 20,
 };
 
+const NO_AREA_CREATURES: AreaCreatures = { horsemen: [], mummies: [], banshee: false };
 const SELF_HELD_POSES = new Set(["sit", "cast", "cheer", "wave"]);
 
 /** Mouse walking (click, hold to steer, walk up to something before opening it). */
@@ -255,6 +259,7 @@ export class Game {
       visitor: s.visitor,
       keepers: s.keepers ?? {},
     };
+    this.creatures = s.creatures ?? NO_AREA_CREATURES;
     this.serverCounts = s.counts;
     for (const [zoneId, topic] of Object.entries(s.topics ?? {})) this.applyTopic(zoneId, topic);
     this.ready = true;
@@ -410,6 +415,9 @@ export class Game {
         break;
       case "hunt":
         s.set({ hunt: n.hunt ? { ...n.hunt, endsAtLocal: n.hunt.endsAt + this.offset } : null });
+        break;
+      case "creatures":
+        this.creatures = n.creatures;
         break;
       case "keepers":
         this.state.keepers = n.keepers;
@@ -583,8 +591,22 @@ export class Game {
       }
       out.set(id, v);
     }
+    this.syncCreatures(out);
     // Deleting the current key while iterating a Map is safe.
     for (const id of this.display.keys()) if (!m.entities.has(id)) this.display.delete(id);
+  }
+
+  private creatures: AreaCreatures = NO_AREA_CREATURES;
+  private placed: { of: AreaCreatures; layout: AreaLayout; list: HauntEntity[] } | null = null;
+
+  /** The Halloween creatures (Requirement 43): placed here, from facts the host sent for this viewer alone. */
+  private syncCreatures(out: Map<string, Entity>): void {
+    const c = this.creatures;
+    if (c.horsemen.length + c.mummies.length === 0 && !c.banshee) return;
+    const layout = this.state.layout;
+    // A rider moves every frame; what stands in a Crypt is placed once.
+    if (layout.kind === "hall" || this.placed?.of !== c || this.placed.layout !== layout) this.placed = { of: c, layout, list: drawnCreatures(layout, c, this.state.time).map((p) => ({ ...p, id: `haunt:${p.id}` })) };
+    for (const e of this.placed.list) out.set(e.id, e);
   }
 
   private updatePrompt(): void {

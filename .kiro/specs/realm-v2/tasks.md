@@ -91,7 +91,7 @@ integration tests skip themselves until Phase 5.
 - [ ] 3.2 `[Kiro]` Write the property test for creatures [P1]
   - **Property 19: Creatures follow GitHub facts exactly**
   - _Requirements: 43.1, 43.2, 43.3, 43.6_
-- [ ] 3.3 `[Claude]` Headless Horseman sprite (original design) and Hall ride loop; opens the PR; map counts; notice to the Keeper [P1]
+- [x] 3.3 `[Claude]` Headless Horseman sprite (original design) and Hall ride loop; opens the PR; map counts; notice to the Keeper [P1]
   - _Requirements: 43.5, 43.6, 50.4_
 - [ ] 3.4 `[Claude]` Will-o'-wisp guide to claims and Join_Card destinations [P1]
   - _Requirements: 44.1_

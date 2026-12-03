@@ -2,6 +2,7 @@ import type { AreaLayout, Prop } from "@reporealm/shared";
 import { Texture, TextureStyle } from "pixi.js";
 import { CHAR_AX, CHAR_AY, drawCharacter, type Look, type Pose, type View } from "./characters.ts";
 import { bubble, busyBadge, flame, heroArrow, heroRing, ring, shadow, spikeTrap, walkMarker, type BubbleKind, type FlameSize } from "./fx.ts";
+import { banshee, horseman, mummy } from "./haunts.ts";
 import { bat, creature, familiar, ghost, gremlin, lich, witchFlying, type CreatureSize, type FamiliarPose } from "./monsters.ts";
 import { PixelBuffer } from "./pixel.ts";
 import type { Art } from "./props/common.ts";
@@ -145,6 +146,7 @@ export class Forge {
     lich: [] as SpriteArt[],
     fam: new Map<FamiliarPose, SpriteArt[]>(),
     cr: new Map<CreatureSize, SpriteArt[]>(),
+    haunt: new Map<string, SpriteArt[]>(),
     flame: new Map<FlameSize, SpriteArt[]>(),
     spike: [] as SpriteArt[],
     bubble: new Map<BubbleKind, SpriteArt>(),
@@ -210,6 +212,14 @@ export class Forge {
   creature(size: CreatureSize, frame: number, flip: boolean): SpriteArt {
     return (this.list(this.fast.cr, size)[fi(frame, flip)] ??= this.art(`cr:${size}:${frame}:${flip}`, () => {
       const a = creature(size, frame);
+      return flip ? { buf: a.buf.flipX(), ax: a.buf.w - 1 - a.ax, ay: a.ay } : a;
+    }));
+  }
+
+  /** A Halloween creature (Requirement 43). */
+  haunt(kind: "horseman" | "mummy" | "banshee", frame: number, flip: boolean): SpriteArt {
+    return (this.list(this.fast.haunt, kind)[fi(frame, flip)] ??= this.art(`haunt:${kind}:${frame}:${flip}`, () => {
+      const a = kind === "horseman" ? horseman(frame) : kind === "mummy" ? mummy(frame) : banshee(frame);
       return flip ? { buf: a.buf.flipX(), ax: a.buf.w - 1 - a.ax, ay: a.ay } : a;
     }));
   }
