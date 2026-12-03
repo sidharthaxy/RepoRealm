@@ -103,7 +103,7 @@ integration tests skip themselves until Phase 5.
   - _Requirements: 43.2, 43.5_
 - [x] 3.8 `[Claude]` Witch (Town Crier) and Scarecrow (Bounty_Board) props and zones [P1]
   - _Requirements: 44.2, 44.3_
-- [ ] 3.9 `[Claude]` Banshee sprite; tense music and green fog while main is red; notice to the Keeper [P2]
+- [x] 3.9 `[Claude]` Banshee sprite; tense music and green fog while main is red; notice to the Keeper [P2]
   - _Requirements: 43.3, 50.4_
 - [ ] 3.10 `[Claude]` Ambience: moonlight shafts, floor fog, bats, candle flicker, scaled by Spookiness [P2]
   - _Requirements: 45.1_

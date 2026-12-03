@@ -1066,7 +1066,12 @@ export class IsoRenderer {
     // Fog drift.
     for (const f of this.fog) {
       // Haunted Rooms fill with fog; the forest mist thins out in daylight.
-      const h = f.room !== undefined ? haunt.get(f.room) ?? 0 : 1 - this.sun * 0.75;
+      let h = f.room !== undefined ? haunt.get(f.room) ?? 0 : 1 - this.sun * 0.75;
+      if (f.room !== undefined) {
+        // A Banshee's green fog fills the whole Crypt while main is red.
+        if (state.redMain) h = Math.max(h, 0.7);
+        f.s.tint = state.redMain ? 0x4ee07a : 0x9ad0a0;
+      }
       const target = f.base * h * this.spook;
       f.s.alpha += (target - f.s.alpha) * Math.min(1, dt * 2);
       f.s.visible = f.s.alpha > 0.01;

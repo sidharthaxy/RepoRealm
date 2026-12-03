@@ -9,7 +9,7 @@ import { LOOP_TRACKS, parseManifest, STINGERS } from "../src/audio/tracks.ts";
 
 /** Task 33.1–33.2: track choice, volume math, and stored audio settings (Requirement 28). */
 
-const world = (p: Partial<DirectorState> = {}): DirectorState => ({ screen: "world", areaId: "a", areaKind: "hall", liches: 0, hunt: false, replaying: false, ...p });
+const world = (p: Partial<DirectorState> = {}): DirectorState => ({ screen: "world", areaId: "a", areaKind: "hall", liches: 0, redMain: false, hunt: false, replaying: false, ...p });
 
 describe("pickTrack", () => {
   it("plays the title track before entering a world", () => {
@@ -30,6 +30,8 @@ describe("pickTrack", () => {
 
   it("fights the Lich only in a Crypt, and hunts only in the Forest", () => {
     expect(pickTrack(world({ areaKind: "crypt", liches: 1 }))).toBe("lich-fight");
+    expect(pickTrack(world({ areaKind: "crypt", redMain: true }))).toBe("lich-fight");
+    expect(pickTrack(world({ areaKind: "hall", redMain: true }))).toBe("guild-hall");
     expect(pickTrack(world({ areaKind: "hall", liches: 2 }))).toBe("guild-hall");
     expect(pickTrack(world({ areaKind: "forest", hunt: true }))).toBe("blood-moon");
     expect(pickTrack(world({ areaKind: "tavern", hunt: true }))).toBe("tavern");

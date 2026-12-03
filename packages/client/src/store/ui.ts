@@ -187,6 +187,8 @@ interface UiState {
   warRoom: WarRoomInfo | null;
   /** A Blood_Moon_Hunt in this Area's Guild; `endsAt` in game seconds. */
   hunt: (Hunt & { endsAtLocal: number }) | null;
+  /** Main is red in the Crypt the Player stands in (a Banshee, Requirement 43.3). */
+  redMain: boolean;
   /** The Hall's Slack link, if its Guild set one. */
   slack: string;
   guildmasterOf: string[];
@@ -232,6 +234,7 @@ export const useUi = create<UiState>((set) => ({
   screen: "title",
   entry: null,
   cards: [],
+  redMain: false,
   keeperList: null,
   keeperTick: 0,
   alliance: null,

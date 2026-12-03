@@ -10,6 +10,8 @@ export interface DirectorState {
   areaKind: string;
   /** Merge_Liches in the Player's current Area. */
   liches: number;
+  /** Main is red in this Crypt: its Banshee wails (Requirement 43.3). */
+  redMain: boolean;
   /** A Blood_Moon_Hunt is running for this Area's Guild. */
   hunt: boolean;
   /** The History_Slider is open. */
@@ -29,7 +31,8 @@ const AREA_TRACKS: Record<string, LoopTrack> = {
 export function pickTrack(s: DirectorState): LoopTrack | null {
   if (s.screen !== "world" || !s.areaId) return "title";
   if (s.replaying) return "history";
-  if (s.areaKind === "crypt" && s.liches > 0) return "lich-fight";
+  // A Banshee is as tense as a Lich.
+  if (s.areaKind === "crypt" && (s.liches > 0 || s.redMain)) return "lich-fight";
   if (s.areaKind === "forest" && s.hunt) return "blood-moon";
   return Object.hasOwn(AREA_TRACKS, s.areaKind) ? AREA_TRACKS[s.areaKind]! : null;
 }
@@ -37,7 +40,7 @@ export function pickTrack(s: DirectorState): LoopTrack | null {
 type Ui = ReturnType<typeof useUi.getState>;
 
 export function directorState(u: Ui): DirectorState {
-  return { screen: u.screen, areaId: u.areaId, areaKind: u.areaKind, liches: u.counts.liches, hunt: !!u.hunt, replaying: u.replaying };
+  return { screen: u.screen, areaId: u.areaId, areaKind: u.areaKind, liches: u.counts.liches, redMain: u.redMain, hunt: !!u.hunt, replaying: u.replaying };
 }
 
 export interface MusicTarget {

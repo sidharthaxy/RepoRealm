@@ -195,6 +195,15 @@ exports[`Sprite Forge Classes > warlock 1`] = `
 }
 `;
 
+exports[`Sprite Forge monsters > banshee 1`] = `
+{
+  "f0": "34x46@17,44 8d09d0c64a169682951b84c078d60e14145c513a78a74d400d9c534d0e0b7078",
+  "f1": "34x46@17,44 600c0c92b1fca9f37e0569abc8ef14ca0ba99ba7eaff32ef34069ac3e6614616",
+  "f2": "34x46@17,44 4883bfc70d7b660b4ffe41d7539408f8d8ff4804db75e79e8d0f6c0a850b9b09",
+  "f3": "34x46@17,44 86923505ad25f5569aad3fe3636d0534f1327dcee9e407aabc55520026dd2c81",
+}
+`;
+
 exports[`Sprite Forge monsters > bat 1`] = `
 {
   "f0": "13x7@6,3 7bac1d402a51a88e2bf421693cb3859b3bf4c4870c9c1a4ae87a766814d92962",

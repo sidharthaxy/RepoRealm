@@ -91,6 +91,9 @@ describe("the Keeper", () => {
     s.setRepoCreatures("altar", c({ horsemen: [3, 4] }));
     s.setRepoCreatures("altar", c({ horsemen: [4] }));
     expect(to(s.drain(), "k").some((n) => n.kind === "toast")).toBe(false);
+    s.setRepoCreatures("altar", c({ horsemen: [4], banshee: true }));
+    s.setRepoCreatures("altar", c({ horsemen: [4], banshee: true }));
+    expect(to(s.drain(), "k").filter((n) => n.kind === "toast")).toEqual([{ kind: "toast", text: "A Banshee wails in altar: the latest checks on main failed.", icon: "lich" }]);
     s.leave("k");
     s.setRepoCreatures("altar", c({ horsemen: [4, 5] }));
     expect(to(s.drain(), "k")).toEqual([]);

@@ -1686,11 +1686,13 @@ export class RealmSim {
     for (const p of this.players.values()) if (halls.has(p.areaId) || p.areaId === `crypt:${repo}`) this.notify(p.id, { kind: "creatures", creatures: this.creaturesIn(p, p.areaId) });
     this.sendPortals();
     if (opts.quiet) return;
-    // A new Headless_Horseman is news for the Keeper, when they are online (Requirement 50.4).
+    // A new Headless_Horseman or Banshee is news for the Keeper, when they are online (Requirement 50.4).
     const known = new Set(before.horsemen.map((h) => h.pr));
     const keeper = this.keeperOf(repo);
     const fresh = creatures.horsemen.filter((h) => !known.has(h.pr));
-    if (!keeper || !this.players.has(keeper.id) || fresh.length === 0) return;
+    if (!keeper || !this.players.has(keeper.id)) return;
+    if (creatures.banshee && !before.banshee) this.notify(keeper.id, { kind: "toast", text: `A Banshee wails in ${repo}: the latest checks on main failed.`, icon: "lich" });
+    if (fresh.length === 0) return;
     const which = fresh.length === 1 ? `PR #${fresh[0]!.pr}` : `${fresh.length} pull requests`;
     this.notify(keeper.id, { kind: "toast", text: `A Headless Horseman rides for ${repo}: ${which} ${fresh.length === 1 ? "waits" : "wait"} for a review.`, icon: "flag" });
   }

@@ -263,7 +263,7 @@ export class Game {
       keepers: s.keepers ?? {},
       portals: s.portals ?? {},
     };
-    this.creatures = s.creatures ?? NO_AREA_CREATURES;
+    this.setCreatures(s.creatures ?? NO_AREA_CREATURES);
     this.serverCounts = s.counts;
     for (const [zoneId, topic] of Object.entries(s.topics ?? {})) this.applyTopic(zoneId, topic);
     this.ready = true;
@@ -424,7 +424,7 @@ export class Game {
         this.state.portals = n.portals;
         break;
       case "creatures":
-        this.creatures = n.creatures;
+        this.setCreatures(n.creatures);
         break;
       case "keepers":
         this.state.keepers = n.keepers;
@@ -606,6 +606,13 @@ export class Game {
 
   private creatures: AreaCreatures = NO_AREA_CREATURES;
   private placed: { of: AreaCreatures; layout: AreaLayout; list: HauntEntity[] } | null = null;
+
+  private setCreatures(c: AreaCreatures): void {
+    this.creatures = c;
+    // A Banshee's wail: tense music and green fog (Requirement 43.3).
+    this.state.redMain = c.banshee;
+    if (ui().redMain !== c.banshee) ui().set({ redMain: c.banshee });
+  }
 
   /** The Halloween creatures (Requirement 43): placed here, from facts the host sent for this viewer alone. */
   private syncCreatures(out: Map<string, Entity>): void {

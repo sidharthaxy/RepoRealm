@@ -34,6 +34,8 @@ export interface WorldState {
   keepers: Record<string, KeeperInfo>;
   /** Portal glow by Crypt (Requirement 45.2). */
   portals: Record<string, PortalHealth>;
+  /** Main is red in this Crypt: green fog (Requirement 43.3). */
+  redMain?: boolean;
   /** The Will_o_Wisp leading to a claim or an accepted Join_Card (Requirement 44.1). */
   wisp?: { x: number; y: number };
   /** Whether the local player is a visitor (Foyer only). */
