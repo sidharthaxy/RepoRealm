@@ -273,6 +273,15 @@ exports[`Sprite Forge monsters > spike trap 1`] = `
 }
 `;
 
+exports[`Sprite Forge monsters > wisp 1`] = `
+{
+  "f0": "13x18@6,11 671fad761f1dd5d28f209ccc37c2f01462ffd7bd9a234730bfa8915266c927a2",
+  "f1": "13x18@6,11 5b450abc7bcfaac8c358a11d7494b88f78ff62bb34144d660ea699e842a2dc2e",
+  "f2": "13x18@6,11 dcc8daad3141f7e86d06d8ef866bee2142c4b092d3ca31b7a481d1d313a0e5ab",
+  "f3": "13x18@6,11 90a7c46ed1c091ba8d6298cd63068635dc786a9b7c10fc12eefdf2584a4f64e1",
+}
+`;
+
 exports[`Sprite Forge monsters > witch 1`] = `
 {
   "f0": "34x30@17,20 6b935d4e3f8ae634f368e4408b6e38c7198fc579412a654f8179878abb51f528",

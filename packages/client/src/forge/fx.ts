@@ -41,6 +41,24 @@ export function flame(size: FlameSize, frame: number): Art {
   return { buf: b, ax: Math.floor(cx), ay: h };
 }
 
+/** A Will_o_Wisp (Requirement 44.1): a small blue-green spirit light, anchored at its middle. */
+export function wisp(frame: number): Art {
+  const b = new PixelBuffer(13, 18);
+  const f = frame % 4;
+  for (let y = 0; y < 18; y++)
+    for (let x = 0; x < 13; x++) {
+      const tail = Math.max(0, 10 - y) / 10;
+      const dx = (x - 6 - Math.sin(tail * 4 + f * 1.6) * 1.6 * tail) / (4.4 * (1 - tail * 0.75));
+      const dy = (y - 11) / (y < 11 ? 10 : 5.2);
+      const d = Math.hypot(dx, dy);
+      if (d < 1) b.set(x, y, pick(P.teal, 4.4 - d * 2.6));
+      if (d < 0.5) b.set(x, y, d < 0.28 ? P.glint : P.soulfire[4]!);
+    }
+  b.set(2 + f, 2, P.teal[4]!);
+  b.set(10 - f, 5, P.teal[3]!);
+  return { buf: b, ax: 6, ay: 11 };
+}
+
 /** Spike trap plate with spikes at three heights (0 = down, 1 = mid, 2 = up). */
 export function spikeTrap(stage: number): Art {
   const b = canvas(1, 1, 14);

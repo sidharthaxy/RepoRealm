@@ -10,6 +10,8 @@ import { AllianceProposalPrompt } from "./Social.tsx";
 /** Answer a Join_Card: it leaves the queue at once and the host decides what happens. */
 export function answerCard(card: Card, accept: boolean): void {
   game.act({ type: "card:answer", cardId: card.id, accept });
+  // Someone to walk to: the Will-o'-wisp shows the way (a knock or a join brings them here instead).
+  if (accept && card.kind !== "knock" && card.kind !== "join") game.guideTo(card.fromId);
   const s = useUi.getState();
   s.set({ cards: removeCard(s.cards, card.id) });
 }

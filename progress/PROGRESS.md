@@ -22,7 +22,7 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked · ✂️
 
 ## Now
 
-- **Next `[Claude]` task:** 3.4 Will-o'-wisp
+- **Next `[Claude]` task:** 3.5 Portal glow
 - **Working on:** —
 - **Blocked by:** nothing for `[Claude]` tasks. `[Kiro]` tasks and live Kiro testing run on a **teammate's laptop** (the owner has no Kiro credits and installs no Kiro here). The teammate needs the branch, so the owner pushes `feat/realm-map` by hand before 5.4 (a push only; nothing merges).
 
@@ -176,3 +176,4 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 3 Dec, 21:30 | 2.9 | A summon switches to `ghost-hunter` or `lich-raider` when Kiro advertises it as a session mode (V3); V2 launch flag documented; a flaky headless assertion fixed. Built from the Kiro docs, not yet seen live | (this commit) |
 | 3 Dec, 21:34 | 3.1 | Creature facts reducer and `creaturesAt`, `Repo.creatureFacts` migration, webhooks (with `pull_request_review`), import on load, map counts; DB tests written, skipped | (this commit) |
 | 3 Dec, 21:38 | 3.3 | Headless Horseman sprite and Hall ride, placed by the Client from per-viewer facts; opens the PR or a list; Keeper's notice; checked offline | (this commit) |
+| 3 Dec, 21:40 | 3.4 | Will-o'-wisp three tiles ahead to claims and to whoever's card was accepted; path searched only when needed; checked offline | (this commit) |

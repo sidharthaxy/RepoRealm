@@ -3,6 +3,7 @@ import {
   clearLine,
   CONFIG,
   drawnCreatures,
+  findPath,
   easeVelocity,
   faceVelocity,
   mirrorFromSnapshot,
@@ -40,6 +41,7 @@ import { Input } from "./input.ts";
 import { describePrompt, type Interaction } from "./interact.ts";
 import { buildReplayState, type ReplayView } from "./replay.ts";
 import { checkLiveOffers, resetStreams, streamNotified } from "./stream.ts";
+import { nearPath, pointAhead, wispTarget } from "./wisp.ts";
 import { voice } from "../voice/index.ts";
 
 const ui = () => useUi.getState();
@@ -246,6 +248,7 @@ export class Game {
     this.me = { x: self?.x ?? layout.spawn.x, y: self?.y ?? layout.spawn.y, vx: 0, vy: 0, view: "front", flip: false, moving: false };
     this.walk = { hold: null, pending: null, best: { d: Infinity, at: 0 }, face: null };
     this.history.clear();
+    this.wispPath = null;
     this.fence = s.self.fence;
     this.lastSent = { x: this.me.x, y: this.me.y };
     this.standRequested = false;
@@ -469,6 +472,7 @@ export class Game {
     this.updateSelf(dt);
     this.sendInput();
     this.syncDisplay(dt);
+    this.updateWisp(dt);
     this.updatePrompt();
     this.animateHaunt(dt);
     audio.frame(s);
@@ -607,6 +611,41 @@ export class Game {
     // A rider moves every frame; what stands in a Crypt is placed once.
     if (layout.kind === "hall" || this.placed?.of !== c || this.placed.layout !== layout) this.placed = { of: c, layout, list: drawnCreatures(layout, c, this.state.time).map((p) => ({ ...p, id: `haunt:${p.id}` })) };
     for (const e of this.placed.list) out.set(e.id, e);
+  }
+
+  /** The person whose Join_Card this Player accepted, until they stand beside them. */
+  private friend: string | null = null;
+  private wispPath: { key: string; at: number; path: { x: number; y: number }[] } | null = null;
+
+  /** A Join_Card was accepted: the Will_o_Wisp leads to whoever sent it, in the Area they are in. */
+  guideTo(personId: string): void {
+    this.friend = personId;
+  }
+
+  /** The Will_o_Wisp (Requirement 44.1): a path once a second, a light that floats ahead along it. */
+  private updateWisp(dt: number): void {
+    const st = this.state;
+    const me = this.me;
+    const target = wispTarget(st.entities, me, ui().claimed, this.friend);
+    if (this.friend && target?.id !== this.friend && st.entities.has(this.friend)) this.friend = null;
+    if (!target) {
+      st.wisp = undefined;
+      this.wispPath = null;
+      return;
+    }
+    // Searched again (at most once a second) only when the target moved or the Player left the path: a search can be long.
+    const key = `${target.id}@${Math.floor(target.x)},${Math.floor(target.y)}`;
+    const w = this.wispPath;
+    if (!w || (st.time - w.at > 1 && (w.key !== key || !nearPath(me, w.path)))) this.wispPath = { key, at: st.time, path: findPath(this.grid, me.x, me.y, target.x, target.y) };
+    if (!this.wispPath) return;
+    const to = pointAhead(me, this.wispPath.path, CONFIG.wispLeadTiles);
+    if (!to) {
+      st.wisp = undefined;
+      return;
+    }
+    const k = st.wisp ? 1 - Math.exp(-dt * 4) : 1;
+    const from = st.wisp ?? to;
+    st.wisp = { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k };
   }
 
   private updatePrompt(): void {

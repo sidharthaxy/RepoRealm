@@ -1044,6 +1044,7 @@ export class IsoRenderer {
       else if ((e.kind === "player" || e.kind === "npc") && e.buff === "loot" && (e.buffUntil ?? 0) > state.time) this.dynLight(nDyn++, x + ox, y - 14 + oy, 54, 0xffc840, 0.6 + Math.sin(t * 3) * 0.15);
       else if (e.kind === "player") this.dynLight(nDyn++, x + ox, y - 14 + oy, 46, 0xffe0b0, 0.28);
     }
+    if (state.wisp) this.dynLight(nDyn++, isoX(state.wisp.x, state.wisp.y) + ox, isoY(state.wisp.x, state.wisp.y) - 18 + oy, 58, 0x7ad4b0, 0.7);
     for (let k = nDyn; k < this.dynSprites.length; k++) this.dynSprites[k]!.visible = false;
 
     // Fog drift.
@@ -1095,6 +1096,7 @@ export class IsoRenderer {
     }
     fl.length = live;
     this.drawWalkMarker(state, wx, wy);
+    this.drawWisp(state, wx, wy);
 
     // Labels follow the world offset.
     const titleBand = (96 - this.view.y) / this.zoom;
@@ -1126,6 +1128,28 @@ export class IsoRenderer {
   }
 
   /** Where a mouse walk ends: it pops in, pulses while you walk, and fades once you arrive. */
+  private wispSprite: Sprite | null = null;
+
+  private drawWisp(state: WorldState, wx: number, wy: number): void {
+    const w = state.wisp;
+    let s = this.wispSprite;
+    if (!w) {
+      if (s) s.visible = false;
+      return;
+    }
+    if (!s) {
+      s = new Sprite();
+      this.glowLayer.addChild(s);
+      this.wispSprite = s;
+    }
+    const t = this.reducedEffects ? 0 : state.time;
+    const art = this.forge.wisp(Math.floor(t * 6) % 4);
+    s.texture = art.tex;
+    s.visible = true;
+    s.alpha = 0.95;
+    s.position.set(Math.round(isoX(w.x, w.y) - art.ax + wx + Math.sin(t * 2.3) * 2), Math.round(isoY(w.x, w.y) - art.ay + wy - 18 + Math.sin(t * 3.1) * 2));
+  }
+
   private drawWalkMarker(state: WorldState, wx: number, wy: number): void {
     const m = state.walkMarker;
     let s = this.walkMarkerSprite;
