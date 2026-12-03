@@ -132,7 +132,7 @@ Starts when development is done, and no later than 4 Dec, 2 PM IST. The env chec
 - [ ] 5.4 `[You]` Push `feat/realm-map` (`ALLOW_PUSH=1 git push -u origin feat/realm-map`) and merge to `main` after review [P0]
 - [ ] 5.5 `[You]` Deploy: Render Blueprint (Neon `main`, production GitHub App), Vercel (`VITE_SERVER_URL`), repository variable `SERVER_URL`; `RR_SERVER_URL` and `RR_TOKEN` secrets in the test-org repos [P0]
 - [ ] 5.6 `[You]` Live Familiar with `ghost-hunter` and `lich-raider` on the test organization, recorded for the video; Kiro Crew job run once for real [P0]
-- [ ] 5.7 `[Claude]` Draft `docs/kiro.md` with one section per judging question (IDE/CLI/Web/Crew, custom agents, hooks, spec, steering, MCP, PBT, Powers), using the session log; state honestly which work Claude Code did and which Kiro did [P0]
+- [x] 5.7 `[Claude]` Draft `docs/kiro.md` with one section per judging question (IDE/CLI/Web/Crew, custom agents, hooks, spec, steering, MCP, PBT, Powers), using the session log; state honestly which work Claude Code did and which Kiro did [P0]
 - [ ] 5.8 `[Claude]` README and `docs/devpost.md`: guest link placeholder, new features, how RepoRealm differs (Gather, Pixel Agents, CodeCity), Keeper, roadmap (admin-built Guilds) [P0]
 - [ ] 5.9 `[You]` Demo video under 3 minutes [P0]
 - [ ] 5.10 `[You]` Submission checklist: public repo, MIT, `.kiro/` committed, app URL, video, category Frankenstein, bonus prizes; submit by 4 Dec, 10 PM IST [P0]

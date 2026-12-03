@@ -16,13 +16,13 @@
 | 2 | Keeper, `rr note`; Kiro: agents, Power, hooks, steering | P0 | ✅ Built: 2.1, 2.2, 2.4, 2.9 (2.3, 2.5–2.8 are in the Kiro queue, 2.10 in the owner queue) | 3 Dec, 11 PM |
 | 3 | Creatures, wisps, glowing portals, Spookiness, Bestiary, keepers' props | P1 | ✅ Built (3.2 is in the Kiro queue) | 4 Dec, 11 AM |
 | 4 | Town Crier, `post_notice`, Crew job | P1 | ✅ Built: 4.1, 4.3 (4.2, 4.4 are in the Kiro queue) | 4 Dec, 2 PM |
-| 5 | Keys, live checks, push, deploy, recording, write-up, video, submit | P0 | ⬜ Not started | 4 Dec, 10 PM |
+| 5 | Keys, live checks, push, deploy, recording, write-up, video, submit | P0 | 🟨 Docs first (5.7, 5.8); the rest waits for keys | 4 Dec, 10 PM |
 
 Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked · ✂️ cut
 
 ## Now
 
-- **Next `[Claude]` task:** 5.7 and 5.8 need no keys and can start; 5.2 waits for 5.1 (waits for the owner to say "continue")
+- **Next `[Claude]` task:** 5.8 README and Devpost text
 - **Working on:** —
 - **Blocked by:** nothing for `[Claude]` tasks. `[Kiro]` tasks and live Kiro testing run on a **teammate's laptop** (the owner has no Kiro credits and installs no Kiro here). The teammate needs the branch, so the owner pushes `feat/realm-map` by hand before 5.4 (a push only; nothing merges).
 
@@ -60,6 +60,7 @@ A task is ready once the `[Claude]` task it depends on is done.
 | 5.5 Deploy (Render, Vercel, variables, secrets) | Phase 5 | ⬜ |
 | 5.6 Live Familiar recording; Crew job run | Phase 5 | ⬜ |
 | 5.9 Video | Phase 5 | ⬜ |
+| Replace or delete every `[TO FILL: …]` in `docs/kiro.md` (Kiro work not done yet) | before 5.10 | ⬜ |
 | 5.10 Submit | by 4 Dec, 10 PM IST | ⬜ |
 
 ## Rules (short; full rules in `CLAUDE.md`)
@@ -193,3 +194,4 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 3 Dec, 21:47 | 3.11 | One of each creature in the Demo Realm, back after a reset; snapshot hashes for every new sprite (Horseman, Mummy, Banshee, wisp, moonlight, crier, scarecrow); README | (this commit) |
 | 3 Dec, 22:26 | 4.1 | Digest over stored news (repository, kind, time, no people), `CrierEvent` migration, per-viewer panel with the notice board; checked offline | (this commit) |
 | 3 Dec, 22:27 | 4.3 | MCP `post_notice` tool and route (Zod, 10 an hour per token, membership by `canPostNotice`), creatures and last-24-hour counts in `get_dungeon_state`; route tested without a database | (this commit) |
+| 3 Dec, 22:31 | 5.7 | docs/kiro.md rewritten: eight sections by judging question, who built what (v1 Kiro, v2 Claude Code), and [TO FILL] marks for Kiro work not done yet | (this commit) |
