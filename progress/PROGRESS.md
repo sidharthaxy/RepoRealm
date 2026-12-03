@@ -23,7 +23,7 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked · ✂️
 
 ## Now
 
-- **Next `[Claude]` task:** 4.6 Forest per viewer
+- **Next `[Claude]` task:** 4.7 tables and a sync that touches only GitHub rows
 - **Working on:** —
 - **Owner's decisions, 3 Dec 23:30:** Claude Code builds everything, including the `[Kiro]` tasks; the teammate brings the keys and tests on their laptop; Phase 4b (company, projects, teams) is approved.
 - **Blocked by:** nothing for `[Claude]` tasks. `[Kiro]` tasks and live Kiro testing run on a **teammate's laptop** (the owner has no Kiro credits and installs no Kiro here). The teammate needs the branch, so the owner pushes `feat/realm-map` by hand before 5.4 (a push only; nothing merges).
@@ -158,7 +158,6 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 
 - **GitHub App event:** a dev App made before Phase 3 must add the `pull_request_review` event by hand (the manifest has it now). Horsemen leave on reviews only with it.
 - **Red main with several CI apps:** the Banshee follows the latest finished suite on the default branch, so one app's later success hides another's failure (Req 43.3 as written).
-- **Haunted Forest creatures are shared by the whole Guild**, so a Guild member GitHub doesn't let read one of its repositories (unusual: teams grant read) could still see that repository's open issue there. Everything else is per viewer (2.2a). Property 21 (2.3) may flag it; say so and it gets a fix task.
 - **2.9 is built from the Kiro docs only.** Whether Kiro V3 lists custom agents as session modes is not documented; check it in the live run (5.6).
 - **Three migrations** (`v2_keepers`, `v2_creatures`, `v2_crier`) have not run on a database yet; they and the 95 skipped database tests run in Phase 5 (5.2). Expect some database tests to need fixing.
 
@@ -210,3 +209,4 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 3 Dec, 23:25 | 2.7 | Hooks guard-domain (a command: tool hooks can't match paths), pbt-after-task, familiar-done; not fired in Kiro yet | (this commit) |
 | 3 Dec, 23:25 | 2.8 | Scoped steering: forge-art, server-security, demo-script | (this commit) |
 | 3 Dec, 23:25 | 4.4 | Crew job prompt and steps; not run yet | (this commit) |
+| 3 Dec, 23:26 | 4.6 | Forest Creatures filtered per viewer in snapshots and deltas (ids too); resent when access changes; the shared-Forest risk is closed | (this commit) |

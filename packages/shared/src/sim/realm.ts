@@ -10,6 +10,7 @@ import type { GremlinChanges, IssueRec } from "../domain/gremlins.ts";
 import type { LichChanges, PrRec } from "../domain/lich.ts";
 import { applyGreenPush, EMPTY_LOOT, rankLeaderboard, type LeaderboardEntry, type LootState } from "../domain/loot.ts";
 import type { XpAward } from "../domain/progress.ts";
+import type { AreaChanges } from "./broadcast.ts";
 import type { Appearance, BubbleKind, CharacterEntity, ChestEntity, CreatureEntity, Entity, FamiliarEntity, FxKind, GhostEntity, GremlinEntity, LichEntity } from "../entities.ts";
 import { hashString } from "../hash.ts";
 import { roomSlot } from "../layout/crypt.ts";
@@ -2466,8 +2467,8 @@ export class RealmSim {
     else if (!p.guilds.includes(p.guild)) p.guild = p.guilds[0] ?? "";
     this.retag([p]);
     this.recheckAccess(p);
-    // Portals here opened or locked for them: they get the Area again.
-    if (p.areaId === wasIn && this.layoutKey(this.facts(p), p.areaId) !== wasSeen) this.outbox.push({ to: "transfer", id: p.id });
+    // Portals here opened or locked for them, or Forest Creatures came or went: they get the Area again.
+    if (p.areaId === wasIn && (this.layoutKey(this.facts(p), p.areaId) !== wasSeen || p.areaId.startsWith("forest:"))) this.outbox.push({ to: "transfer", id: p.id });
     this.notify(p.id, { kind: "counts", counts: this.guildCounts(p.guild, p) });
     this.sendProposal(p);
     // Someone who can no longer read a repository isn't shown as its Keeper.
@@ -2656,6 +2657,22 @@ export class RealmSim {
       const c: CreatureEntity = { id: `creature:${item.itemKey}`, kind: "creature", x: s.x, y: s.y, size: item.size, itemKey: item.itemKey, title: item.title, repo: item.repo, source: item.source, ref: item.ref, flip: k % 2 === 0, home: { ...s } };
       a.entities.set(c.id, c);
     });
+  }
+
+  /**
+   * Whether a Player is shown an entity. Everyone in an Area shares its entities, except Forest
+   * Creatures: each stands for an issue or test of one repository, and is there only for people
+   * who can read it (Requirement 53.3).
+   */
+  shows(p: SimPlayer, entityId: string): boolean {
+    const m = /^creature:(?:issue|ghost):([^:#]+)[:#]/.exec(entityId);
+    return !m || this.canRead(p, m[1]!);
+  }
+
+  /** An Area's changes as one Player may see them (the ids of hidden Creatures are left out too). */
+  changesFor(p: SimPlayer, c: AreaChanges): AreaChanges {
+    if (!p.areaId.startsWith("forest:")) return c;
+    return { ...c, upserts: c.upserts.filter((e) => this.shows(p, e.id)), removes: c.removes.filter((id) => this.shows(p, id)), positions: c.positions.filter(([id]) => this.shows(p, id)) };
   }
 
   private syncForestAll(): void {
@@ -3372,7 +3389,7 @@ export class RealmSim {
           ? { guildSettings: { foyer: this.guildOf(p.guild)!.foyer, openLabels: [...(this.guildOf(p.guild)!.openLabels ?? CONFIG.openLabels)], slack: this.guildOf(p.guild)!.slack, leaderboard: this.guildOf(p.guild)!.leaderboard !== false } }
           : {}),
       },
-      entities: [...a.entities.values()].map(wire),
+      entities: [...a.entities.values()].filter((e) => this.shows(p, e.id)).map(wire),
       vaultOpen: this.vaultOpenIn(a.id),
       visitor: p.visitor,
       counts: this.guildCounts(p.visitor ? gid : p.guild, p),

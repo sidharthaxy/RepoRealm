@@ -127,7 +127,7 @@ integration tests skip themselves until Phase 5.
 Owner approved 3 Dec, 23:30. Offline and unit-tested here; the teammate runs the database parts.
 
 - [x] 4.5 `[Claude]` Requirements 51–53, Property 22, rules and progress updated [P1]
-- [ ] 4.6 `[Claude]` Forest creatures and Bounty_Board items per viewer [P1]
+- [x] 4.6 `[Claude]` Forest creatures and Bounty_Board items per viewer [P1]
   - _Requirements: 53.3_
 - [ ] 4.7 `[Claude]` Tables, migration, and a sync that touches only GitHub rows [P1]
   - _Requirements: 51.5, 52.4_
