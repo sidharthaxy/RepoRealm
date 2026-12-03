@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { canPostNotice, type AccessFacts } from "../src/access.ts";
 import { CONFIG } from "../src/config.ts";
 import { digest, ghostNews, gremlinNews, inCrierWindow, quietDigest, type CrierEvent } from "../src/domain/crier.ts";
 import { NO_CREATURES } from "../src/domain/creatures.ts";
@@ -81,5 +82,15 @@ describe("in the world", () => {
     expect(mine()).toMatchObject({ guildId: "frontend", mine: true, digest: { ghostsRisen: 4, ghostsBanished: 2, lichesSummoned: 1, horsemen: 1, mummies: 1, banshees: 1 } });
     d.ingestTestRun({ repo: "hollowmere-web", testFiles: ["src/lib/brew.test.ts"], results: [{ testId: "src/lib/brew.test.ts > x", testFile: "src/lib/brew.test.ts", status: "fail", message: "no" }] });
     expect(mine().digest.ghostsRisen).toBe(5);
+  });
+});
+
+describe("posting a note", () => {
+  const facts = (over: Partial<AccessFacts> = {}): AccessFacts => ({ isGuest: false, realmIsDemo: false, realmMember: true, guildsOf: new Set(["web"]), readableRepos: new Set(), foyer: { ops: "open" }, admittedByKnock: new Set(["ops"]), ...over });
+  it("is for a Guild's members: not visitors, guests, or people outside the Realm", () => {
+    expect(canPostNotice(facts(), "web")).toBe(true);
+    expect(canPostNotice(facts(), "ops")).toBe(false);
+    expect(canPostNotice(facts({ isGuest: true }), "web")).toBe(false);
+    expect(canPostNotice(facts({ realmMember: false }), "web")).toBe(false);
   });
 });

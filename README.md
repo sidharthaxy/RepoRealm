@@ -159,6 +159,7 @@ Haunted Rooms dim by up to 85 %, turn green, and fill with fog, and their torche
 - **Encounters** (opt-in): walk within 3 tiles of someone and you both get a prompt to Wave, Swap cards, High-five, or say Later. At most once per pair every 10 minutes.
 - **Adventurer Cards** (**C**): name, Class, Guild, local time, status line, current quest, and trophies. A quest in a repo the viewer can't read shows as "On a quest".
 - **Guides:** a **Will-o'-Wisp** floats ahead of you to what you claimed or to whoever's Join Card you accepted. Portals glow **green** for a clean Crypt and **purple** for a haunted one. The **Town Crier** by the Tavern's notice board and a **Scarecrow** by each Forest's Bounty Board are the faces of those boards. **Spookiness** in Settings (Low, Normal, Max) scales fog, bats, moonlight, and flicker; Low is the default when your browser asks for reduced motion.
+- **Town Crier:** the witch by the Tavern's notice board reads each Guild's last 24 hours: Ghosts risen and banished, Gremlins in and out, Liches summoned and defeated, and the creatures there now. Counts only, never names, over the repos you can read. An agent can pin a morning summary with the MCP tool `post_notice`.
 - **High-fives:** two people standing next to each other who both press **4** within 3 seconds get a joint high-five. **Q** opens the emotes (wave, cheer, dance, high-five) and the **Signal Flare**, which lets your Guild teleport to your side.
 - **Chat** (**Enter**): one channel per Crypt Room, Hall, Tavern, and Table, the last 50 messages on entry. A Guildmaster can add the Guild's Slack link to the Hall.
 - **Getting together:** **Ask to join** someone from the Realm Map or their card (nothing moves until they accept), or **Call a Meet** at a Tavern Table, a Crypt Room, or a War Room for up to 8 people. Invites, flares, knocks, joins, and Meets all arrive as one **Join Card**: **Y** to accept, **N** for not now. GitHub access is checked again when a card is accepted.
@@ -170,7 +171,7 @@ Haunted Rooms dim by up to 85 %, turn green, and fill with fog, and their torche
 ### Work tools
 
 - **Familiars:** your Kiro agent in the world, summoned with **F** or from a Ghost, Gremlin, or Lich card. See [Kiro Familiars](#kiro-familiars).
-- **MCP server:** four tools Kiro can call from any session. See [MCP tools](#mcp-tools).
+- **MCP server:** five tools Kiro can call from any session. See [MCP tools](#mcp-tools).
 - **Terminal Streams** (`rr stream -- <command>`): share a command's live output, read-only and with secrets redacted, with everyone in your Room. Your character gets a red LIVE tag, and others press **E** next to you to watch in an xterm panel.
 - **Diff View:** open a PR's changed files from the Lich card, or "Latest change" from a Ghost or Pillar card. Everyone in the Room sees the same diff, which always links to GitHub.
 - **History Replay** (**H** in a Crypt): drag the slider (or press **,** and **.**) to see the Crypt as it was at an earlier commit, in sepia, with the enemies recorded back then. Only you see the memory, and **H** or **Esc** brings you back.
@@ -451,9 +452,10 @@ pnpm rr familiar --agent "node node_modules/tsx/dist/cli.mjs packages/cli/src/ac
 
 | Tool | What it does |
 |---|---|
-| `get_dungeon_state { repo? }` | Rooms, Ghosts, Gremlins, Merge Liches, spike traps, and open Forest items of a repo you can read |
+| `get_dungeon_state { repo? }` | Rooms, Ghosts, Gremlins, Merge Liches, spike traps, creatures, open Forest items, and the last 24 hours in counts, of a repo you can read |
 | `dispatch_agent_to_room { room }` | Walks your Familiar to a Room of its Crypt |
 | `report_progress { message, status? }` | A chat line and a speech bubble above the Familiar |
+| `post_notice { guild, text }` | Pins a note (500 characters) to the notice board of one of your Guilds; 10 an hour |
 | `apply_commit_damage { repo, commitSha }` | Claims a commit for you, so when a PR test run for that SHA damages the Lich, the XP goes to you |
 
 None of the tools can hurt an enemy. Only a real test run does.

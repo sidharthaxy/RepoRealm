@@ -2,6 +2,7 @@ import {
   acceptsPrRuns,
   activeLiches,
   canEnter,
+  canPostNotice,
   canSeeGuild,
   canSetKeeper,
   checkProposal,
@@ -851,10 +852,7 @@ export class RealmHost {
         return;
       }
       case "notice": {
-        const row = await db.noticePost.create({ data: { realmId: this.realmId, guildSlug: e.guildId, text: e.text.slice(0, 300) } });
-        const guildName = this.runtime.sim.guildOf(e.guildId)?.name ?? e.guildId;
-        this.runtime.command((sim) => sim.pushNotice({ id: row.id, guildName, text: row.text }, e.guildId));
-        return;
+        return this.pinNotice(e.guildId, e.text.slice(0, 300));
       }
       case "summon":
         await this.familiars.summon(e.playerId, e.target);
@@ -1024,6 +1022,27 @@ export class RealmHost {
     });
     const people = rows.map((r) => keeperOf(r.player)).sort((a, b) => a.name.localeCompare(b.name));
     this.runtime.command((sim) => sim.notify(playerId, { kind: "keeper:list", repo: repo.name, people }));
+  }
+
+  /**
+   * MCP `post_notice` (Requirement 46.3): pin a note to the notice board of a Guild this Player
+   * belongs to, and nothing else. A Guild they aren't in, can't see, or that doesn't exist gets
+   * the same answer.
+   */
+  postNotice(playerId: string, guild: string, text: string): Promise<{ guildName: string }> {
+    return this.queue.run(async () => {
+      const access = await this.access(playerId);
+      const g = this.runtime.sim.guildOf(guild.toLowerCase());
+      if (!access || !g || !canPostNotice(this.factsOf(access.guilds, access.readable), g.id)) throw new HttpError(403, "not_member", `You aren't in a Guild called ${guild} here. Use the GitHub team's slug.`);
+      await this.pinNotice(g.id, text.slice(0, CONFIG.noticeMaxLen));
+      return { guildName: g.name };
+    });
+  }
+
+  private async pinNotice(guildId: string, text: string): Promise<void> {
+    const row = await this.deps.db.noticePost.create({ data: { realmId: this.realmId, guildSlug: guildId, text } });
+    const guildName = this.runtime.sim.guildOf(guildId)?.name ?? guildId;
+    this.runtime.command((sim) => sim.pushNotice({ id: row.id, guildName, text: row.text }, guildId));
   }
 
   private prunedNewsAt = 0;

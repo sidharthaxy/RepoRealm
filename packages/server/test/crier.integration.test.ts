@@ -35,3 +35,23 @@ describe.skipIf(!DB_URL)("the Town Crier's news", () => {
     expect(await read()).toMatchObject({ ghostsRisen: 1, ghostsBanished: 1 });
   });
 });
+
+describe.skipIf(!DB_URL)("post_notice on a synced Realm", () => {
+  const h = new Harness();
+  beforeAll(() => h.start(DB_URL!));
+  afterAll(() => h.stop());
+
+  it("pins to the poster's own Guild's board only, and changes nothing else", async () => {
+    const mira = await h.signIn("mira");
+    const token = await h.repoToken(mira);
+    expect((await h.post("/api/mcp/post_notice", token, { guild: "web", text: "All quiet." })).status).toBe(200);
+    for (const guild of ["api", "night-watch", "nope"]) expect((await h.post("/api/mcp/post_notice", token, { guild, text: "hi" })).status).toBe(403);
+    const rows = await h.db.noticePost.findMany();
+    expect(rows.map((r) => [r.guildSlug, r.text])).toEqual([["web", "All quiet."]]);
+    expect([await h.db.ghost.count(), await h.db.xpEvent.count(), await h.db.trophy.count(), await h.db.chatMessage.count()]).toEqual([0, 0, 0, 0]);
+    const c = h.client(mira);
+    await c.open();
+    expect((await c.req<{ text: string }[]>({ kind: "notices" })).map((n) => n.text)).toContain("All quiet.");
+    c.close();
+  });
+});

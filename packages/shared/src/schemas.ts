@@ -283,11 +283,25 @@ export const McpDispatchSchema = z.object({ room: z.string().max(300), reason: z
 export const McpReportProgressSchema = z.object({ message: z.string().trim().min(1).max(200), status: z.enum(["working", "blocked", "done"]).optional() }).strict();
 export const McpCommitDamageSchema = z.object({ repo: z.string().min(1).max(200), commitSha: z.string().trim().toLowerCase().regex(/^[0-9a-f]{40}$/, "use the full 40-character SHA (git rev-parse HEAD)") }).strict();
 
+/** A short note for a Guild's notice board (Requirement 46.3): lines of plain text. */
+export const McpPostNoticeSchema = z
+  .object({
+    guild: z.string().trim().min(1).max(100),
+    text: z
+      .string()
+      .trim()
+      .min(1)
+      .max(CONFIG.noticeMaxLen)
+      .regex(/^(?:\n|[^\p{Cc}\u2028\u2029])*$/u, "no control characters"),
+  })
+  .strict();
+
 export const MCP_TOOL_SCHEMAS = {
   get_dungeon_state: McpDungeonStateSchema,
   dispatch_agent_to_room: McpDispatchSchema,
   report_progress: McpReportProgressSchema,
   apply_commit_damage: McpCommitDamageSchema,
+  post_notice: McpPostNoticeSchema,
 } as const;
 export type McpToolName = keyof typeof MCP_TOOL_SCHEMAS;
 

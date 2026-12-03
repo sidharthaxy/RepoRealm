@@ -7,7 +7,7 @@ RepoRealm was built in about 37 hours (24 commits, 30 Nov 01:20 to 1 Dec 13:49 I
 | Spec | 36 requirements (213 EARS-style `SHALL` clauses), a 596-line design, 16 correctness properties, 129 ticked tasks in 6 layers |
 | Steering | 3 always-included files: product, tech, and 14 numbered architecture rules |
 | Hooks | 2 shell-command hooks (`rr test --changed`, `rr lint` on save) |
-| MCP | our own `reporealm` MCP server (4 tools), registered in `.kiro/settings/mcp.json` |
+| MCP | our own `reporealm` MCP server (5 tools), registered in `.kiro/settings/mcp.json` |
 | Tests | 643 Vitest tests in 60 files; 15 files use fast-check property tests |
 | Kiro apps | Kiro IDE (building), Kiro CLI `kiro-cli acp` (the Familiars at runtime), Kiro CLI headless (CI workflow) |
 
@@ -92,13 +92,14 @@ We also learned that stale steering misleads: `tech.md` described the old Three.
 
 ## MCP: giving Kiro eyes and hands in the world
 
-`packages/mcp-server` is a stdio MCP server, registered in `.kiro/settings/mcp.json`, that forwards to the RepoRealm server with the developer's Repo_Token. Its four tools:
+`packages/mcp-server` is a stdio MCP server, registered in `.kiro/settings/mcp.json`, that forwards to the RepoRealm server with the developer's Repo_Token. Its five tools:
 
 | Tool | What it lets Kiro do |
 |---|---|
 | `get_dungeon_state` | See the Crypt the way the world does: Rooms, Ghosts (failing tests with messages), Gremlins (issues), spike traps, the Merge Lich and its failing tests |
 | `dispatch_agent_to_room` | Walk its Familiar to the Room it is working in, so teammates see where it is |
 | `report_progress` | Put a short status note above the Familiar |
+| `post_notice` | Pin a short note to the notice board of one of its developer's Guilds |
 | `apply_commit_damage` | Claim a commit it made, so Merge Lich damage XP is credited when that commit's tests pass |
 
 Together with ACP, MCP is what makes Familiars possible. ACP shows us what Kiro is doing; MCP lets Kiro read the world and act in it without screen-scraping, using the same access rules as a person. Without MCP, Kiro would only see the files, not which tests are failing for the team, which Room it is in, or whether a PR is blocked.

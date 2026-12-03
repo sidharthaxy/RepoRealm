@@ -3,7 +3,7 @@ import { CONFIG } from "../config.ts";
 import { DEMO_ALLIANCES, DEMO_CREATURES, DEMO_CRIER, DEMO_NOW, demoBusyUntil, GHOSTS, ISSUES, LINT, PRS, RESIDENTS, SCRIPTED_GHOST, type DemoGhost, type DemoIssue, type DemoPerson } from "../demo/data.ts";
 import { checkProposal, pairTaken, warRoomPool, type WorldAlliance } from "../domain/alliance.ts";
 import { applyTestRun, claimGhost, EMPTY_GHOSTS, releaseGhost, type GhostChanges, type GhostRec, type GhostState } from "../domain/ghosts.ts";
-import { digest, ghostNews, gremlinNews, inCrierWindow, lichNews, type CrierEvent } from "../domain/crier.ts";
+import { digest, ghostNews, gremlinNews, inCrierWindow, lichNews, type CrierEvent, type Digest } from "../domain/crier.ts";
 import { NO_CREATURES, type Creatures } from "../domain/creatures.ts";
 import { forestCreatures, openPool } from "../domain/forest.ts";
 import type { GremlinChanges, IssueRec } from "../domain/gremlins.ts";
@@ -2366,7 +2366,7 @@ export class RealmSim {
   }
 
   /** MCP `get_dungeon_state`: what the agent may know about a Crypt it can read. Read-only. */
-  dungeonState(playerId: string, repo: string): { repo: string; rooms: { id: string; label: string }[]; ghosts: unknown[]; gremlins: unknown[]; liches: unknown[]; spikes: unknown[]; openPool: PoolItem[] } | null {
+  dungeonState(playerId: string, repo: string): { repo: string; rooms: { id: string; label: string }[]; ghosts: unknown[]; gremlins: unknown[]; liches: unknown[]; spikes: unknown[]; openPool: PoolItem[]; creatures: Creatures; last24h: Digest } | null {
     const p = this.players.get(playerId);
     if (!this.world.repos[repo]) return null;
     const layout = this.layout(`crypt:${repo}`);
@@ -2380,6 +2380,9 @@ export class RealmSim {
       liches: this.allLiches().filter((l) => l.repo === repo).map((l) => ({ pr: l.pr, title: l.title, hp: l.hp, maxHp: l.maxHp, failing: l.failing, url: l.url })),
       spikes: [...(this.spikes.get(repo) ?? new Map<string, number>())].map(([file, errors]) => ({ file, errors })),
       openPool: p ? this.openPool(p.guild, p.readable).filter((x) => x.repo === repo) : [],
+      // For a digest (Requirement 46.4): what stands there now, and the last day in counts.
+      creatures: this.creaturesOf(repo),
+      last24h: digest({ events: this.crierNews, repos: [repo], creatures: (r) => this.creaturesOf(r), now: this.crierNow(), windowMs: CONFIG.crierWindowMs }),
     };
   }
 

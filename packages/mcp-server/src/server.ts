@@ -31,6 +31,11 @@ const TOOLS: Record<McpToolName, { title: string; description: string }> = {
     description:
       "Record that a commit you pushed (full 40-character SHA from `git rev-parse HEAD`; `repo` is `owner/name`) is your fix, so XP for damaging the Merge Lich is credited to you when its Test_Run passes. This does not damage the Lich by itself; only a Test_Run with passing tests does.",
   },
+  post_notice: {
+    title: "Post a note to a Guild's notice board",
+    description:
+      "Pin a short note (500 characters or fewer) to the notice board of one of your own Guilds. `guild` is the GitHub team's slug. Counts and summaries only: never include names of people, file contents, secrets, or command output. It changes nothing else, and only a few notes an hour are accepted.",
+  },
 };
 
 function text(t: string, isError = false): CallToolResult {

@@ -83,6 +83,12 @@ export function canSetKeeper(f: AccessFacts, who: { guildmasterOf: readonly stri
   return who.realmAdmin || guildsOfRepo.some((g) => f.guildsOf.has(g) && who.guildmasterOf.includes(g));
 }
 
+/** Whether someone may post to a Guild's notice board (Requirement 46.3): its members only. Visiting a Foyer is not enough. */
+export function canPostNotice(f: AccessFacts, guildId: string): boolean {
+  if (f.isGuest || !f.realmMember) return false;
+  return f.guildsOf.has(guildId);
+}
+
 /** A RepoRealm calendar event as access sees it (Requirement 36.3). */
 export interface CalendarAccessTarget {
   scope: "me" | "guild";

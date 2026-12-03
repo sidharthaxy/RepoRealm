@@ -15,14 +15,14 @@
 | 1 | Realm Map, Room Map, clear navigation, Join_Card, Ask to join, Meet | P0 | ✅ Built (1.2 and 1.10 are in the Kiro queue) | 3 Dec, 6 PM |
 | 2 | Keeper, `rr note`; Kiro: agents, Power, hooks, steering | P0 | ✅ Built: 2.1, 2.2, 2.4, 2.9 (2.3, 2.5–2.8 are in the Kiro queue, 2.10 in the owner queue) | 3 Dec, 11 PM |
 | 3 | Creatures, wisps, glowing portals, Spookiness, Bestiary, keepers' props | P1 | ✅ Built (3.2 is in the Kiro queue) | 4 Dec, 11 AM |
-| 4 | Town Crier, `post_notice`, Crew job | P1 | 🟨 In progress | 4 Dec, 2 PM |
+| 4 | Town Crier, `post_notice`, Crew job | P1 | ✅ Built: 4.1, 4.3 (4.2, 4.4 are in the Kiro queue) | 4 Dec, 2 PM |
 | 5 | Keys, live checks, push, deploy, recording, write-up, video, submit | P0 | ⬜ Not started | 4 Dec, 10 PM |
 
 Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked · ✂️ cut
 
 ## Now
 
-- **Next `[Claude]` task:** 4.3 `post_notice`
+- **Next `[Claude]` task:** 5.7 and 5.8 need no keys and can start; 5.2 waits for 5.1 (waits for the owner to say "continue")
 - **Working on:** —
 - **Blocked by:** nothing for `[Claude]` tasks. `[Kiro]` tasks and live Kiro testing run on a **teammate's laptop** (the owner has no Kiro credits and installs no Kiro here). The teammate needs the branch, so the owner pushes `feat/realm-map` by hand before 5.4 (a push only; nothing merges).
 
@@ -46,7 +46,7 @@ A task is ready once the `[Claude]` task it depends on is done.
 | 2.8 Scoped steering | now | ⬜ ready |
 | 3.2 Property 19 (creatures) | 3.1 | ✅ ready |
 | 4.2 Property 20 (digest) | 4.1 | ✅ ready |
-| 4.4 Crew job doc | 4.1, 4.3 | ⬜ waiting |
+| 4.4 Crew job doc | 4.1, 4.3 | ✅ ready |
 
 ## Owner queue (`[You]`)
 
@@ -155,7 +155,7 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 - **Red main with several CI apps:** the Banshee follows the latest finished suite on the default branch, so one app's later success hides another's failure (Req 43.3 as written).
 - **Haunted Forest creatures are shared by the whole Guild**, so a Guild member GitHub doesn't let read one of its repositories (unusual: teams grant read) could still see that repository's open issue there. Everything else is per viewer (2.2a). Property 21 (2.3) may flag it; say so and it gets a fix task.
 - **2.9 is built from the Kiro docs only.** Whether Kiro V3 lists custom agents as session modes is not documented; check it in the live run (5.6).
-- **Keeper migration `20261203160000_v2_keepers`** has not run on a database yet; it and the 91 skipped database tests run in Phase 5.
+- **Three migrations** (`v2_keepers`, `v2_creatures`, `v2_crier`) have not run on a database yet; they and the 95 skipped database tests run in Phase 5 (5.2). Expect some database tests to need fixing.
 
 - **Keys at the end** compress Phase 5: push, deploy, live checks, recording, and video all fall on 4 Dec. Start Phase 5 by 2 PM IST even if Phase 3 or 4 is unfinished (cut line in `tasks.md`).
 - **Kiro runs only on a teammate's laptop.** The `[Kiro]` queue, the live Familiar shot, and the Crew run (5.6) wait for that laptop and for a pushed branch. If it isn't available by 4 Dec, 2 PM IST, the property tests and agents are the first thing at risk, not the app. Claude Code does not write `[Kiro]` tasks. Never describe a fake-agent run as a live Kiro run in the video or write-up.
@@ -192,3 +192,4 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 3 Dec, 21:46 | 3.10 | Moonlight shafts, floor fog in Halls, a low mist in Crypts, bats, flicker; capped, all scaled by Spookiness; checked offline at Max and Low | (this commit) |
 | 3 Dec, 21:47 | 3.11 | One of each creature in the Demo Realm, back after a reset; snapshot hashes for every new sprite (Horseman, Mummy, Banshee, wisp, moonlight, crier, scarecrow); README | (this commit) |
 | 3 Dec, 22:26 | 4.1 | Digest over stored news (repository, kind, time, no people), `CrierEvent` migration, per-viewer panel with the notice board; checked offline | (this commit) |
+| 3 Dec, 22:27 | 4.3 | MCP `post_notice` tool and route (Zod, 10 an hour per token, membership by `canPostNotice`), creatures and last-24-hour counts in `get_dungeon_state`; route tested without a database | (this commit) |

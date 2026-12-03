@@ -37,7 +37,7 @@ It is a TypeScript monorepo with five packages: `shared`, `server`, `client`, `c
 - **Simulation.** `RealmSim` runs at 60 Hz, on the server and in the browser for the offline demo. Its loop does no I/O. Clients predict their own movement with the shared tile mover and reconcile against 20 Hz deltas.
 - **Diorama.** PixiJS v8 draws the isometric scene at native resolution and scales it by whole numbers, with a lightmap, fog, and day and night windows. React draws the panels.
 - **Sprite Forge.** About 5,500 lines of TypeScript generate every tile, sprite, and UI frame at start-up from integer hashes. The project has no image files.
-- **Agents.** `rr familiar` spawns `kiro-cli acp` and turns its updates into Familiar actions. A stdio MCP server offers four tools.
+- **Agents.** `rr familiar` spawns `kiro-cli acp` and turns its updates into Familiar actions. A stdio MCP server offers five tools.
 - **Voice and calendar.** WebRTC connects up to six nearby people, with distance-based gain. Google Calendar runs in the browser only, and its token stays in memory.
 
 ## How Kiro built it

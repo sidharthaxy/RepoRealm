@@ -1,9 +1,13 @@
 import express, { type NextFunction, type Request, type Response, type Router } from "express";
 import { MCP_TOOL_SCHEMAS, type McpToolName } from "@reporealm/shared/schemas";
+import { rateLimit } from "express-rate-limit";
 import type { Logger } from "pino";
 import type { Db } from "../db.ts";
 import { handleError, parseBody, repoTokenGate, sendError, type TokenRequest } from "../http/util.ts";
 import type { Realms } from "../realms/Realms.ts";
+
+/** Notes one Repo_Token may pin in an hour. */
+export const NOTICES_PER_HOUR = 10;
 
 /**
  * `POST /api/mcp/:tool` for the MCP_Server (Requirement 16). Repo_Token auth, shared-schema
@@ -16,6 +20,17 @@ export function mcpRoutes(deps: { db: Db; realms: Realms; log: Logger }): Router
   const r = express.Router();
   const gate = repoTokenGate({ db, log, prefix: "mcp", perIp: 600, perToken: 120 });
   const json = express.json({ limit: "64kb" });
+  // Notes are for a digest now and then, so far fewer than other calls (Requirement 46.3).
+  const notesPerToken = rateLimit({
+    windowMs: 60 * 60_000,
+    limit: NOTICES_PER_HOUR,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    identifier: "mcp-notice",
+    keyGenerator: (req) => `mcp-notice:${(req as TokenRequest).repoToken.id}`,
+    skip: (req) => req.params.tool !== "post_notice",
+    handler: (_req, res) => sendError(res, 429, "too_many_notices", `At most ${NOTICES_PER_HOUR} notes an hour. Try again later.`),
+  });
   // Only the tools themselves: never a name inherited from Object.prototype (`constructor`, `__proto__`).
   const knownTool = (req: Request, res: Response, next: NextFunction) => {
     const tool = String(req.params.tool);
@@ -23,7 +38,7 @@ export function mcpRoutes(deps: { db: Db; realms: Realms; log: Logger }): Router
     next();
   };
 
-  r.post("/api/mcp/:tool", knownTool, ...gate, json, async (req: Request, res) => {
+  r.post("/api/mcp/:tool", knownTool, ...gate, notesPerToken, json, async (req: Request, res) => {
     const tool = String(req.params.tool) as McpToolName;
     try {
       const token = (req as TokenRequest).repoToken;
@@ -57,6 +72,12 @@ export function mcpRoutes(deps: { db: Db; realms: Realms; log: Logger }): Router
           if (!body) return;
           await host.recordAgentCommit(token.playerId, body.repo, body.commitSha);
           return res.json({ ok: true, message: "Recorded the commit. Damage to the Merge Lich comes only from a Test_Run that shows tests passing (run `pnpm rr test --ci` in CI, or `pnpm rr test`)." });
+        }
+        case "post_notice": {
+          const body = parseBody(MCP_TOOL_SCHEMAS.post_notice, req, res);
+          if (!body) return;
+          const { guildName } = await host.postNotice(token.playerId, body.guild, body.text);
+          return res.json({ ok: true, message: `Pinned to the ${guildName} Guild's notice board.` });
         }
         default:
           return sendError(res, 404, "unknown_tool", "No MCP tool by that name.");

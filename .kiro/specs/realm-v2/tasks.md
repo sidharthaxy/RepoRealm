@@ -117,7 +117,7 @@ integration tests skip themselves until Phase 5.
 - [ ] 4.2 `[Kiro]` Write the property test for the digest [P1]
   - **Property 20: The Town Crier carries no personal data**
   - _Requirements: 46.1, 46.2_
-- [ ] 4.3 `[Claude]` MCP `post_notice` tool and Server route (Zod, rate limit, membership), with tests [P1]
+- [x] 4.3 `[Claude]` MCP `post_notice` tool and Server route (Zod, rate limit, membership), with tests [P1]
   - _Requirements: 46.3_
 - [ ] 4.4 `[Kiro]` `docs/crew/town-crier.md`: the Crew scheduled-job prompt and set-up steps [P1]
   - _Requirements: 46.4_
