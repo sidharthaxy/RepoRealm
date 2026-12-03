@@ -93,6 +93,9 @@ export interface CreatureRef {
   url: string;
 }
 
+/** A Crypt's health, as its Portal glows (Requirement 45.2). */
+export type PortalHealth = "clean" | "haunted";
+
 /** The creatures of one Area, only of repositories its viewer can read. Drawn by the Client; they never change anything. */
 export interface AreaCreatures {
   horsemen: CreatureRef[];
@@ -185,6 +188,8 @@ export interface AreaSnapshot {
   slack?: string;
   /** Keepers of the Crypts behind a Hall's Portals, or of the Crypt itself, by place (Requirement 50.3). */
   keepers?: Record<string, KeeperInfo>;
+  /** The health of the Crypts behind a Hall's Portals, for those the viewer can read. */
+  portals?: Record<string, PortalHealth>;
   /** Halloween creatures of a Hall or a Crypt (Requirement 43). */
   creatures?: AreaCreatures;
   /** A Blood_Moon_Hunt running for this Area's Guild. */
@@ -304,6 +309,8 @@ export type Notify =
   /** A Guild calendar event was added, changed, or removed: refetch the Almanac. */
   | { kind: "calendar"; guildId: string; text: string }
   | { kind: "channel"; channel: string }
+  /** A Crypt behind one of this Hall's Portals became clean or haunted. */
+  | { kind: "portals"; portals: Record<string, PortalHealth> }
   /** The creatures of this Area changed. */
   | { kind: "creatures"; creatures: AreaCreatures }
   /** The Keepers shown in this Area changed. */

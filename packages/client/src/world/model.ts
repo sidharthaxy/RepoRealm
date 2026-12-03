@@ -1,4 +1,4 @@
-import type { AreaLayout, Entity, FxEvent, KeeperInfo } from "@reporealm/shared";
+import type { AreaLayout, Entity, FxEvent, KeeperInfo, PortalHealth } from "@reporealm/shared";
 
 export type {
   Bubble,
@@ -32,6 +32,8 @@ export interface WorldState {
   highlight?: string;
   /** Keepers of the Crypts shown here, by place (Requirement 50.3). */
   keepers: Record<string, KeeperInfo>;
+  /** Portal glow by Crypt (Requirement 45.2). */
+  portals: Record<string, PortalHealth>;
   /** The Will_o_Wisp leading to a claim or an accepted Join_Card (Requirement 44.1). */
   wisp?: { x: number; y: number };
   /** Whether the local player is a visitor (Foyer only). */

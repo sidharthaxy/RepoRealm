@@ -38,6 +38,7 @@ export function buildReplayState(view: ReplayView, opts: { time: number; hour: n
     vaultOpen: !!view.enemies && view.enemies.liches.length === 0,
     visitor: false,
     keepers: {},
+    portals: {},
     epoch: 0,
     hour: opts.hour,
     focus,

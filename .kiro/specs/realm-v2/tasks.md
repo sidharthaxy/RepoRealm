@@ -95,7 +95,7 @@ integration tests skip themselves until Phase 5.
   - _Requirements: 43.5, 43.6, 50.4_
 - [x] 3.4 `[Claude]` Will-o'-wisp guide to claims and Join_Card destinations [P1]
   - _Requirements: 44.1_
-- [ ] 3.5 `[Claude]` Portal glow by Crypt health [P1]
+- [x] 3.5 `[Claude]` Portal glow by Crypt health [P1]
   - _Requirements: 45.2_
 - [ ] 3.6 `[Claude]` Spookiness setting (Low default with reduced motion) and the Bestiary tab [P1]
   - _Requirements: 45.3, 45.4_

@@ -23,7 +23,7 @@ import { generateTavernLayout } from "../layout/tavern.ts";
 import { generateWarRoomLayout } from "../layout/warroom.ts";
 import { moveCircle, MOVE, type WalkGrid } from "../physics/movement.ts";
 import { findPath } from "../physics/path.ts";
-import type { AllianceProposal, AreaCreatures, AreaSnapshot, BridgeAction, BridgePermission, Card, ChatLine, ClientAction, Counts, Directory, DirectoryPerson, DirectoryWarRoom, Hunt, InputMsg, KeeperInfo, KeeperView, Leaderboard, MapCounts, MapPlace, MapRoom, MapView, MeetSpots, Notice, Notify, PoolItem, Request, ResponseOf, SpotRef, SummonTarget, WarRoomInfo } from "../protocol.ts";
+import type { AllianceProposal, AreaCreatures, AreaSnapshot, BridgeAction, BridgePermission, Card, ChatLine, ClientAction, Counts, Directory, DirectoryPerson, DirectoryWarRoom, Hunt, InputMsg, KeeperInfo, KeeperView, Leaderboard, MapCounts, MapPlace, MapRoom, MapView, MeetSpots, Notice, Notify, PoolItem, PortalHealth, Request, ResponseOf, SpotRef, SummonTarget, WarRoomInfo } from "../protocol.ts";
 import type { AreaLayout, AreaRef, ClassName, RoomInfo, Zone } from "../types.ts";
 import { FamiliarBrain } from "./familiar.ts";
 import { runDemoStep } from "./script.ts";
@@ -88,6 +88,8 @@ export interface SimPlayer {
   busyUntil: number;
   /** The Alliance proposal last shown to this Guildmaster ("" for none). */
   proposal: string;
+  /** The Portal health last sent to this Player ("" outside Halls). */
+  portals: string;
   /** Proximity voice (Requirement 25): joined or not, and the peers last sent (in memory only, never persisted). */
   voice: "off" | "on" | "muted";
   voicePeers: VoicePeer[];
@@ -994,6 +996,7 @@ export class RealmSim {
       onLeaderboard: input.leaderboard ?? false,
       busyUntil: 0,
       proposal: "",
+      portals: "",
       voice: "off",
       voicePeers: [],
     };
@@ -1681,6 +1684,7 @@ export class RealmSim {
     this.creatures.set(repo, creatures);
     const halls = new Set(this.guildsOfRepo(repo).map((g) => `hall:${g.id}`));
     for (const p of this.players.values()) if (halls.has(p.areaId) || p.areaId === `crypt:${repo}`) this.notify(p.id, { kind: "creatures", creatures: this.creaturesIn(p, p.areaId) });
+    this.sendPortals();
     if (opts.quiet) return;
     // A new Headless_Horseman is news for the Keeper, when they are online (Requirement 50.4).
     const known = new Set(before.horsemen.map((h) => h.pr));
@@ -1689,6 +1693,31 @@ export class RealmSim {
     if (!keeper || !this.players.has(keeper.id) || fresh.length === 0) return;
     const which = fresh.length === 1 ? `PR #${fresh[0]!.pr}` : `${fresh.length} pull requests`;
     this.notify(keeper.id, { kind: "toast", text: `A Headless Horseman rides for ${repo}: ${which} ${fresh.length === 1 ? "waits" : "wait"} for a review.`, icon: "flag" });
+  }
+
+  /** The health of the Crypts behind a Hall's Portals that one viewer can read (Requirement 45.2). */
+  private portalsIn(p: SimPlayer, areaId: string, tally: Map<string, Counts> = this.repoCounts()): Record<string, PortalHealth> {
+    const g = areaId.startsWith("hall:") ? this.guildOf(areaId.slice(5)) : undefined;
+    const out: Record<string, PortalHealth> = {};
+    for (const repo of g ? this.portalRepos(g) : []) {
+      if (!this.canRead(p, repo)) continue;
+      const t = tally.get(repo);
+      out[repo] = (t && t.ghosts + t.gremlins + t.liches + t.spikes > 0) || this.creaturesOf(repo).banshee ? "haunted" : "clean";
+    }
+    return out;
+  }
+
+  /** Tell everyone in a Hall whose Portals changed their glow. */
+  private sendPortals(): void {
+    let tally: Map<string, Counts> | null = null;
+    for (const p of this.players.values()) {
+      if (!p.areaId.startsWith("hall:")) continue;
+      const portals = this.portalsIn(p, p.areaId, (tally ??= this.repoCounts()));
+      const key = JSON.stringify(portals);
+      if (key === p.portals) continue;
+      p.portals = key;
+      this.notify(p.id, { kind: "portals", portals });
+    }
   }
 
   /** An Area's creatures as one viewer may see them: those of repositories they can read. */
@@ -3250,6 +3279,7 @@ export class RealmSim {
   }
 
   private broadcastCounts(): void {
+    this.sendPortals();
     for (const p of this.players.values()) this.notify(p.id, { kind: "counts", counts: this.guildCounts(p.visitor ? p.areaId.slice(5) : p.guild, p) });
   }
 
@@ -3260,6 +3290,8 @@ export class RealmSim {
     const facts = this.facts(p);
     const [kind, gid] = a.id.split(":") as [string, string];
     const guildName = this.guildOf(gid)?.name ?? "";
+    const portals = kind === "hall" ? this.portalsIn(p, a.id) : null;
+    p.portals = portals ? JSON.stringify(portals) : "";
     return {
       areaId: a.id,
       layoutKey: this.layoutKey(facts, a.id),
@@ -3294,6 +3326,7 @@ export class RealmSim {
       counts: this.guildCounts(p.visitor ? gid : p.guild, p),
       topics: Object.fromEntries(a.topics),
       ...(kind === "hall" || kind === "crypt" ? { keepers: this.keepersIn(p, a.id), creatures: this.creaturesIn(p, a.id) } : {}),
+      ...(portals ? { portals } : {}),
       ...(kind === "hall" && this.guildOf(gid)?.slack ? { slack: this.guildOf(gid)!.slack } : {}),
       hunt: kind === "forest" ? this.huntInfo(gid) : null,
       ...(kind === "hall" ? { trophies: this.trophiesFor(facts, this.guildOf(gid)?.trophies ?? []) } : {}),

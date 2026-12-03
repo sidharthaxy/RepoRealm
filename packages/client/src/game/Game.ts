@@ -261,6 +261,7 @@ export class Game {
       vaultOpen: s.vaultOpen,
       visitor: s.visitor,
       keepers: s.keepers ?? {},
+      portals: s.portals ?? {},
     };
     this.creatures = s.creatures ?? NO_AREA_CREATURES;
     this.serverCounts = s.counts;
@@ -418,6 +419,9 @@ export class Game {
         break;
       case "hunt":
         s.set({ hunt: n.hunt ? { ...n.hunt, endsAtLocal: n.hunt.endsAt + this.offset } : null });
+        break;
+      case "portals":
+        this.state.portals = n.portals;
         break;
       case "creatures":
         this.creatures = n.creatures;
@@ -1044,7 +1048,7 @@ export class Game {
 }
 
 function blankState(): WorldState {
-  return { layout: EMPTY_LAYOUT, entities: new Map(), selfId: "", time: 0, fx: [], haunt: new Map(), vaultOpen: false, visitor: false, keepers: {}, epoch: 0, hour: localHour() };
+  return { layout: EMPTY_LAYOUT, entities: new Map(), selfId: "", time: 0, fx: [], haunt: new Map(), vaultOpen: false, visitor: false, keepers: {}, portals: {}, epoch: 0, hour: localHour() };
 }
 
 /** Visitors walk the Hall with the velvet rope solid. */

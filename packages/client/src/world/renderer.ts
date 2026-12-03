@@ -1,4 +1,4 @@
-import type { Appearance, AreaLayout, DayPhase, KeeperInfo, Prop } from "@reporealm/shared";
+import type { Appearance, AreaLayout, DayPhase, KeeperInfo, PortalHealth, Prop } from "@reporealm/shared";
 import { daylightAt, hashString, JACK_VARIANTS, lightIsBurning, skyAlphas } from "@reporealm/shared";
 import type { SkyKind } from "../forge/decals.ts";
 import { Application, ColorMatrixFilter, Container, Graphics, Rectangle, RenderTexture, Sprite, Texture } from "pixi.js";
@@ -7,7 +7,7 @@ import { Forge, fogTexture, lightTexture, propArt, toTexture, type SpriteArt } f
 import { HH, HW, isoX, isoY } from "../forge/iso.ts";
 import { P } from "../forge/palette.ts";
 import { hex } from "../forge/color.ts";
-import { ambientFor, AMBIENT, blendColor, FLAME_KINDS, forestVoid, hasDaylight, layoutLights, WINDOW_LIGHT, type LightDef, type PhaseColors } from "./lights.ts";
+import { ambientFor, AMBIENT, blendColor, FLAME_KINDS, forestVoid, hasDaylight, layoutLights, PORTAL_GLOW, WINDOW_LIGHT, type LightDef, type PhaseColors } from "./lights.ts";
 import type { Entity, FxEvent, WorldState } from "./model.ts";
 import { lookFor, POSE_FRAMES, type Look } from "../forge/characters.ts";
 import type { FamiliarPose } from "../forge/monsters.ts";
@@ -125,7 +125,7 @@ export class IsoRenderer {
   private lightSprites: Sprite[] = [];
   private glowSprites: Sprite[] = [];
   private flames: FlameView[] = [];
-  private overlays: { s: Sprite; frames: Texture[]; fps: number; sky?: SkyKind }[] = [];
+  private overlays: { s: Sprite; frames: Texture[]; fps: number; sky?: SkyKind; portal?: { place: string; frames: (h: PortalHealth) => Texture[] } }[] = [];
   private staticLabels: { s: Sprite; x: number; y: number; near?: { x: number; y: number; r: number } }[] = [];
   private fog: { s: Sprite; x: number; y: number; room?: string; drift: number; base: number }[] = [];
   private entities = new Map<string, EntityView>();
@@ -285,7 +285,10 @@ export class IsoRenderer {
       s.position.set(o.x - bd.ox, o.y - bd.oy);
       if (o.sky) s.alpha = 0;
       this.backFx.addChild(s);
-      this.overlays.push({ s, frames, fps: o.fps, sky: o.sky });
+      // A Portal's swirl in its health's colour, drawn the first time it is needed.
+      const byHealth: Partial<Record<PortalHealth, Texture[]>> = {};
+      const portal = o.portal && { place: o.portal.place, frames: (h: PortalHealth) => (byHealth[h] ??= o.portal!.recolor(`#${PORTAL_GLOW[h].toString(16).padStart(6, "0")}`).map((f) => toTexture(f))) };
+      this.overlays.push({ s, frames, fps: o.fps, sky: o.sky, ...(portal ? { portal } : {}) });
     }
 
     // Free-standing wall blocks (crypt).
@@ -949,7 +952,11 @@ export class IsoRenderer {
       if (o.sky) {
         o.s.alpha = skyA[o.sky as Exclude<SkyKind, "night">] ?? 0;
         o.s.visible = o.s.alpha > 0.01;
-      } else o.s.texture = o.frames[Math.floor(t * o.fps) % o.frames.length]!;
+      } else {
+        const health = o.portal && state.portals[o.portal.place];
+        const frames = health ? o.portal!.frames(health) : o.frames;
+        o.s.texture = frames[Math.floor(t * o.fps) % frames.length]!;
+      }
     }
 
     // Room health drives fills, torches, and fog.
@@ -974,6 +981,12 @@ export class IsoRenderer {
           } else alpha = 0;
         }
       }
+      const health = l.portal !== undefined ? state.portals[l.portal] : undefined;
+      if (health) {
+        tint = PORTAL_GLOW[health];
+        alpha = 0.95;
+        radius *= 1.2;
+      }
       if (l.kind === "magic" || l.kind === "portal") alpha *= 0.85 + Math.sin(t * 2 + l.seed) * 0.15;
       if (l.kind === "window") {
         tint = blendColor(dl.weights, WINDOW_LIGHT);
@@ -995,6 +1008,7 @@ export class IsoRenderer {
       if (gs.visible) {
         gs.position.set(Math.round(l.px + this.world.x), Math.round(l.py + this.world.y));
         gs.scale.set((radius * 0.7) / 128);
+        if (health) gs.tint = tint;
         gs.alpha = (l.glow ?? 0) * (0.85 + flick * 0.15) * (alpha / l.alpha);
       }
     }

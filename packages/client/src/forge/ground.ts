@@ -20,6 +20,8 @@ export interface Overlay {
   fps: number;
   /** Window glass for this sky; the renderer crossfades these with the time of day. */
   sky?: SkyKind;
+  /** A Portal's Crypt, and its swirl redrawn in another colour (its health, Requirement 45.2). */
+  portal?: { place: string; recolor: (color: string) => PixelBuffer[] };
 }
 
 export interface Backdrop {
@@ -214,13 +216,13 @@ function portalOverlay(wall: BackWall, d: WallDecor, ox: number, oy: number): Ov
   const y0 = Math.floor(oy + Math.min(...corners.map((c) => c[1]))) - 1;
   const w = Math.ceil(Math.max(...corners.map((c) => c[0])) - Math.min(...corners.map((c) => c[0]))) + 3;
   const h = Math.ceil(Math.max(...corners.map((c) => c[1])) - Math.min(...corners.map((c) => c[1]))) + 3;
-  const frames: PixelBuffer[] = [];
-  for (let f = 0; f < 8; f++) {
-    const b = new PixelBuffer(w, h);
-    planeQuad(b, ox - x0, oy - y0, plane, (lx, lz, pw, ph) => portalSwirl(lx, lz, pw, ph, f, d.color ?? "#4aa0ff"));
-    frames.push(b);
-  }
-  return { frames, x: x0, y: y0, fps: 8 };
+  const draw = (color: string): PixelBuffer[] =>
+    Array.from({ length: 8 }, (_, f) => {
+      const b = new PixelBuffer(w, h);
+      planeQuad(b, ox - x0, oy - y0, plane, (lx, lz, pw, ph) => portalSwirl(lx, lz, pw, ph, f, color));
+      return b;
+    });
+  return { frames: draw(d.color ?? "#4aa0ff"), x: x0, y: y0, fps: 8, ...(d.label ? { portal: { place: d.label, recolor: draw } } : {}) };
 }
 
 /** One free-standing crypt wall block, textured in world coordinates so blocks join seamlessly. */

@@ -57,6 +57,28 @@ describe("creatures per viewer", () => {
   });
 });
 
+describe("a Portal's glow", () => {
+  it("follows the health of Crypts the viewer can read, told when it changes", () => {
+    const s = sim();
+    expect(s.snapshot("a", 1, (e) => e)!.portals).toEqual({ altar: "clean" });
+    s.drain();
+    s.setRepoSpikes("altar", [{ filePath: "src/a.ts", errorCount: 1 }]);
+    s.setRepoIssues("altar", []);
+    const told = () => to(s.drain(), "a").filter((n) => n.kind === "portals");
+    expect(told()).toEqual([{ kind: "portals", portals: { altar: "haunted" } }]);
+    s.setRepoIssues("altar", []);
+    s.setRepoSpikes("hush", [{ filePath: "src/a.ts", errorCount: 1 }]);
+    expect(told()).toEqual([]);
+    s.setRepoSpikes("altar", []);
+    expect(told()).toEqual([{ kind: "portals", portals: { altar: "clean" } }]);
+    s.setRepoCreatures("altar", c({ horsemen: [1], mummies: [2] }));
+    expect(told()).toEqual([]);
+    s.setRepoCreatures("altar", c({ banshee: true }));
+    expect(told()).toEqual([{ kind: "portals", portals: { altar: "haunted" } }]);
+    expect(s.snapshot("a", 1, (e) => e)!.portals).toEqual({ altar: "haunted" });
+  });
+});
+
 describe("the Keeper", () => {
   it("hears once about a new Horseman, only when online, and not when the Realm loads", () => {
     const s = sim();

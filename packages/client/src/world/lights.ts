@@ -1,4 +1,4 @@
-import { JACK_VARIANTS, type AreaLayout, type DayPhase, type Prop, type Theme } from "@reporealm/shared";
+import { JACK_VARIANTS, type AreaLayout, type DayPhase, type PortalHealth, type Prop, type Theme } from "@reporealm/shared";
 import { isoX, isoY } from "../forge/iso.ts";
 import { surfaceHeight } from "../forge/index.ts";
 
@@ -22,6 +22,8 @@ export interface LightDef {
   fx?: number;
   fy?: number;
   propId?: string;
+  /** The Crypt behind a Portal, for its health glow. */
+  portal?: string;
 }
 
 export const AMBIENT: Record<Theme, number> = {
@@ -95,6 +97,9 @@ export function forestVoid(w: Record<DayPhase, number>): [number, number, number
 /** Light kinds that are real flames and go out by day where daylight reaches. */
 export const FLAME_KINDS: ReadonlySet<LightKind> = new Set<LightKind>(["candle", "torch", "fire", "lantern", "jack"]);
 
+/** A Portal glows green for a clean Crypt and purple for a haunted one (Requirement 45.2); its own colour when not known. */
+export const PORTAL_GLOW: Record<PortalHealth, number> = { clean: 0x58e07a, haunted: 0xa050f0 };
+
 /** Static lights derived from the layout's props and wall decorations. */
 export function layoutLights(layout: AreaLayout): LightDef[] {
   const out: LightDef[] = [];
@@ -112,7 +117,7 @@ export function layoutLights(layout: AreaLayout): LightDef[] {
         add({ ...at(fi, fj, 0), radius: 74, color: 0x6a8ad8, alpha: 0.45, kind: "window" });
       } else if (d.kind === "portal") {
         const c = parseInt((d.color ?? "#4aa0ff").slice(1), 16);
-        add({ ...at(wi, wj + (wall.side === "j0" ? 0.2 : 0), 22), radius: 70, color: c, alpha: 0.75, kind: "portal", glow: 0.35 });
+        add({ ...at(wi, wj + (wall.side === "j0" ? 0.2 : 0), 22), radius: 70, color: c, alpha: 0.75, kind: "portal", glow: 0.35, ...(d.label ? { portal: d.label } : {}) });
       } else if (d.kind === "door" || d.kind === "gate") {
         add({ ...at(wall.side === "j0" ? mid : 0.6, wall.side === "j0" ? 0.6 : mid, 50), radius: 40, color: 0xffb060, alpha: 0.35, kind: "candle" });
       }
