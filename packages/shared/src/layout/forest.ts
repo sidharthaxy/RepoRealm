@@ -127,7 +127,10 @@ export function generateForestLayout(guildId: string): AreaLayout {
     if (b.isFree(ji, jj)) b.prop({ kind: "pumpkin", i: ji, j: jj, variant: 3 }, { solid: true });
   }
   b.prop({ kind: "board", i: 3, j: 10, w: 2, d: 1 });
-  reserve(2, 9, 4, 3);
+  // A Scarecrow minds it: asking him opens the board too (Requirement 44.3).
+  b.prop({ kind: "scarecrow", i: 5, j: 9 });
+  reserve(2, 9, 5, 3);
+  b.zone({ id: "forest-scarecrow", kind: "board", i: 5, j: 9, w: 2, d: 2, label: "Scarecrow" });
   b.zone({ id: "forest-board", kind: "board", i: 2, j: 10, w: 4, d: 3, label: "Bounty Board" });
 
   // Gate back to the Guild Hall.

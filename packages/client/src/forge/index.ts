@@ -8,6 +8,7 @@ import { PixelBuffer } from "./pixel.ts";
 import type { Art } from "./props/common.ts";
 import { archway, bones, brazier, chest, cobweb, grave, pillar, vaultDoor, wallTorch } from "./props/crypt.ts";
 import { broom, bush, campfire, deadTree, fence, hut, lantern, log, mushroom, pine, pumpkin, rock, tree } from "./props/forest.ts";
+import { crier, scarecrow } from "./props/haunt.ts";
 import { bench, barrel, candelabra, candle, cauldron, chair, counter, crate, firewood, food, plant, signPost, standingBoard, stool, table, velvetRope, waystone } from "./props/tavern.ts";
 import { pixelText } from "./text.ts";
 import { keeperPortrait } from "./ui.ts";
@@ -106,6 +107,10 @@ export function propArt(p: Prop, layout: AreaLayout, state: { lit?: boolean; ope
       return pumpkin(v, state.lit ?? true, surfaceHeight(layout, p));
     case "broom":
       return broom();
+    case "crier":
+      return crier();
+    case "scarecrow":
+      return scarecrow();
     case "fence":
       return fence(p.facing ?? "+j", v);
     case "hut":

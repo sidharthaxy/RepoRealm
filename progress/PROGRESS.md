@@ -22,7 +22,7 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked · ✂️
 
 ## Now
 
-- **Next `[Claude]` task:** 3.8 Witch and Scarecrow
+- **Next `[Claude]` task:** 3.9 Banshee
 - **Working on:** —
 - **Blocked by:** nothing for `[Claude]` tasks. `[Kiro]` tasks and live Kiro testing run on a **teammate's laptop** (the owner has no Kiro credits and installs no Kiro here). The teammate needs the branch, so the owner pushes `feat/realm-map` by hand before 5.4 (a push only; nothing merges).
 
@@ -180,3 +180,4 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 3 Dec, 21:41 | 3.5 | Portals glow and swirl green when their Crypt is clean, purple when haunted, per viewer; checked offline | (this commit) |
 | 3 Dec, 21:42 | 3.6 | Spookiness (Low, Normal, Max; Low with reduced motion) replaces Reduced effects; Bestiary tab with ten creatures; checked offline | (this commit) |
 | 3 Dec, 21:43 | 3.7 | Mummy sprite, in the Crypt's Lobby (at most three creatures), opens its PR; placed with 3.3's code | (this commit) |
+| 3 Dec, 21:44 | 3.8 | Witch Town Crier by the Tavern's notice board (opens the notices until 4.1's panel) and a Scarecrow by each Forest's Bounty Board; checked offline | (this commit) |

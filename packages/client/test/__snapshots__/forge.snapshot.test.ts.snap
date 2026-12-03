@@ -441,6 +441,12 @@ exports[`Sprite Forge props > crate 1`] = `
 }
 `;
 
+exports[`Sprite Forge props > crier 1`] = `
+{
+  "default": "30x42@15,32 377d4875fa51a107a42264cfca97c5d6c912807c256c2c04e01d6d69e45c2fdc",
+}
+`;
+
 exports[`Sprite Forge props > deadtree 1`] = `
 {
   "v0": "62x109@30.8,78 7c1736f12c15529e9142f05c9f7d0adf685ca09d86e0bb3fd12357c8349c471f",
@@ -585,6 +591,12 @@ exports[`Sprite Forge props > rope 1`] = `
   "+j": "38x44@19,25 3f0383f98bab4b8bb6b91a5288b88de1edc5cfbc6c0f7d8edc1d497824858918",
   "-i": "38x44@19,25 00cab1bf2c1333b1df9656217c362cb43f996ce6ad045794a5b8f849f3215879",
   "-j": "38x44@19,25 00cab1bf2c1333b1df9656217c362cb43f996ce6ad045794a5b8f849f3215879",
+}
+`;
+
+exports[`Sprite Forge props > scarecrow 1`] = `
+{
+  "default": "38x50@19,40 7ed170743d244448167aad94e7bdd42a89b6d55ffdb1951a3baf856c862ddd27",
 }
 `;
 

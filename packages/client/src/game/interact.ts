@@ -45,7 +45,10 @@ function zoneLabel(z: Zone): string | null {
   switch (z.kind) {
     case "waystone":
       return "Open the Realm Map";
+    case "crier":
+      return "Hear the Town Crier";
     case "board":
+      if (z.id === "forest-scarecrow") return "Ask the Scarecrow for a quest";
       return "Read the Bounty Board";
     case "table":
       return `Sit at ${z.label} · ${z.topic ?? "open"}`;
@@ -215,6 +218,7 @@ function runZone(game: Game, z: Zone): void {
     case "table":
       game.act({ type: "sit", zoneId: z.id });
       break;
+    case "crier":
     case "notice":
       ui().set({ panel: { kind: "notices" } });
       break;

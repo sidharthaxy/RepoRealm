@@ -100,6 +100,8 @@ const PROP_CASES: Record<Exclude<PropKind, "rug" | "fireplace" | "sconce">, Prop
   plant: one,
   archway: variants(2),
   broom: one,
+  crier: one,
+  scarecrow: one,
 };
 
 function propHash(kind: PropKind, c: PropCase): string {

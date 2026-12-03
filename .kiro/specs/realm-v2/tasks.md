@@ -101,7 +101,7 @@ integration tests skip themselves until Phase 5.
   - _Requirements: 45.3, 45.4_
 - [x] 3.7 `[Claude]` Mummy sprite and placement [P1]
   - _Requirements: 43.2, 43.5_
-- [ ] 3.8 `[Claude]` Witch (Town Crier) and Scarecrow (Bounty_Board) props and zones [P1]
+- [x] 3.8 `[Claude]` Witch (Town Crier) and Scarecrow (Bounty_Board) props and zones [P1]
   - _Requirements: 44.2, 44.3_
 - [ ] 3.9 `[Claude]` Banshee sprite; tense music and green fog while main is red; notice to the Keeper [P2]
   - _Requirements: 43.3, 50.4_

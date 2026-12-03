@@ -29,6 +29,8 @@ const SOLID_PROPS: ReadonlySet<PropKind> = new Set<PropKind>([
   "candelabra",
   "bench",
   "plant",
+  "crier",
+  "scarecrow",
 ]);
 
 export class LayoutBuilder {

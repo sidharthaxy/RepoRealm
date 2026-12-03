@@ -111,7 +111,11 @@ export type PropKind =
   | "bench"
   | "plant"
   | "archway"
-  | "broom";
+  | "broom"
+  /** The Town Crier, a witch at the Tavern's notice board (Requirement 44.2). */
+  | "crier"
+  /** Beside each Forest's Bounty_Board (Requirement 44.3). */
+  | "scarecrow";
 
 /**
  * Pumpkin variants: 0–2 plain (small to large), 3 small jack-o'-lantern,
@@ -147,7 +151,7 @@ export interface Prop {
   path?: string;
 }
 
-export type ZoneKind = "door" | "portal" | "waystone" | "board" | "table" | "vault" | "exit" | "foyer" | "notice" | "leaderboard" | "keeper";
+export type ZoneKind = "door" | "portal" | "waystone" | "board" | "table" | "vault" | "exit" | "foyer" | "notice" | "leaderboard" | "keeper" | "crier";
 
 export interface Zone {
   id: string;
