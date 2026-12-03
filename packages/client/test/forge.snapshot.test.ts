@@ -5,7 +5,7 @@ import { drawCharacter, lookFor, POSE_FRAMES } from "../src/forge/characters.ts"
 import { spikeTrap, wisp } from "../src/forge/fx.ts";
 import { bakeBackdrop, BAKED_PROPS } from "../src/forge/ground.ts";
 import { propArt } from "../src/forge/index.ts";
-import { horseman, HORSEMAN_FRAMES } from "../src/forge/haunts.ts";
+import { horseman, HORSEMAN_FRAMES, mummy } from "../src/forge/haunts.ts";
 import { bat, creature, familiar, ghost, gremlin, lich, witchFlying } from "../src/forge/monsters.ts";
 import type { PixelBuffer } from "../src/forge/pixel.ts";
 import { fireplace, sconce } from "../src/forge/props/tavern.ts";
@@ -190,6 +190,7 @@ describe("Sprite Forge monsters", () => {
   it("gremlin", () => expect(hashAll(frames(2, gremlin))).toMatchSnapshot());
   it("horseman", () => expect(hashAll(frames(HORSEMAN_FRAMES, horseman))).toMatchSnapshot());
   it("wisp", () => expect(hashAll(frames(4, wisp))).toMatchSnapshot());
+  it("mummy", () => expect(hashAll(frames(2, mummy))).toMatchSnapshot());
   it("lich", () => expect(hashAll(frames(2, lich))).toMatchSnapshot());
   it("familiar", () => {
     const cases: Record<string, () => string> = {};

@@ -265,6 +265,13 @@ exports[`Sprite Forge monsters > lich 1`] = `
 }
 `;
 
+exports[`Sprite Forge monsters > mummy 1`] = `
+{
+  "f0": "26x34@13,32 e112019befcbda279f047539e802d7b51d244a37e49e244f46c155d2cae39555",
+  "f1": "26x34@13,32 e5a6bb6791752cf3333d0769904db583004718dcfdfdf9fefea9b21a3843c5f1",
+}
+`;
+
 exports[`Sprite Forge monsters > spike trap 1`] = `
 {
   "f0": "38x36@19,17 9481b9eb1c8c6742c98b4ebcb9f175805dec330210f4ab80d90dc56df89ea3e6",
