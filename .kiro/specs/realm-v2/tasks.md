@@ -53,7 +53,7 @@ integration tests skip themselves until Phase 5.
   - _Requirements: 40.1–40.4_
 - [x] 1.9 `[Claude]` Meet: Spot picker, people picker (≤ 8), `meet` action, seat on accept [P1]
   - _Requirements: 41.1–41.5_
-- [ ] 1.10 `[Kiro]` Write the property test for Join and Meet [P0]
+- [x] 1.10 `[Kiro]` Write the property test for Join and Meet [P0]
   - **Property 18: Join and Meet never move anyone where they can't go**
   - _Requirements: 40.3, 40.4, 41.3, 41.5, 42.4_
 - [x] 1.11 `[Claude]` Demo Realm: Demo guide steps for the map, a join, and a Meet; checked offline [P0]
