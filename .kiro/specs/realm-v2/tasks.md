@@ -97,7 +97,7 @@ integration tests skip themselves until Phase 5.
   - _Requirements: 44.1_
 - [x] 3.5 `[Claude]` Portal glow by Crypt health [P1]
   - _Requirements: 45.2_
-- [ ] 3.6 `[Claude]` Spookiness setting (Low default with reduced motion) and the Bestiary tab [P1]
+- [x] 3.6 `[Claude]` Spookiness setting (Low default with reduced motion) and the Bestiary tab [P1]
   - _Requirements: 45.3, 45.4_
 - [ ] 3.7 `[Claude]` Mummy sprite and placement [P1]
   - _Requirements: 43.2, 43.5_

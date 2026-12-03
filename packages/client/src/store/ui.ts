@@ -6,13 +6,14 @@ import { create } from "zustand";
 import { loadAudioPrefs, saveAudioPrefs } from "../audio/prefs.ts";
 import type { CalendarEvent } from "../calendar/events.ts";
 import { googleClientId } from "../calendar/google.ts";
+import { loadSpookiness, saveSpookiness, type Spookiness } from "./prefs.ts";
 import { loadCalendarPrefs, saveCalendarPrefs } from "../calendar/prefs.ts";
 
 export type Panel =
   | { kind: "inspect"; id: string }
   | { kind: "card"; personId: string }
   /** The Realm_Map (Requirement 37). */
-  | { kind: "map"; tab: "realm" | "people" }
+  | { kind: "map"; tab: "realm" | "people" | "bestiary" }
   /** A Crypt's Keeper (Requirement 50), by place: a repository, or a locked Portal's opaque id. */
   | { kind: "keeper"; place: string }
   /** A Headless_Horseman's or Mummy's pull requests (Requirement 43.5). */
@@ -83,7 +84,8 @@ export interface Encounter {
 export type ClockMode = "local" | "cycle" | "fixed";
 
 export interface Settings {
-  reducedEffects: boolean;
+  /** How haunted the world is drawn, kept on this device (`rr.spookiness`). */
+  spookiness: Spookiness;
   encounters: boolean;
   shareLocation: boolean;
   names: boolean;
@@ -264,7 +266,7 @@ export const useUi = create<UiState>((set) => ({
   chat: [],
   channel: "",
   chatFocus: false,
-  settings: { reducedEffects: false, encounters: true, shareLocation: true, names: true, guide: true, clock: "local", fixedHour: 21, ...loadAudioPrefs(), ...loadCalendarPrefs() },
+  settings: { spookiness: loadSpookiness(), encounters: true, shareLocation: true, names: true, guide: true, clock: "local", fixedHour: 21, ...loadAudioPrefs(), ...loadCalendarPrefs() },
   replaying: false,
   history: null,
   stream: null,
@@ -291,6 +293,7 @@ export const useUi = create<UiState>((set) => ({
     set((s) => {
       const settings = { ...s.settings, ...p };
       if ("musicVolume" in p || "effectsVolume" in p || "muted" in p) saveAudioPrefs(settings);
+      if (p.spookiness) saveSpookiness(p.spookiness);
       if ("calendarReminders" in p || "focusSeal" in p || "shareBusy" in p || "googleSync" in p) saveCalendarPrefs(settings);
       return { settings };
     }),

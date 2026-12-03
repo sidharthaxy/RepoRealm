@@ -4,6 +4,7 @@ import { lookFor } from "../forge/characters.ts";
 import type { IconName } from "../forge/ui.ts";
 import { game } from "../game/Game.ts";
 import { useUi } from "../store/ui.ts";
+import { Bestiary } from "./Bestiary.tsx";
 import { portraitUrl } from "./art.ts";
 import { chipsOf, chooseAction, healthOf, isHere, nextCell, placeLabel } from "./mapModel.ts";
 import { close, Modal } from "./Panels.tsx";
@@ -148,6 +149,7 @@ function RealmPlaces({ view, onRooms }: { view: MapView; onRooms?: () => void })
 const TABS = [
   { id: "realm", label: "Realm" },
   { id: "people", label: "Guilds & People" },
+  { id: "bestiary", label: "Bestiary" },
 ] as const;
 export type MapTab = (typeof TABS)[number]["id"];
 
@@ -186,7 +188,7 @@ export function RealmMap({ tab }: { tab: MapTab }) {
       <Panel title="Realm Map" onClose={close} icon="map">
         <Tabs tab={tab} />
         <div role="tabpanel" id="map-panel" aria-labelledby={`map-tab-${tab}`}>
-          {tab === "people" ? <PeopleTab /> : <RealmTab />}
+          {tab === "people" ? <PeopleTab /> : tab === "bestiary" ? <Bestiary /> : <RealmTab />}
         </div>
       </Panel>
     </Modal>

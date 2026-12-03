@@ -148,6 +148,8 @@ export class IsoRenderer {
   camY = 0;
   private camInit = false;
   reducedEffects = false;
+  /** Spookiness (Requirement 45.3): 0 draws no ambience, 1 the usual, more at Max. */
+  spook = 1;
   /** The click-to-walk marker (in the glow layer, so it reads on dark floors). */
   private walkMarkerSprite: Sprite | null = null;
   showNames = true;
@@ -810,7 +812,7 @@ export class IsoRenderer {
 
   /** Particles glow (additive) by default; pass a normal-blend layer for smoke. */
   private spawnParticle(x: number, y: number, vx: number, vy: number, life: number, color: number, size = 1, opts: { layer?: Container; gravity?: number } = {}): void {
-    if (this.reducedEffects && this.particles.length > 40) return;
+    if (this.reducedEffects) return;
     if (this.particles.length > 260) return;
     // Spent particle sprites are kept for reuse rather than destroyed and made again.
     const s = this.particlePool.pop() ?? new Sprite(Texture.WHITE);
@@ -1065,7 +1067,7 @@ export class IsoRenderer {
     for (const f of this.fog) {
       // Haunted Rooms fill with fog; the forest mist thins out in daylight.
       const h = f.room !== undefined ? haunt.get(f.room) ?? 0 : 1 - this.sun * 0.75;
-      const target = this.reducedEffects ? 0 : f.base * h;
+      const target = f.base * h * this.spook;
       f.s.alpha += (target - f.s.alpha) * Math.min(1, dt * 2);
       f.s.visible = f.s.alpha > 0.01;
       f.s.position.set(Math.round(f.x + Math.sin(t * 0.3 + f.drift) * 10 + this.world.x), Math.round(f.y + Math.cos(t * 0.23 + f.drift) * 4 + this.world.y));

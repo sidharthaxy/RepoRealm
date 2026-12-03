@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { formatBusyUntil } from "../calendar/busy.ts";
 import { lookFor } from "../forge/characters.ts";
 import { game } from "../game/Game.ts";
+import { SPOOKINESS } from "../store/prefs.ts";
 import { useUi, type ClockMode } from "../store/ui.ts";
 import type { Entity } from "../world/model.ts";
 import { CalendarSettings } from "./Almanac.tsx";
@@ -448,7 +449,7 @@ export function SettingsPanel() {
   const s = useUi((st) => st.settings);
   const set = useUi((st) => st.setSettings);
   const player = useUi((st) => st.entry?.kind === "player");
-  type Toggle = "reducedEffects" | "encounters" | "shareLocation" | "names" | "guide";
+  type Toggle = "encounters" | "shareLocation" | "names" | "guide";
   const row = (label: string, desc: string, key: Toggle) => (
     <label className="mb-2 flex cursor-pointer items-center gap-3 bg-parch-50 px-2 py-2">
       <input type="checkbox" checked={s[key]} onChange={(e) => set({ [key]: e.target.checked })} className="h-5 w-5 accent-crimson-500" />
@@ -521,7 +522,18 @@ export function SettingsPanel() {
             </div>
           )}
         </div>
-        {row("Reduced effects", "Turns off glow, fog, particles, and flyers.", "reducedEffects")}
+        <fieldset className="m-0 mb-2 border-0 bg-parch-50 px-2 py-2">
+          <legend className="float-left mb-1 w-full p-0 text-[16px] font-semibold">Spookiness</legend>
+          <div className="clear-both flex gap-2">
+            {SPOOKINESS.map((o) => (
+              <label key={o.id} className={`flex flex-1 cursor-pointer items-center justify-center gap-2 border-[3px] border-ink px-2 py-1 text-[15px] font-semibold focus-within:outline-2 focus-within:outline-gold-500 ${s.spookiness === o.id ? "bg-gold-300" : "bg-parch-200 hover:bg-parch-100"}`}>
+                <input type="radio" name="spookiness" checked={s.spookiness === o.id} onChange={() => set({ spookiness: o.id })} className="sr-only" />
+                {o.label}
+              </label>
+            ))}
+          </div>
+          <div className="mt-1 text-[13px] text-parch-700">{SPOOKINESS.find((o) => o.id === s.spookiness)?.desc} Kept on this device.</div>
+        </fieldset>
         {row("Encounters", "Let people you bump into in the Tavern say hello.", "encounters")}
         {row("Share my location", "Show which Area you're in on your card. No history is ever stored.", "shareLocation")}
         {row("Name tags", "Show names above characters.", "names")}
