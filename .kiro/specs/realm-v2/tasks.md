@@ -114,7 +114,7 @@ integration tests skip themselves until Phase 5.
 
 - [x] 4.1 `[Claude]` `domain/crier.ts` digest and the Witch's panel [P1]
   - _Requirements: 46.1, 46.2_
-- [ ] 4.2 `[Kiro]` Write the property test for the digest [P1]
+- [x] 4.2 `[Kiro]` Write the property test for the digest [P1]
   - **Property 20: The Town Crier carries no personal data**
   - _Requirements: 46.1, 46.2_
 - [x] 4.3 `[Claude]` MCP `post_notice` tool and Server route (Zod, rate limit, membership), with tests [P1]

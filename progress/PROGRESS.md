@@ -204,3 +204,4 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 3 Dec, 23:22 | 1.2 | Property 17 (map), written by Claude Code: 300 random worlds; a broken Guild filter fails it | (this commit) |
 | 3 Dec, 23:22 | 1.10 | Property 18 (Join and Meet): random joins, Meets, flares, knocks, answers, access changes; a broken Sealed check fails it | (this commit) |
 | 3 Dec, 23:22 | 3.2 | Property 19 (creatures): 500 random event orders against an independent oracle | (this commit) |
+| 3 Dec, 23:22 | 4.2 | Property 20 (Town Crier): counts exact, no names, same whoever did it | (this commit) |
