@@ -145,6 +145,11 @@ The world follows your own clock. Windows show the sky outside (moon and snow at
 | **Gremlin** | An open GitHub issue, placed in a Room by an `area:<path>` label or the first path in the body | The issue closes |
 | **Merge Lich** | A pull request with failing tests (PR test runs, `check_suite` webhooks) | Its tests pass (HP 0) and the Vault opens |
 | **Spike trap** | Lint errors in a file (`rr lint`, ESLint or oxlint) | The file lints clean |
+| **Headless Horseman** | An open, non-draft pull request with no review for 72 hours (`pull_request`, `pull_request_review` webhooks) | A review, a draft, or a close |
+| **Mummy** | An open Dependabot or Renovate pull request | It merges or closes |
+| **Banshee** (green fog, tense music) | The latest check suite on the default branch failed | A later one succeeds |
+
+The last three are warnings, not fights: **E** opens the pull request on GitHub, nobody gets XP, and each Player only sees them for repositories they can read. At most one Horseman rides in a Hall and three creatures stand in a Room; the Realm Map counts them all. The crypt's Keeper hears about a new Horseman or Banshee when online. The map's **Bestiary** tab says what everything means.
 
 Haunted Rooms dim by up to 85 %, turn green, and fill with fog, and their torches go out. XP comes only from finished work: a claimed Ghost banished (25), Lich damage (15 per point, to the commit author), a Gremlin's issue closed (40), and opening a loot chest (5).
 
@@ -153,6 +158,7 @@ Haunted Rooms dim by up to 85 %, turn green, and fill with fog, and their torche
 - **The Haunted Tavern:** one door, a barkeep, a hearth, a notice board of recent wins, a feast table, and small Tables with topic signs. Sit at a Table to join its chat and voice group.
 - **Encounters** (opt-in): walk within 3 tiles of someone and you both get a prompt to Wave, Swap cards, High-five, or say Later. At most once per pair every 10 minutes.
 - **Adventurer Cards** (**C**): name, Class, Guild, local time, status line, current quest, and trophies. A quest in a repo the viewer can't read shows as "On a quest".
+- **Guides:** a **Will-o'-Wisp** floats ahead of you to what you claimed or to whoever's Join Card you accepted. Portals glow **green** for a clean Crypt and **purple** for a haunted one. The **Town Crier** by the Tavern's notice board and a **Scarecrow** by each Forest's Bounty Board are the faces of those boards. **Spookiness** in Settings (Low, Normal, Max) scales fog, bats, moonlight, and flicker; Low is the default when your browser asks for reduced motion.
 - **High-fives:** two people standing next to each other who both press **4** within 3 seconds get a joint high-five. **Q** opens the emotes (wave, cheer, dance, high-five) and the **Signal Flare**, which lets your Guild teleport to your side.
 - **Chat** (**Enter**): one channel per Crypt Room, Hall, Tavern, and Table, the last 50 messages on entry. A Guildmaster can add the Guild's Slack link to the Hall.
 - **Getting together:** **Ask to join** someone from the Realm Map or their card (nothing moves until they accept), or **Call a Meet** at a Tavern Table, a Crypt Room, or a War Room for up to 8 people. Invites, flares, knocks, joins, and Meets all arrive as one **Join Card**: **Y** to accept, **N** for not now. GitHub access is checked again when a card is accepted.

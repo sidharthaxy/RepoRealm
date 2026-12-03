@@ -134,3 +134,39 @@ describe("drawing", () => {
     }
   });
 });
+
+/** Task 3.11 (Requirement 43.8). */
+describe("the Demo_Realm", () => {
+  const demo = () => {
+    const s = new RealmSim({});
+    s.join({ id: "me", name: "Me", guild: "frontend", isGuest: true });
+    return s;
+  };
+
+  it("has one of each creature, where a Guest finds them", () => {
+    const s = demo();
+    expect(drawnCreatures(s.layout("hall:frontend"), s.snapshot("me", 1, (e) => e)!.creatures!, 0).map((x) => x.kind)).toEqual(["horseman"]);
+    const inside = (repo: string) => {
+      s.act("me", { type: "travel", to: { kind: "crypt", id: repo } });
+      return drawnCreatures(s.layout(`crypt:${repo}`), s.snapshot("me", 1, (e) => e)!.creatures!, 0).map((x) => x.kind);
+    };
+    expect([...inside("hollowmere-web"), ...inside("hollowmere-api")].sort()).toEqual(["banshee", "mummy"]);
+    const hall = s.request("me", { kind: "map" })!.places.find((p) => p.label === "Frontend Guild Hall")!.counts;
+    expect(hall).toMatchObject({ horsemen: 1, mummies: 1, banshee: 1 });
+  });
+
+  it("puts them back when it resets", () => {
+    const s = demo();
+    s.setRepoCreatures("hollowmere-web", c({}), { quiet: true });
+    for (let k = 0; k < CONFIG.demoResetMs / 1000 + 5; k++) s.tick(1);
+    expect(s.creaturesOf("hollowmere-web").horsemen).toHaveLength(1);
+  });
+
+  it("gives no XP for creatures", () => {
+    const s = demo();
+    const xp = s.players.get("me")!.xp;
+    s.setRepoCreatures("hollowmere-web", c({}));
+    s.tick(0.1);
+    expect(s.players.get("me")!.xp).toBe(xp);
+  });
+});

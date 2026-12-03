@@ -107,7 +107,7 @@ integration tests skip themselves until Phase 5.
   - _Requirements: 43.3, 50.4_
 - [x] 3.10 `[Claude]` Ambience: moonlight shafts, floor fog, bats, candle flicker, scaled by Spookiness [P2]
   - _Requirements: 45.1_
-- [ ] 3.11 `[Claude]` Demo Realm: one of each creature; Sprite Forge snapshot hashes for every new sprite [P1]
+- [x] 3.11 `[Claude]` Demo Realm: one of each creature; Sprite Forge snapshot hashes for every new sprite [P1]
   - _Requirements: 43.8_
 
 ### Phase 4: Town Crier and Kiro Crew [P1]
