@@ -1,5 +1,5 @@
 import { mapLayout, type MapCell, type MapPlace, type MapView } from "@reporealm/shared";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { lookFor } from "../forge/characters.ts";
 import type { IconName } from "../forge/ui.ts";
 import { game } from "../game/Game.ts";
@@ -11,6 +11,8 @@ import { close, Modal } from "./Panels.tsx";
 import { PeopleTab } from "./PeopleTab.tsx";
 import { Btn, Icon, Panel } from "./Pixel.tsx";
 import { RoomMap } from "./RoomMap.tsx";
+
+const CompanyTab = lazy(() => import("./CompanyTab.tsx").then((m) => ({ default: m.CompanyTab })));
 
 /**
  * The Realm_Map (Requirement 37): every place the Player can reach, laid out like their Guild
@@ -149,6 +151,7 @@ function RealmPlaces({ view, onRooms }: { view: MapView; onRooms?: () => void })
 const TABS = [
   { id: "realm", label: "Realm" },
   { id: "people", label: "Guilds & People" },
+  { id: "company", label: "Company" },
   { id: "bestiary", label: "Bestiary" },
 ] as const;
 export type MapTab = (typeof TABS)[number]["id"];
@@ -156,7 +159,7 @@ export type MapTab = (typeof TABS)[number]["id"];
 function Tabs({ tab }: { tab: MapTab }) {
   const go = (id: MapTab) => useUi.getState().set({ panel: { kind: "map", tab: id } });
   return (
-    <div role="tablist" aria-label="Realm Map" className="mb-2 flex gap-2">
+    <div role="tablist" aria-label="Realm Map" className="mb-2 flex flex-wrap gap-2">
       {TABS.map((t, k) => (
         <button
           key={t.id}
@@ -188,7 +191,13 @@ export function RealmMap({ tab }: { tab: MapTab }) {
       <Panel title="Realm Map" onClose={close} icon="map">
         <Tabs tab={tab} />
         <div role="tabpanel" id="map-panel" aria-labelledby={`map-tab-${tab}`}>
-          {tab === "people" ? <PeopleTab /> : tab === "bestiary" ? <Bestiary /> : <RealmTab />}
+          {tab === "people" ? (
+            <PeopleTab />
+          ) : tab === "company" ? (
+            <Suspense fallback={<p className="px-2 py-3 text-[15px]">Opening the charter…</p>}>
+              <CompanyTab />
+            </Suspense>
+          ) : tab === "bestiary" ? <Bestiary /> : <RealmTab />}
         </div>
       </Panel>
     </Modal>

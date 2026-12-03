@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
-import { deviceApprove, deviceDeny, deviceLookup, fetchMe, LOGIN_ERRORS, redeemLogin, sessionToken, signInUrl, signOut, type DeviceInfo, type Me } from "../net/account.ts";
+import { acceptInvite, deviceApprove, deviceDeny, deviceLookup, fetchMe, LOGIN_ERRORS, redeemLogin, sessionToken, signInUrl, signOut, type DeviceInfo, type Me } from "../net/account.ts";
 import { useUi } from "../store/ui.ts";
+import { inviteCodeIn } from "./companyModel.ts";
 import { Btn, Panel } from "./Pixel.tsx";
 
 const AFTER_LOGIN = "reporealm.afterLogin";
+/** An invite link's code, kept for this tab through the GitHub sign-in. */
+const INVITE = "reporealm.invite";
 
 /** Load the signed-in Player into the store. */
 export async function refreshMe(): Promise<Me | null> {
@@ -29,9 +32,30 @@ export function startSignIn(returnTo?: string): void {
   location.href = url;
 }
 
-/** Handle `?login=`, `?login_error=`, `/device`, and `?guest=1` when the page opens. */
+/** Use an invite link's code once signed in; before that, say what to do. */
+async function openWaitingInvite(): Promise<void> {
+  const code = sessionStorage.getItem(INVITE);
+  if (!code) return;
+  if (!sessionToken() || !useUi.getState().me) {
+    useUi.getState().set({ notice: "You have an invite! Sign in with GitHub to accept it. Any GitHub account works." });
+    return;
+  }
+  const r = await acceptInvite(code);
+  // A network hiccup keeps the invite for another try; an answer, good or bad, uses it up.
+  if (!r.ok && r.status === 0) return useUi.getState().set({ notice: r.message });
+  sessionStorage.removeItem(INVITE);
+  if (r.ok) await refreshMe();
+  useUi.getState().set({ notice: !r.ok ? r.message : r.data.outcome === "joined" ? `Welcome! You joined ${r.data.guildName} in ${r.data.realmName}.` : `Your invite to ${r.data.guildName} in ${r.data.realmName} is waiting for whoever sent it to confirm. Come back in a moment.` });
+}
+
+/** Handle `?login=`, `?login_error=`, `#invite=`, `/device`, and `?guest=1` when the page opens. */
 export async function bootAccount(): Promise<void> {
   const s = useUi.getState();
+  const invited = inviteCodeIn(location.hash);
+  if (invited) {
+    sessionStorage.setItem(INVITE, invited);
+    history.replaceState(null, "", `${location.pathname}${location.search}`);
+  }
   const params = new URLSearchParams(location.search);
   const code = params.get("login");
   const error = params.get("login_error");
@@ -49,6 +73,7 @@ export async function bootAccount(): Promise<void> {
     if (!problem && after?.startsWith("/") && !after.startsWith("//")) history.replaceState(null, "", after);
   }
   await refreshMe();
+  await openWaitingInvite();
   if (location.pathname === "/device") useUi.getState().set({ screen: "device" });
   else if (params.get("guest") === "1") useUi.getState().set({ entry: { kind: "guest" }, screen: "world" });
 }

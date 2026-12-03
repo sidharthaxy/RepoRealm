@@ -340,6 +340,8 @@ export interface CompanyViewProject {
 }
 
 export interface CompanyView {
+  /** The viewer's id. */
+  you: string;
   admin: boolean;
   /** Whether the viewer manages anything (the panel shows its tools). */
   manages: boolean;
@@ -385,6 +387,7 @@ export function companyView(s: CompanyState, viewerId: string, readable: Readonl
     .filter((p) => p.can.edit || p.can.manage || p.teams.length > 0)
     .sort((a, b) => Number(a.archived) - Number(b.archived) || byName(a, b));
   return {
+    you: viewerId,
     admin: me.admin,
     manages,
     projects,

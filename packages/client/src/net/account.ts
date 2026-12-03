@@ -81,6 +81,11 @@ export interface DeviceInfo {
   createdAt?: string | number;
 }
 
+/** Open an invite (Requirement 52.2): joined at once, or waiting for a confirmation. */
+export async function acceptInvite(code: string) {
+  return api<{ outcome: "joined" | "waiting"; guildName: string; realmName: string }>("POST", "/api/invites/accept", { code });
+}
+
 export async function deviceLookup(userCode: string) {
   return api<DeviceInfo>("POST", "/api/device/lookup", { userCode });
 }

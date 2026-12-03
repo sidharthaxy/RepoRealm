@@ -13,7 +13,7 @@ export type Panel =
   | { kind: "inspect"; id: string }
   | { kind: "card"; personId: string }
   /** The Realm_Map (Requirement 37). */
-  | { kind: "map"; tab: "realm" | "people" | "bestiary" }
+  | { kind: "map"; tab: "realm" | "people" | "company" | "bestiary" }
   /** A Crypt's Keeper (Requirement 50), by place: a repository, or a locked Portal's opaque id. */
   | { kind: "keeper"; place: string }
   /** A Headless_Horseman's or Mummy's pull requests (Requirement 43.5). */
@@ -183,6 +183,10 @@ interface UiState {
   keeperList: { repo: string; people: KeeperInfo[] } | null;
   /** Bumped when a Keeper changes, so an open panel asks again. */
   keeperTick: number;
+  /** Counts changes of the company, so an open Company tab asks again. */
+  companyTick: number;
+  /** A new invite's code, in memory only and shown once. */
+  invite: { code: string; guildName: string; login: string | null } | null;
   /** An Alliance proposal for a Guild this Player leads (Requirement 31.1). */
   alliance: AllianceProposal | null;
   /** The War_Room the Player stands in, if any. */
@@ -239,6 +243,8 @@ export const useUi = create<UiState>((set) => ({
   redMain: false,
   keeperList: null,
   keeperTick: 0,
+  companyTick: 0,
+  invite: null,
   alliance: null,
   warRoom: null,
   hunt: null,

@@ -426,6 +426,12 @@ export class Game {
       case "creatures":
         this.setCreatures(n.creatures);
         break;
+      case "company":
+        s.set({ companyTick: s.companyTick + 1 });
+        break;
+      case "invite":
+        s.set({ invite: { code: n.code, guildName: n.guildName, login: n.login } });
+        break;
       case "keepers":
         this.state.keepers = n.keepers;
         this.renderer?.invalidate();
