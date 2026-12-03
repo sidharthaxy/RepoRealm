@@ -52,12 +52,15 @@ export async function syncRealm(db: Db, gh: GitHubApi, installationId: number): 
   await db.repo.deleteMany({ where: { realmId, id: { notIn: repos.map((r) => r.id) } } });
 
   // Members.
-  const members = await gh.members(installationId, account);
+  // Someone an admin removed from the Realm stays out until an admin lets them back in (Requirement 52.4).
+  const gone = new Set((await db.removedMember.findMany({ where: { realmId }, include: { player: { select: { githubId: true } } } })).map((r) => r.player.githubId));
+  const members = (await gh.members(installationId, account)).filter((u) => !gone.has(u.id));
   const playerIds = new Map<number, string>();
   for (const u of members) playerIds.set(u.id, await upsertPlayer(db, u));
   const admins = members.flatMap((m) => (m.admin ? [playerIds.get(m.id)!] : []));
   await db.$transaction([
-    db.orgMember.deleteMany({ where: { realmId, playerId: { notIn: [...playerIds.values()] } } }),
+    // Only people who came from GitHub: those invited in RepoRealm stay (Requirement 51.5).
+    db.orgMember.deleteMany({ where: { realmId, source: "github", playerId: { notIn: [...playerIds.values()] } } }),
     db.orgMember.createMany({ data: [...playerIds.values()].map((playerId) => ({ realmId, playerId })), skipDuplicates: true }),
     // Organization owners are Realm admins (Requirement 50.2).
     db.orgMember.updateMany({ where: { realmId }, data: { admin: false } }),
@@ -73,12 +76,16 @@ export async function syncRealm(db: Db, gh: GitHubApi, installationId: number): 
     for (const t of await gh.teams(installationId, account.login)) {
       const tm = await gh.teamMembers(installationId, account.login, t.slug);
       // Team members who aren't org members (outside collaborators can't be) are skipped.
-      for (const m of tm) if (!playerIds.has(m.user.id)) playerIds.set(m.user.id, await upsertPlayer(db, m.user));
+      for (const m of tm) if (!playerIds.has(m.user.id) && !gone.has(m.user.id)) playerIds.set(m.user.id, await upsertPlayer(db, m.user));
       const tr = (await gh.teamRepos(installationId, account.login, t.slug)).filter((r) => readable.has(r.id));
       guilds.push({ slug: t.slug, name: t.name, teamId: t.id, privacy: t.privacy, members: tm.map((m) => ({ id: m.user.id, role: m.role })), repos: tr });
     }
   }
   const keep: string[] = [];
+  // A Guild made in RepoRealm keeps its slug; a GitHub team that comes later takes another one.
+  const taken = new Set((await db.guild.findMany({ where: { realmId, source: "realm" }, select: { slug: true } })).map((g) => g.slug));
+  const teams = new Set(guilds.map((g) => g.slug));
+  for (const g of guilds) if (taken.has(g.slug)) g.slug = freeSlug(g.slug, (s) => taken.has(s) || teams.has(s));
   for (const g of guilds) {
     const row = await db.guild.upsert({
       where: { realmId_slug: { realmId, slug: g.slug } },
@@ -94,7 +101,13 @@ export async function syncRealm(db: Db, gh: GitHubApi, installationId: number): 
       db.guildRepo.createMany({ data: g.repos.map((r) => ({ guildId: row.id, repoId: r.id })), skipDuplicates: true }),
     ]);
   }
-  await db.guild.deleteMany({ where: { realmId, id: { notIn: keep } } });
+  await db.guild.deleteMany({ where: { realmId, source: "github", id: { notIn: keep } } });
+  // People who left the Realm lose what they had in RepoRealm's own Guilds and Projects too.
+  const here = (await db.orgMember.findMany({ where: { realmId }, select: { playerId: true } })).map((m) => m.playerId);
+  await db.$transaction([
+    db.guildMember.deleteMany({ where: { guild: { realmId, source: "realm" }, playerId: { notIn: here } } }),
+    db.projectManager.deleteMany({ where: { project: { realmId }, playerId: { notIn: here } } }),
+  ]);
 
   // Trees for Crypts that don't have one yet; pushes refresh them later.
   const treesRead: string[] = [];
@@ -127,6 +140,13 @@ export async function refreshTree(db: Db, gh: GitHubApi, installationId: number,
   const owners = (tree: readonly { path: string; bytes: number; lastModified: number }[]) => JSON.stringify(tree.filter((f) => (CODEOWNERS_PATHS as readonly string[]).includes(f.path)).map((f) => [f.path, f.bytes, f.lastModified]).sort());
   const old = Array.isArray(r.tree) ? (r.tree as unknown as { path: string; bytes: number; lastModified: number }[]) : [];
   return { removed: [...before].filter((p) => !now.has(p)), codeowners: owners(old) !== owners(files) };
+}
+
+/** `slug`, or the first of `slug-2`, `slug-3`, … that isn't taken. */
+export function freeSlug(slug: string, taken: (s: string) => boolean): string {
+  let s = slug;
+  for (let k = 2; taken(s); k++) s = `${slug.slice(0, 56)}-${k}`;
+  return s;
 }
 
 /** Team slugs are already lowercase; personal logins may not be. */

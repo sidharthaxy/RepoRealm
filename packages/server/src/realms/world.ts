@@ -12,7 +12,7 @@ export async function buildWorld(db: Db, realmId: string): Promise<WorldDef | nu
   const realm = await db.realm.findUnique({
     where: { id: realmId },
     include: {
-      guilds: { include: { repos: { include: { repo: true } } }, orderBy: { slug: "asc" } },
+      guilds: { where: { archivedAt: null }, include: { repos: { include: { repo: true } } }, orderBy: { slug: "asc" } },
       repos: { orderBy: { name: "asc" }, include: { keeper: { select: { id: true, name: true, login: true } } } },
       trophies: { orderBy: { createdAt: "asc" } },
       alliances: { where: { status: "active" }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },

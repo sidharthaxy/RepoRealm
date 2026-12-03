@@ -129,7 +129,7 @@ Owner approved 3 Dec, 23:30. Offline and unit-tested here; the teammate runs the
 - [x] 4.5 `[Claude]` Requirements 51–53, Property 22, rules and progress updated [P1]
 - [x] 4.6 `[Claude]` Forest creatures and Bounty_Board items per viewer [P1]
   - _Requirements: 53.3_
-- [ ] 4.7 `[Claude]` Tables, migration, and a sync that touches only GitHub rows [P1]
+- [x] 4.7 `[Claude]` Tables, migration, and a sync that touches only GitHub rows [P1]
   - _Requirements: 51.5, 52.4_
 - [ ] 4.8 `[Claude]` `readableIn` and role rules in `shared/src/access.ts`; property test for Property 22 [P1]
   - _Requirements: 51.1–51.4, 53.1, 53.2_
