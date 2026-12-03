@@ -139,7 +139,7 @@ Owner approved 3 Dec, 23:30. Offline and unit-tested here; the teammate runs the
   - _Requirements: 52.1–52.5_
 - [x] 4.11 `[Claude]` Company panel and the Demo Realm company [P1]
   - _Requirements: 53.4_
-- [ ] 4.12 `[Claude]` `docs/testing-guide.md` for the teammate: keys, database, GitHub, Kiro, what to check [P0]
+- [x] 4.12 `[Claude]` `docs/testing-guide.md` for the teammate: keys, database, GitHub, Kiro, what to check [P0]
 
 ### Phase 5: Keys and launch [P0]
 

@@ -31,6 +31,8 @@ const EnvSchema = z.object({
   GITHUB_WEBHOOK_SECRET: optional,
   /** "1" to use the bundled fixture organization instead of GitHub (tests and offline development). */
   GITHUB_FIXTURE: optional,
+  /** Who the next fixture sign-in is (default mira; `nia` is outside the organization). */
+  GITHUB_FIXTURE_LOGIN: optional,
   /**
    * Proximity voice relay (Requirement 25.2): comma-separated `turn:`/`turns:` URLs and the
    * shared secret for time-limited TURN REST credentials. Without both, voice uses STUN only.

@@ -28,6 +28,8 @@ Also built: the **Almanac** (an in-world calendar with optional Google Calendar)
 
 **New in version 2.** The **Realm Map** (Tab) shows every place you can go and what haunts it, and travels there. **Join Cards** put every invite behind one prompt: **Ask to join** someone, or call a **Meet**, and nobody moves until they accept. Each Crypt has a **Keeper**, the person to ask about that repository, taken from CODEOWNERS; it's a label, never a permission. A pull request with no review for 72 hours brings the **Headless Horseman**, an open dependency update a **Mummy**, and a red main branch a **Banshee**. The **Town Crier** reads each Guild's last 24 hours as counts, never names. A **Spookiness** setting keeps it calm.
 
+**Company and projects.** A company admin creates projects and chooses project managers. A manager founds teams, adds repositories they maintain on GitHub, and invites anyone with a single-use link (a **Raven**). There are **two keys**: RepoRealm decides who is in which project, and GitHub decides who can read the code. A role here can take access away but never open a repository GitHub keeps closed (Property 22).
+
 Judges can enter the guest **Demo Realm "Hollowmere Inc."** without signing up. It runs the same simulation and handlers as a real Realm.
 
 ## How it differs
@@ -52,13 +54,13 @@ It is a TypeScript monorepo with five packages: `shared`, `server`, `client`, `c
 
 ## How Kiro built it
 
-**Two versions, two agents.** Kiro built version 1 (the first 24 commits). Version 2 was built with Claude Code from a spec in Kiro's format, steered by the same `.kiro/steering/` files. Its property tests 17–21, custom agents, Power, and new hooks are Kiro's tasks: `[TO FILL: which of these Kiro finished]`.
+**Two versions, two agents.** Kiro built version 1 (the first 24 commits). Version 2 was built with Claude Code from a spec in Kiro's format, steered by the same `.kiro/steering/` files. Claude Code also wrote version 2's property tests and its Kiro files (three custom agents, a Power, three hooks, scoped steering, a Crew prompt) from Kiro's documentation. `[TO FILL: what ran in real Kiro]`
 
-**Spec-driven.** `.kiro/specs/repo-realm/` holds 36 requirements with 213 EARS-style `SHALL` clauses, a design with 16 correctness properties, and a task plan in six layers. Each property is a fast-check test. For example, Requirement 8.3 ("the Merge Lich's HP shall never be negative") became Property 2, which `shared/test/layer3.property.test.ts` checks over 300 random sequences of PR events. The repo now has 843 Vitest tests; 748 pass without a database and 95 need one.
+**Spec-driven.** `.kiro/specs/repo-realm/` holds 36 requirements with 213 EARS-style `SHALL` clauses, a design with 16 correctness properties, and a task plan in six layers. Each property is a fast-check test. For example, Requirement 8.3 ("the Merge Lich's HP shall never be negative") became Property 2, which `shared/test/layer3.property.test.ts` checks over 300 random sequences of PR events. The repo now has 908 Vitest tests; 808 pass without a database and 100 need one.
 
 **Steering that kept agents honest.** `.kiro/steering/` holds the product, the stack, and 14 architecture rules. The rule "Familiars and MCP never touch enemies" is enforced by `server/test/familiarImports.test.ts`, which fails if an agent module imports an enemy reducer.
 
-**Hooks.** Two shell-command hooks in `.kiro/hooks/` run `rr test --changed` and `rr lint` on every file Kiro saves. If Kiro breaks a test, a Ghost rises in that Room.
+**Hooks.** Shell-command hooks in `.kiro/hooks/` run `rr test --changed` and `rr lint` on every file Kiro saves. If Kiro breaks a test, a Ghost rises in that Room.
 
 **MCP inside the world.** `.kiro/settings/mcp.json` registers our MCP server. Kiro can read the dungeon, walk its Familiar to a Room, post progress, pin a notice for its Guild, and claim a commit so its human gets the XP.
 
@@ -90,7 +92,7 @@ Pure reducers behind one serial queue made re-delivered webhooks harmless. Steer
 
 ## What's next
 
-Deploy to Vercel, Render, and Neon. Test against a live GitHub organization (so far it has been checked against a fixture organization). Add TURN for voice across networks. Later: Guilds an admin builds by hand, for orgs whose GitHub teams don't match how people work (GitHub would still decide who can read a Crypt).
+Deploy to Vercel, Render, and Neon. Test against a live GitHub organization (so far it has been checked against a fixture organization). Add TURN for voice across networks. Later: a shared Hall per project, turning a synced GitHub team into a RepoRealm one, and sign-in for people without GitHub.
 
 ## Fun, not surveillance
 
@@ -134,4 +136,4 @@ Planned for `docs/screenshots/` (filenames to confirm in task 43):
 - The Tavern at dusk: encounter, card, high-five.
 - The Haunted Forest and Roll the Dice.
 - The Almanac, History Replay, and the Diff View.
-- The Realm Map with its Bestiary tab, and the Headless Horseman (not captured yet).
+- The Realm Map with its Company and Bestiary tabs, and the Headless Horseman (not captured yet).

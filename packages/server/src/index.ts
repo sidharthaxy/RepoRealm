@@ -20,6 +20,7 @@ const log = pino({ level: env.LOG_LEVEL });
 const tokens = new TokenService(env.JWT_SECRET);
 const db = env.DATABASE_URL ? createDb(env.DATABASE_URL) : null;
 const gh: GitHubApi | null = env.github ? new AppGitHub(env.github, env.MIRROR_DIR) : env.githubFixture ? new FixtureGitHub(undefined, env.SERVER_URL) : null;
+if (gh instanceof FixtureGitHub && env.GITHUB_FIXTURE_LOGIN) gh.defaultLogin = env.GITHUB_FIXTURE_LOGIN;
 // Debug actions (teleport, jump to an Area) exist for development and tests only.
 const realms = new Realms({ db, gh, log, allowDebug: env.NODE_ENV !== "production" });
 const app = createApp({ env, tokens, realms, log, db, gh, device: new DeviceFlow(), loginCodes: new LoginCodes() });

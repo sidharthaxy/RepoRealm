@@ -16,39 +16,34 @@
 | 2 | Keeper, `rr note`; Kiro: agents, Power, hooks, steering | P0 | ✅ Built: 2.1, 2.2, 2.4, 2.9 (2.3, 2.5–2.8 are in the Kiro queue, 2.10 in the owner queue) | 3 Dec, 11 PM |
 | 3 | Creatures, wisps, glowing portals, Spookiness, Bestiary, keepers' props | P1 | ✅ Built (3.2 is in the Kiro queue) | 4 Dec, 11 AM |
 | 4 | Town Crier, `post_notice`, Crew job | P1 | ✅ Built: 4.1, 4.3 (4.2, 4.4 are in the Kiro queue) | 4 Dec, 2 PM |
-| 4b | Company, projects, teams (Req 51–53) | P1 | 🟨 In progress | 4 Dec, 11 AM |
+| 4b | Company, projects, teams (Req 51–53) | P1 | ✅ Built and unit tested; database parts wait for the teammate | 4 Dec, 11 AM |
 | 5 | Keys, live checks, push, deploy, recording, write-up, video, submit | P0 | 🟨 Docs first (5.7, 5.8); the rest waits for keys | 4 Dec, 10 PM |
 
 Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked · ✂️ cut
 
 ## Now
 
-- **Next `[Claude]` task:** 4.12 testing guide
+- **Next `[Claude]` task:** none left to build: fix what the teammate reports (5.2)
 - **Working on:** —
 - **Owner's decisions, 3 Dec 23:30:** Claude Code builds everything, including the `[Kiro]` tasks; the teammate brings the keys and tests on their laptop; Phase 4b (company, projects, teams) is approved.
-- **Blocked by:** nothing for `[Claude]` tasks. `[Kiro]` tasks and live Kiro testing run on a **teammate's laptop** (the owner has no Kiro credits and installs no Kiro here). The teammate needs the branch, so the owner pushes `feat/realm-map` by hand before 5.4 (a push only; nothing merges).
+- **Blocked by:** nothing to build. The teammate needs the pushed branch and follows `docs/testing-guide.md`; Claude Code fixes what they report.
 
 ## Kiro queue (closed: Claude Code builds these from 3 Dec, 23:30)
 
-**Where:** the teammate's laptop (Kiro with credits), on `feat/realm-map` once the owner has pushed it. The teammate
-commits with the same message format, pushes the branch, and the owner pulls it here. One person edits a file
-at a time: Kiro tasks add test files and `.kiro/` files, Claude Code leaves those alone.
-
-Run each by clicking **Start task** on the sub-task in `tasks.md` (not by typing in chat), model **Auto**.
-A task is ready once the `[Claude]` task it depends on is done.
+All built by Claude Code. The teammate checks them in real Kiro (`docs/testing-guide.md`, section 5).
 
 | Task | Ready after | Status |
 |---|---|---|
-| 1.2 Property 17 (map) | 1.1 | ✅ ready |
-| 1.10 Property 18 (join and meet) | 1.7, 1.8, 1.9 | ✅ ready |
-| 2.3 Property 21 (Keepers) | 2.1, 2.2 | now a Claude Code task |
-| 2.5 Custom agents | now | ⬜ ready |
-| 2.6 RepoRealm Power | now | ⬜ ready |
-| 2.7 Hooks | 2.4 (`rr note`) | ✅ ready |
-| 2.8 Scoped steering | now | ⬜ ready |
-| 3.2 Property 19 (creatures) | 3.1 | ✅ ready |
-| 4.2 Property 20 (digest) | 4.1 | ✅ ready |
-| 4.4 Crew job doc | 4.1, 4.3 | ✅ ready |
+| 1.2 Property 17 (map) | 1.1 | ✅ built by Claude Code |
+| 1.10 Property 18 (join and meet) | 1.7, 1.8, 1.9 | ✅ built by Claude Code |
+| 2.3 Property 21 (Keepers) | 2.1, 2.2 | ✅ built by Claude Code |
+| 2.5 Custom agents | now | ✅ built by Claude Code |
+| 2.6 RepoRealm Power | now | ✅ built by Claude Code |
+| 2.7 Hooks | 2.4 (`rr note`) | ✅ built by Claude Code |
+| 2.8 Scoped steering | now | ✅ built by Claude Code |
+| 3.2 Property 19 (creatures) | 3.1 | ✅ built by Claude Code |
+| 4.2 Property 20 (digest) | 4.1 | ✅ built by Claude Code |
+| 4.4 Crew job doc | 4.1, 4.3 | ✅ built by Claude Code |
 
 ## Owner queue (`[You]`)
 
@@ -62,6 +57,7 @@ A task is ready once the `[Claude]` task it depends on is done.
 | 5.5 Deploy (Render, Vercel, variables, secrets) | Phase 5 | ⬜ |
 | 5.6 Live Familiar recording; Crew job run | Phase 5 | ⬜ |
 | 5.9 Video | Phase 5 | ⬜ |
+| Tester report: what passed and what failed (`docs/testing-guide.md`) | 4 Dec, early | ⬜ |
 | Replace or delete every `[TO FILL: …]` in `docs/kiro.md` (Kiro work not done yet) | before 5.10 | ⬜ |
 | 5.10 Submit | by 4 Dec, 10 PM IST | ⬜ |
 
@@ -158,11 +154,11 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 
 - **GitHub App event:** a dev App made before Phase 3 must add the `pull_request_review` event by hand (the manifest has it now). Horsemen leave on reviews only with it.
 - **Red main with several CI apps:** the Banshee follows the latest finished suite on the default branch, so one app's later success hides another's failure (Req 43.3 as written).
-- **2.9 is built from the Kiro docs only.** Whether Kiro V3 lists custom agents as session modes is not documented; check it in the live run (5.6).
-- **Three migrations** (`v2_keepers`, `v2_creatures`, `v2_crier`) have not run on a database yet; they and the 95 skipped database tests run in Phase 5 (5.2). Expect some database tests to need fixing.
+- **The agents, Power, hooks, and Crew prompt are built from the Kiro docs only**, like 2.9. Whether Kiro V3 lists custom agents as session modes is not documented; check it in the live run (5.6).
+- **Four migrations** (`v2_keepers`, `v2_creatures`, `v2_crier`, `v2_company`) have not run on a database yet; they and the 100 skipped database tests run on the teammate's laptop or in CI on a pull request (5.2). Expect some database tests to need fixing.
 
 - **Keys at the end** compress Phase 5: push, deploy, live checks, recording, and video all fall on 4 Dec. Start Phase 5 by 2 PM IST even if Phase 3 or 4 is unfinished (cut line in `tasks.md`).
-- **Kiro runs only on a teammate's laptop.** The `[Kiro]` queue, the live Familiar shot, and the Crew run (5.6) wait for that laptop and for a pushed branch. If it isn't available by 4 Dec, 2 PM IST, the property tests and agents are the first thing at risk, not the app. Claude Code does not write `[Kiro]` tasks. Never describe a fake-agent run as a live Kiro run in the video or write-up.
+- **Testing happens only on the teammate's laptop.** The database, real GitHub, and Kiro have not been seen working with v2. If the laptop isn't available by 4 Dec, 2 PM IST, open a pull request so CI at least runs the database tests. Never describe a fake-agent run as a live Kiro run in the video or write-up.
 - **Commit author:** set your own git name and email on the Mac before committing.
 
 ## Session log
@@ -216,3 +212,4 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 3 Dec, 23:37 | 4.9 | applyCompany reducer (17 unit tests), socket action and request, companyWrites (pure), loadCompany/storeCompany; DB tests written, skipped | (this commit) |
 | 3 Dec, 23:37 | 4.10 | Invite links (hash stored, single use, 7 days, named or confirmed), removal with tokens revoked and no way back by sync; DB tests written, skipped | (this commit) |
 | 3 Dec, 23:40 | 4.11 | Company tab of the Realm Map (own 3 kB chunk), Raven links in the URL fragment, demo company per Guest; checked offline: team, Guildmaster, removal, invite, phone width | (this commit) |
+| 3 Dec, 23:41 | 4.12 | docs/testing-guide.md; README, Devpost, and Kiro write-up updated for Phase 4b and for Claude Code writing the Kiro files; GITHUB_FIXTURE_LOGIN | (this commit) |

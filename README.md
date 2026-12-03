@@ -178,6 +178,7 @@ Haunted Rooms dim by up to 85 %, turn green, and fill with fog, and their torche
 - **Getting together:** **Ask to join** someone from the Realm Map or their card (nothing moves until they accept), or **Call a Meet** at a Tavern Table, a Crypt Room, or a War Room for up to 8 people. Invites, flares, knocks, joins, and Meets all arrive as one **Join Card**: **Y** to accept, **N** for not now. GitHub access is checked again when a card is accepted.
 - **Sealed Chamber:** focus mode from Settings. No encounters, cards, or flares reach you. The Almanac can seal you automatically during "Focus time" events.
 - **Keepers:** every Crypt has at most one **Keeper**, the person to ask about it, shown on its Portal's signpost, the Lobby's plaque, and the Realm Map. The default is the first `*` user in CODEOWNERS who is in the Realm and can read the repo, else a team maintainer; a Guildmaster or an organization owner can change it. **Ask the Keeper** sends a Join Card. A Portal you can't read says only "Private repository" and whom to ask. A Keeper gets no extra access.
+- **Company and projects** (Realm Map, **Company** tab): a company admin creates **projects** and chooses their **managers**; a manager founds **teams**, adds repositories they maintain on GitHub, and invites people with a **Raven**, a single-use link that works for any GitHub account. GitHub teams still sync on their own. **Two keys:** roles here organize people and can take access away, but a Crypt always needs read access on GitHub too (Property 22). Removing someone is private and immediate. In the Demo Realm every Guest gets their own copy to try.
 - **Foyers and Alliances:** visit another Guild's Foyer from the Realm Map (**Tab**, or **T** for Guilds and people). Guildmasters set it to open, knock, or hidden. Guilds that share a repo are allies, and Guildmasters can also form a manual Alliance with a **War Room**: a lantern-lit map room with a war table and a Bounty Board of issues carrying the Alliance's label.
 - **Proximity voice** (**V**, signed-in Players): WebRTC to the nearest people in the same Room or at the same Table (at most 6 peers, 10-tile radius), with volume that falls off with distance. Nothing about voice is stored.
 
@@ -232,7 +233,7 @@ The Demo Realm runs the **same simulation and the same event paths** as a real R
 
 | Principle | How it's enforced |
 |---|---|
-| **No new permission system.** If you can't see a repo on GitHub, you can't enter its Crypt. | Every entry, Transition, search result, card, and board goes through `canEnter` in `packages/shared/src/access.ts`. Alliances, knocks, and Foyers never grant Crypt access (Property 9). |
+| **Two keys, and GitHub's is never skipped.** If you can't see a repo on GitHub, you can't enter its Crypt. | Every entry, Transition, search result, card, and board goes through `canEnter` in `packages/shared/src/access.ts`. Alliances, knocks, Foyers, projects, roles, and invites never grant Crypt access (Properties 9 and 22). |
 | **Fun, not surveillance.** | XP only from finished work, through a ledger with unique event keys (Property 5). Encounters, location sharing, busy status, and the leaderboard are opt-in. Positions and presence live only in memory; no location history or time online is ever stored. |
 | **Real state only.** Familiars and MCP never change enemies. | The `familiar` and MCP modules may not import the ghost, gremlin, lich, or spike reducers (`packages/server/test/familiarImports.test.ts`), and Property 6 checks it over random interleavings. Damage comes only from a real passing test run. |
 | **Read-only on GitHub.** | The App manifest asks for read permissions only (`packages/server/scripts/setup-github-app.ts`). The server never writes to GitHub. |
@@ -349,7 +350,8 @@ There are no image files in this repo. About 7,000 lines of TypeScript in `packa
 ```
 .kiro/
   specs/repo-realm/      v1: requirements (1–36), design (16 properties), tasks
-  specs/realm-v2/        v2: requirements (37–50), design (Properties 17–21), tasks
+  specs/realm-v2/        v2: requirements (37–53), design (Properties 17–22), tasks
+  agents/                ghost-hunter, lich-raider, realm-oracle
   steering/              product, tech, architecture, and workflow rules
   hooks/                 rr test and rr lint on save (shell commands)
   settings/mcp.json      the reporealm MCP server for this workspace
@@ -357,7 +359,8 @@ There are no image files in this repo. About 7,000 lines of TypeScript in `packa
 CLAUDE.md                rules for Claude Code (v2); progress/PROGRESS.md is its status board
 design/                  tokens.css and art-direction.md
 assets/                  audio/music/ and LICENSES.md
-docs/                    screenshots/, devpost.md, kiro.md
+powers/reporealm/        the RepoRealm Kiro Power
+docs/                    screenshots/, devpost.md, kiro.md, testing-guide.md, crew/, proposals/
 scripts/                 dev-db.sh, screenshots.mjs, trim-mp3.mjs
 packages/
   shared/src/            types, schemas, protocol, config, access, calendar, diff;
@@ -502,7 +505,7 @@ pnpm lint         # oxlint
 pnpm build
 ```
 
-The suite has **843 tests in 84 files**. Without `TEST_DATABASE_URL`, 95 of them (14 files) are skipped and the other 748 run. CI (`.github/workflows/ci.yml`) runs typecheck, lint, tests against a Postgres 18 service, build, and the Playwright smoke test on every push and PR. `.github/workflows/keepalive.yml` pings the deployed server so it doesn't fall asleep (off until the `SERVER_URL` repository variable is set).
+The suite has **908 tests in 98 files**. Without `TEST_DATABASE_URL`, 100 of them (15 files) are skipped and the other 808 run. CI (`.github/workflows/ci.yml`) runs typecheck, lint, tests against a Postgres 18 service, build, and the Playwright smoke test on every push and PR. `.github/workflows/keepalive.yml` pings the deployed server so it doesn't fall asleep (off until the `SERVER_URL` repository variable is set).
 
 The design (`.kiro/specs/repo-realm/design.md`) names 16 correctness properties. Each one is a fast-check property test with at least 100 random runs (300 for Properties 1, 2, and 9).
 
@@ -527,19 +530,19 @@ The design (`.kiro/specs/repo-realm/design.md`) names 16 correctness properties.
 
 (Test paths are under `packages/`.)
 
-v2 (`.kiro/specs/realm-v2/design.md`) adds Properties 17–21: the Realm Map, Join and Meet, creatures, the Town Crier, and Keepers. They are specified and their property tests are still to be written in Kiro; until then the code has unit tests only.
+v2 (`.kiro/specs/realm-v2/design.md`) adds Properties 17–22, also fast-check tests (`packages/shared/test/*.property.test.ts`): the Realm Map, Join and Meet, creatures, the Town Crier, Keepers, and the two keys.
 
 ---
 
 ## 🤖 Built with Kiro
 
-The first version was built spec-first in Kiro. `.kiro/specs/repo-realm/` holds 36 requirements, a design with the 16 properties above, and a task plan in six layers. `.kiro/steering/` gives every session the product, the stack, and 14 architecture rules, and the important rules have tests that enforce them. Kiro's own hooks report its test and lint runs into the world, and Kiro shows up in the world as a Familiar over ACP with the RepoRealm MCP tools. Version 2 (the Realm Map, Join Cards, Keepers, creatures, the Town Crier) was built with Claude Code from a spec in the same format, `.kiro/specs/realm-v2/`, with its property tests, custom agents, Power, and hooks set aside for Kiro. Who built what, and what isn't done yet, is in [docs/kiro.md](docs/kiro.md), and the Devpost draft is in [docs/devpost.md](docs/devpost.md).
+The first version was built spec-first in Kiro. `.kiro/specs/repo-realm/` holds 36 requirements, a design with the 16 properties above, and a task plan in six layers. `.kiro/steering/` gives every session the product, the stack, and 14 architecture rules, and the important rules have tests that enforce them. Kiro's own hooks report its test and lint runs into the world, and Kiro shows up in the world as a Familiar over ACP with the RepoRealm MCP tools. Version 2 (the Realm Map, Join Cards, Keepers, creatures, the Town Crier) was built with Claude Code from a spec in the same format, `.kiro/specs/realm-v2/`, including its property tests and the custom agents, Power, and hooks made for Kiro. Who built what, and what hasn't been seen in real Kiro yet, is in [docs/kiro.md](docs/kiro.md), and the Devpost draft is in [docs/devpost.md](docs/devpost.md).
 
 ---
 
 ## 🧭 Status and roadmap
 
-**Built and tested locally** against the fixture GitHub org and a local Postgres: the diorama client and Sprite Forge, the multiplayer server and `RealmSim`, GitHub sign-in and sync, Ghosts, Gremlins, the Merge Lich, spike traps, XP, the social layer, Familiars over ACP (interactive and headless), the MCP server, Terminal Streams, Diff View, History Replay, War Rooms, loot, the leaderboard, voice, music, and the Almanac. From v2, checked in the offline Demo Realm and by unit tests (its database tests haven't run yet): the Realm Map, Join Cards and Meets, Keepers, the Headless Horseman, Mummy, and Banshee, Spookiness, and the Town Crier.
+**Built and tested locally** against the fixture GitHub org and a local Postgres: the diorama client and Sprite Forge, the multiplayer server and `RealmSim`, GitHub sign-in and sync, Ghosts, Gremlins, the Merge Lich, spike traps, XP, the social layer, Familiars over ACP (interactive and headless), the MCP server, Terminal Streams, Diff View, History Replay, War Rooms, loot, the leaderboard, voice, music, and the Almanac. From v2, checked in the offline Demo Realm and by unit tests (its database tests haven't run yet): the Realm Map, Join Cards and Meets, Keepers, the Headless Horseman, Mummy, and Banshee, Spookiness, the Town Crier, and companies with projects, teams, and invites.
 
 **Still to do** (Layer 6 in `.kiro/specs/repo-realm/tasks.md`):
 
@@ -549,9 +552,9 @@ The first version was built spec-first in Kiro. `.kiro/specs/repo-realm/` holds 
 - [ ] A TURN relay for voice across networks
 - [ ] Deploy: Vercel (client), Render (server), Neon (database), plus the guest link and production setup in this README
 - [ ] The demo video (under 3 minutes) and the final Devpost submission
-- [ ] v2: run its three migrations and database tests; Property tests 17–21, custom agents, the Power, and new hooks in Kiro
+- [ ] v2: run its four migrations and the database tests ([docs/testing-guide.md](docs/testing-guide.md)); try the agents, Power, hooks, and Crew job in real Kiro
 
-**Later, not in this entry:** Guilds an admin builds by hand, for orgs whose GitHub teams don't match how people work. Today every Guild in an organization is a GitHub team (a personal account gets one Guild). Such a Guild could arrange Halls and people, but only GitHub would still decide who can read a Crypt.
+**Later, not in this entry:** a shared Hall per project, turning a synced GitHub team into a RepoRealm one, several GitHub organizations in one company, and sign-in for people without GitHub ([proposal](docs/proposals/company-hierarchy.md)).
 
 ---
 

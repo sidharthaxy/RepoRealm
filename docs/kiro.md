@@ -1,11 +1,11 @@
 # How we used Kiro to build RepoRealm
 
-> **Draft, 3 Dec 2026.** One section per judging question. Lines marked `[TO FILL: …]` describe Kiro work that is planned but not done yet. Before submitting, replace each one with what really happened, or delete it.
+> **Draft, 3 Dec 2026.** One section per judging question. Lines marked `[TO FILL: …]` describe things that must be seen in real Kiro first (our teammate tests them). Before submitting, replace each one with what really happened, or delete it.
 
 RepoRealm has two versions, and two different coding agents wrote most of the code. We'd rather say so plainly.
 
 - **v1** (30 Nov to 1 Dec, the first 24 commits on `main`) was built **with Kiro**, which did nearly all of the implementation.
-- **v2** (3 Dec, branch `feat/realm-map`) was built **with Claude Code** from a spec in Kiro's format. The Kiro-native parts of v2 (property tests 17–21, custom agents, the Power, new hooks, scoped steering, the Crew job) are set aside for Kiro.
+- **v2** (3 Dec, branch `feat/realm-map`) was built **with Claude Code** from a spec in Kiro's format. That includes the files made *for* Kiro: the custom agents, the Power, the new hooks, scoped steering, and the Crew prompt. We had planned to make those in Kiro; with no Kiro credits on the building laptop, Claude Code wrote them from Kiro's documentation.
 - In both versions **Kiro is part of the product**: it shows up in the world as a Familiar over ACP, and RepoRealm hands it tools over MCP.
 
 ## Who built what
@@ -16,20 +16,20 @@ RepoRealm has two versions, and two different coding agents wrote most of the co
 | Property tests 1–16 | Kiro IDE | Done, passing |
 | v1 hooks, steering, and MCP registration | Kiro IDE | Done |
 | v2 spec (`.kiro/specs/realm-v2/`), `CLAUDE.md`, `workflow-rules.md`, rule 13 wording | Claude Code | Done |
-| v2 features: Realm Map, Join Card, Join and Meet, Keepers, creatures, Town Crier, `rr note`, `post_notice`, agent-aware summons | Claude Code | Built, unit tested; its three database migrations have not run yet |
-| Property tests 17–21 | Kiro | `[TO FILL: not written yet]` |
-| Custom agents, Power, v2 hooks, scoped steering | Kiro | `[TO FILL: not written yet]` |
-| Town Crier Crew job; one Kiro Web task | Kiro Crew, Kiro Web | `[TO FILL: not run yet]` |
+| v2 features: Realm Map, Join Card, Join and Meet, Keepers, creatures, Town Crier, `rr note`, `post_notice`, agent-aware summons, company and projects (Requirements 37–53) | Claude Code | Built, unit tested; its four database migrations have not run yet |
+| Property tests 17–22 | Claude Code | Done, passing |
+| Custom agents, Power, v2 hooks, scoped steering, Crew prompt | Claude Code, from Kiro's docs | Written and checked by tests for their format; `[TO FILL: loaded and used in real Kiro, by whom]` |
+| A live Familiar run with the agents, the Crew job, a Kiro Web task | Kiro CLI, Crew, Web | `[TO FILL: not run yet]` |
 | This page, the README, and the Devpost text for v2 | Claude Code | Draft |
 
 Every v2 commit written with Claude Code carries a `Co-Authored-By: Claude` line, so the split can be checked in `git log`. The full v2 session log is in [`progress/PROGRESS.md`](../progress/PROGRESS.md).
 
 | | v1 | v2 |
 |---|---|---|
-| Requirements | 36 (213 EARS-style `SHALL` clauses) | 14 more, numbers 37–50 |
-| Correctness properties | 16, all with passing fast-check tests | 5 more (17–21), specified, not yet tested |
+| Requirements | 36 (213 EARS-style `SHALL` clauses) | 17 more, numbers 37–53 |
+| Correctness properties | 16, all with passing fast-check tests | 6 more (17–22), all with passing fast-check tests |
 | Tasks | 6 layers | 5 phases plus set-up, each task tagged with who does it |
-| Tests | 643 in 60 files | 843 in 84 files: 748 pass, 95 need a database and are skipped without one |
+| Tests | 643 in 60 files | 908 in 98 files: 808 pass, 100 need a database and are skipped without one |
 
 ## 1. Kiro IDE, CLI, Web, and Crew
 
@@ -43,7 +43,7 @@ The live CLI run found two things the fake agent never would. First, the Kiro CL
 
 **Kiro Web.** We didn't use it for v1. `[TO FILL: task 2.10, one real task in Kiro Web with a custom agent as a sub-agent: which task, what it produced, what we kept]`
 
-**Kiro Crew.** We didn't use it for v1. v2 is ready for one scheduled job: each morning an agent reads `get_dungeon_state` (which now includes the creatures and the last 24 hours in counts) and pins a short summary to its Guild's notice board with `post_notice`. The server side is built and tested. `[TO FILL: task 4.4 and 5.6, the prompt in docs/crew/town-crier.md and one real run]`
+**Kiro Crew.** We didn't use it for v1. v2 has one scheduled job ready: each morning an agent reads `get_dungeon_state` (which now includes the creatures and the last 24 hours in counts) and pins a short summary to its Guild's notice board with `post_notice`. The server side is built and tested, and the prompt and steps are in [docs/crew/town-crier.md](crew/town-crier.md). `[TO FILL: task 5.6, one real run]`
 
 ## 2. Custom agents
 
@@ -56,13 +56,13 @@ The live CLI run found two things the fake agent never would. First, the Kiro CL
 - **A read-only security review agent** audited the whole repository against the steering rules. It found 14 confirmed issues: faked test-run times and PR runs, claims on unreadable repositories, a CI workflow that ran PR code with secrets, rate limits that could be bypassed, secret team names leaking, and more. Two more agents fixed them, each with a regression test.
 - **A test agent** writing unit tests for the Tavern found three real bugs. One Player could be offered an Encounter with someone already in one. The entry delay only applied to the newcomer. The high-five range didn't match the requirement. It recorded them as `it.fails` tests instead of quietly "fixing" the tests, and we fixed the code.
 
-**v2 plans three custom agents** in `.kiro/agents/`, each with only the tools and write paths its job needs: `ghost-hunter` (fix one failing test), `lich-raider` (make a pull request's failing tests pass, then claim the commit), and `realm-oracle` (suggest what to fix first, with no write or shell access). `[TO FILL: task 2.5, not written yet]`
+**v2 adds three custom agents** in `.kiro/agents/`, in the CLI V3 and IDE 1.0 Markdown format: `ghost-hunter` (fix one failing test), `lich-raider` (make a pull request's failing tests pass, then claim the commit), and `realm-oracle` (suggest what to fix first, with no write or shell access). Their `permissions` rules allow writes only to source and test folders, deny reading `.env`, and deny `git push`. Claude Code wrote them; a test checks their promises. `[TO FILL: what they did in real Kiro]`
 
 The product side is ready. When Kiro offers `ghost-hunter` or `lich-raider` as a session mode, a summon onto a Ghost or a Merge Lich switches to it (`session/set_mode`); otherwise the summon runs as usual. We built that from Kiro's documentation and tested it with the fake ACP agent. `[TO FILL: task 5.6, whether a live Kiro run offered the modes]`
 
 ## 3. Agent hooks: the world reacts to your editor
 
-Two hooks are in `.kiro/hooks/`, and both run shell commands only:
+v1 had two hooks in `.kiro/hooks/`, and both run shell commands only:
 
 ```json
 { "name": "rr test on save", "trigger": "PostFileSave",
@@ -81,7 +81,7 @@ Design choices:
 
 That last point showed up again in v2: Claude Code's edits don't fire Kiro's hooks, so v2 work relied on running the checks before every commit.
 
-**v2 relaxed our own rule on purpose.** Rule 13 used to say shell commands only. It now says shell commands for checks, agent prompts for guidance only, and a hook still can't change game state. Three hooks are planned: `guard-domain` (before a write under `shared/src/domain/`, remind Kiro of rule 8, that Familiars and MCP never change enemies), `pbt-after-task` (after a spec task, run the property tests), and `familiar-done` (when Kiro stops, run `rr note "Done" --status done --quiet` so the Familiar says so in the world). The `rr note` command is built; the hooks are not. `[TO FILL: task 2.7]`
+**v2 adds three hooks**, also shell commands. `guard-domain` reminds Kiro of rule 8 before a write under `shared/src/domain/`; `pbt-after-task` runs every property test after a spec task; `familiar-done` runs `rr note "Done"` when Kiro stops, so the Familiar says so in the world. We had meant `guard-domain` to be an agent prompt, and relaxed rule 13 for it. Reading the docs showed that a tool hook can't match on file paths, so it became a small script that stays silent for every other file and costs no credits. `[TO FILL: seen firing in real Kiro]`
 
 ## 4. Spec-driven development, and how it compared with vibe coding
 
@@ -104,8 +104,8 @@ Compared with vibe coding, the spec was slower for the first hour. It was much f
 **v2 tested whether the spec is really the source of truth**, because a different agent had to build from it. `.kiro/specs/realm-v2/` uses the same format (EARS requirements, design, numbered properties, tasks that cite requirements), and each task is tagged `[Claude]`, `[Kiro]`, or `[You]`. What we saw:
 
 - **The contract carried over.** A different agent from v1 worked from the spec and steering, one task and one commit at a time.
-- **The spec was wrong sometimes, and that was visible.** The design said the server already recorded the counts the Town Crier needs; it didn't. The fix (a small `CrierEvent` table) was written down as a decision instead of slipped in.
-- **Splitting the author of the code from the author of its property tests** is deliberate. Properties 17–21 are written from the requirements by a different agent than the one that wrote the code, so they can disagree with it.
+- **The spec was wrong sometimes, and that was visible.** The design said the server already recorded the counts the Town Crier needs; it didn't. It also asked for a `POWER.md`, which is Kiro's legacy format. Both fixes were written down as decisions instead of slipped in.
+- **Scope changed late, in the spec first.** On the last evening we added companies, projects, and teams. It began as a proposal, then Requirements 51–53 and Property 22, and only then code.
 
 ## 5. Steering: rules an agent can't quietly break
 
@@ -127,7 +127,7 @@ Agents cited rule numbers in their reports and treated them as binding, because 
 
 We also learned that stale steering misleads: `tech.md` described the old Three.js client for a while. Refreshing steering after big changes is now a task (51).
 
-In v2 the same files steered Claude Code: its `CLAUDE.md` points at `.kiro/steering/` instead of repeating it, and the import test now covers the new creature code too. Scoped steering is planned: `forge-art` and `server-security` load only for matching files, and `demo-script` by hand. `[TO FILL: task 2.8]`
+In v2 the same files steered Claude Code: its `CLAUDE.md` points at `.kiro/steering/` instead of repeating it, and the import test now covers the new creature code too. Scoped steering is in place: `forge-art` and `server-security` load only for matching files, and `demo-script` by hand.
 
 ## 6. MCP: giving Kiro eyes and hands in the world
 
@@ -159,17 +159,17 @@ Properties 1–16 are fast-check tests, each tied to requirements in the design:
 
 The properties also held the line during the security fixes. Property 2 was extended so PR test runs only count for PRs GitHub has told us about, instead of being weakened to fit the new code.
 
-**Properties 17–21 are specified for v2 and belong to Kiro:** the map never offers what access denies (17), Join and Meet never move anyone where they can't go (18), creatures follow GitHub facts exactly (19), the Town Crier carries no personal data (20), and Keepers never change access (21). The v2 code has unit tests for these cases, but the property tests don't exist yet. `[TO FILL: tasks 1.2, 1.10, 2.3, 3.2, 4.2, and anything they found]`
+**v2 adds six, written by Claude Code:** the map never offers what access denies (17), Join and Meet never move anyone where they can't go (18), creatures follow GitHub facts exactly (19), the Town Crier carries no personal data (20), Keepers never change access (21), and roles made in RepoRealm never open a repository that GitHub keeps closed (22). We checked several of them by breaking the code on purpose: each broken rule made its property fail. They found no bug in the finished code; the same author wrote both, which is a weaker check than two authors would be.
 
 ## 8. Kiro Powers
 
 We didn't use any Kiro Powers in v1. The bundled expertise came from steering plus live docs checks (ACP SDK, MCP SDK, PixiJS v8, Google Identity Services, Gemini/Lyria for the music).
 
-v2 plans a **RepoRealm Power** (`powers/reporealm/`: `POWER.md`, the MCP registration, and steering), so a teammate's Kiro gets the world's tools and its rules in one install. `[TO FILL: task 2.6, not written yet]`
+v2 adds a **RepoRealm Power** in `powers/reporealm/`, in Kiro's current `plugin.json` format: the MCP registration, two skills (hunting Ghosts, fighting the Merge Lich), and the world's rules, so a teammate's Kiro gets the tools and the know-how in one install. Claude Code wrote it. `[TO FILL: task 2.6, installed in real Kiro]`
 
 ## What we'd do differently
 
 - Start with the spec, not after the prototype. The prototype was right for finding the art style, but its scripted demo logic had to be rebuilt on the server.
 - Commit the contract before parallel work every time. It was the difference between agents that merged cleanly and agents that needed a second pass.
 - Turn more steering rules into tests early. Every rule with a test held; prose-only rules needed reminders.
-- Write the Kiro-native files (agents, Power, hooks) at the start, not the end. They were the last thing in v2, so they had the least time to help build it.
+- Write the Kiro-native files (agents, Power, hooks) at the start, with Kiro. They came last and from documentation, so they had the least time to help build v2.
