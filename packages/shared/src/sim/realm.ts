@@ -16,7 +16,7 @@ import { commitList, demoSnapshots, generateHistory, type HistoryCommit } from "
 import type { ReplayEnemies } from "../protocol.ts";
 import type { VoicePeer } from "../protocol.ts";
 import { forestSpawnPoints, generateForestLayout } from "../layout/forest.ts";
-import { generateHallLayout, portalOrder, warDoorOrder } from "../layout/hall.ts";
+import { generateHallLayout, lockPortals, portalOrder, PRIVATE_REPO, privateCryptId, warDoorOrder } from "../layout/hall.ts";
 import { roomWalkTarget } from "../layout/map.ts";
 import { generateTavernLayout } from "../layout/tavern.ts";
 import { generateWarRoomLayout } from "../layout/warroom.ts";
@@ -211,6 +211,8 @@ export class RealmSim {
   readonly rng: () => number;
   readonly allowDebug: boolean;
   private layouts = new Map<string, AreaLayout>();
+  /** A hash of each built layout, so Clients know when the one they hold is stale. */
+  private layoutHash = new Map<string, number>();
   private chestSpots = new Map<string, { x: number; y: number }>();
   private timers: { at: number; fn: () => void }[] = [];
   private runCounter = 0;
@@ -528,7 +530,34 @@ export class RealmSim {
       layout = generateTavernLayout(id);
     } else throw new Error(`unknown area ${areaId}`);
     this.layouts.set(areaId, layout);
+    this.layoutHash.set(areaId, hashString(JSON.stringify(layout)));
     return layout;
+  }
+
+  /**
+   * An Area's layout as one viewer may see it (Requirement 50.5). Only a Hall differs: a Portal
+   * to a repository they can't read shows that it is private, and nothing else.
+   */
+  layoutFor(facts: AccessFacts, areaId: string): AreaLayout {
+    const layout = this.layout(areaId);
+    if (layout.kind !== "hall") return layout;
+    return lockPortals(layout, areaId.slice(5), (repo) => canEnter(facts, { kind: "crypt", id: repo }));
+  }
+
+  /** Changes whenever `layoutFor` would give this viewer something else. */
+  layoutKey(facts: AccessFacts, areaId: string): string {
+    const portals = this.layout(areaId).zones.filter((z) => z.kind === "portal" && z.target);
+    return `${(this.layoutHash.get(areaId) ?? 0) >>> 0}-${portals.map((z) => (canEnter(facts, { kind: "crypt", id: z.target!.id }) ? 1 : 0)).join("")}`;
+  }
+
+  /** Whether a text names a repository this viewer can't read. */
+  private namesPrivate(facts: AccessFacts, text: string): boolean {
+    return Object.keys(this.world.repos).some((r) => text.includes(r) && !canEnter(facts, { kind: "crypt", id: r }) && new RegExp(`(?<![\\w.-])${r.replace(/[^\w]/g, "\\$&")}(?![\\w-]|\\.\\w)`).test(text));
+  }
+
+  /** Trophies as one viewer may read them: what was won, without a repository they can't read. */
+  private trophiesFor(facts: AccessFacts, titles: readonly string[]): string[] {
+    return titles.map((t) => (this.namesPrivate(facts, t) ? t.split(" · ")[0]! : t)).map((t) => (this.namesPrivate(facts, t) ? "Trophy" : t));
   }
 
   hasArea(areaId: string): boolean {
@@ -1079,7 +1108,7 @@ export class RealmSim {
     if (!canEnter(facts, target)) {
       const why =
         ref.kind === "crypt"
-          ? `You can't enter ${ref.id}: GitHub doesn't give you access to it.`
+          ? "You can't enter that Crypt: GitHub doesn't give you access to it."
           : ref.kind === "forest"
             ? "Only Guild members can enter this Guild's Haunted Forest."
             : ref.kind === "warroom"
@@ -1179,9 +1208,9 @@ export class RealmSim {
   private followZone(p: SimPlayer, z: Zone): void {
     const ref = z.target!;
     const [kind] = p.areaId.split(":") as [string, string];
-    if (ref.kind === "crypt" && p.visitor) {
-      // Bounce the visitor back so they don't keep hitting the Portal.
-      this.travelDenied(p, `You can't enter ${ref.id}: GitHub doesn't give you access to it.`);
+    if (ref.kind === "crypt" && (p.visitor || !canEnter(this.facts(p), ref))) {
+      // Bounce them back so they don't keep hitting the Portal, without naming what is behind it.
+      this.travelDenied(p, canEnter(this.facts(p), ref) ? "Visitors stay in the Foyer. Use the Realm Map to enter that Crypt." : "That Portal is locked: GitHub doesn't give you access. You can ask its Keeper.");
       return;
     }
     if (ref.kind === "hall" && kind === "warroom") {
@@ -1662,7 +1691,7 @@ export class RealmSim {
     const g = this.guildOf(guildId);
     if (!g) return;
     if (!g.trophies.includes(title)) g.trophies = [...g.trophies, title];
-    for (const p of this.players.values()) if (p.guilds.includes(guildId)) this.notify(p.id, { kind: "toast", text: `Trophy: ${title} added to the ${g.name} trophy wall`, icon: "star" });
+    for (const p of this.players.values()) if (p.guilds.includes(guildId)) this.notify(p.id, { kind: "toast", text: `Trophy: ${this.trophiesFor(this.facts(p), [title])[0]} added to the ${g.name} trophy wall`, icon: "star" });
   }
 
   /** A win for the notice board. Persistent Realms record it through the Event_Queue first. */
@@ -2183,6 +2212,7 @@ export class RealmSim {
   setAccess(playerId: string, access: { guilds: string[]; readable: string[]; guild?: string; guildmasterOf?: string[] }): void {
     const p = this.players.get(playerId);
     if (!p) return;
+    const [wasIn, wasSeen] = [p.areaId, this.layoutKey(this.facts(p), p.areaId)];
     p.guilds = [...access.guilds];
     if (access.guildmasterOf) p.guildmasterOf = [...access.guildmasterOf];
     p.readable = new Set(access.readable);
@@ -2190,7 +2220,9 @@ export class RealmSim {
     else if (!p.guilds.includes(p.guild)) p.guild = p.guilds[0] ?? "";
     this.retag([p]);
     this.recheckAccess(p);
-    this.notify(p.id, { kind: "counts", counts: this.guildCounts(p.guild) });
+    // Portals here opened or locked for them: they get the Area again.
+    if (p.areaId === wasIn && this.layoutKey(this.facts(p), p.areaId) !== wasSeen) this.outbox.push({ to: "transfer", id: p.id });
+    this.notify(p.id, { kind: "counts", counts: this.guildCounts(p.guild, p) });
     this.sendProposal(p);
   }
 
@@ -2202,7 +2234,7 @@ export class RealmSim {
     this.sendHome(
       p,
       kind === "crypt"
-        ? `GitHub no longer gives you access to ${id}, so you're back home.`
+        ? "GitHub no longer gives you access to that Crypt, so you're back home."
         : kind === "warroom"
           ? "You're no longer in either of this War Room's Guilds on GitHub, so you're back home."
           : "Your access changed on GitHub, so you're back home.",
@@ -2599,7 +2631,7 @@ export class RealmSim {
       this.notify(p.id, { kind: "chat", channel: "#tavern", from: "Old Moss", body: "One pumpkin ale, on the house. The Tables have topic signs, sit where you like.", tone: "person" });
     } else if (id === "hazel") {
       // Her fortune reads real state (read-only): counts and one open bug from the pool.
-      const c = this.guildCounts(p.guild);
+      const c = this.guildCounts(p.guild, p);
       const pool = this.openPool(p.guild, p.readable);
       const pick = pool[Math.floor(this.time) % Math.max(1, pool.length)];
       e.bubble = { kind: "dots", until: this.time + 3 };
@@ -2635,7 +2667,7 @@ export class RealmSim {
       case "notices": {
         // Wins from Guilds the viewer can see (Requirement 12.8).
         const facts = this.facts(p);
-        return this.notices.filter((n) => canSeeGuild(facts, this.noticeGuild.get(n.id) ?? "")) as ResponseOf[K];
+        return this.notices.filter((n) => canSeeGuild(facts, this.noticeGuild.get(n.id) ?? "") && !this.namesPrivate(facts, n.text)) as ResponseOf[K];
       }
       case "leaderboard":
         return this.leaderboardFor(p, (req as Extract<Request, { kind: "leaderboard" }>).guildId) as ResponseOf[K];
@@ -2821,7 +2853,7 @@ export class RealmSim {
         color: g.color,
         foyer: g.foyer,
         online: people.filter((x) => x.guild === g.id).length + players.filter((x) => x.guilds.includes(g.id)).length,
-        liches: this.allLiches().filter((l) => g.repos.includes(l.repo)).length,
+        liches: this.allLiches().filter((l) => g.repos.includes(l.repo) && canEnter(facts, { kind: "crypt", id: l.repo })).length,
         trophies: g.trophies.length,
         mine: viewer.guilds.includes(g.id),
         // An Alliance: another Guild sharing one of my Guilds' repositories (Requirement 13.5), or a manual one (31).
@@ -2902,7 +2934,7 @@ export class RealmSim {
         const ref: AreaRef = { kind: "crypt", id: repo };
         if (canEnter(facts, ref)) add("crypt", ref, repo, { ...sum([repo]), ...at(ref) }, { ok: true }, this.world.repos[repo]!.color);
         // Its ref names no repository; "/" can't be in a repository's name, so it is never a real one.
-        else add("crypt", { kind: "crypt", id: `private/${g.id}/${k}` }, "Private repository", {}, enter({ kind: "crypt", id: `private/${g.id}/${k}` }, "GitHub doesn't give you access."));
+        else add("crypt", { kind: "crypt", id: privateCryptId(g.id, k) }, PRIVATE_REPO, {}, enter({ kind: "crypt", id: privateCryptId(g.id, k) }, "GitHub doesn't give you access."));
       });
     }
     // Repositories GitHub lets the Player read outside their Guilds (no Portal, but the Crypt is open to them).
@@ -3005,7 +3037,7 @@ export class RealmSim {
       ...(other.timeZone ? { timeZone: other.timeZone } : {}),
       status: other.sealed ? "In a Sealed Chamber" : other.status || (other.isGuest ? "Here for the Kiroween demo" : "Adventuring"),
       quest,
-      trophies: this.world.isDemo ? ["First steps in Hollowmere"] : g.visible ? (this.guildOf(other.guild)?.trophies ?? []).slice(-3) : [],
+      trophies: this.world.isDemo ? ["First steps in Hollowmere"] : g.visible ? this.trophiesFor(this.facts(viewer), (this.guildOf(other.guild)?.trophies ?? []).slice(-3)) : [],
       appearance: other.appearance,
       isSelf: self,
       canJoin: !self && this.cards.canJoin(viewer, id),
@@ -3018,8 +3050,10 @@ export class RealmSim {
 
   /* ================= Snapshots and messages ================= */
 
-  guildCounts(guildId: string): Counts {
-    const repos = new Set(this.guildOf(guildId)?.repos ?? []);
+  /** Enemies in a Guild's Crypts, counting only repositories the viewer can read. */
+  guildCounts(guildId: string, viewer: SimPlayer): Counts {
+    const facts = this.facts(viewer);
+    const repos = new Set((this.guildOf(guildId)?.repos ?? []).filter((r) => canEnter(facts, { kind: "crypt", id: r })));
     let ghosts = 0;
     let gremlins = 0;
     let spikes = 0;
@@ -3030,17 +3064,19 @@ export class RealmSim {
   }
 
   private broadcastCounts(): void {
-    for (const p of this.players.values()) this.notify(p.id, { kind: "counts", counts: this.guildCounts(p.visitor ? p.areaId.slice(5) : p.guild) });
+    for (const p of this.players.values()) this.notify(p.id, { kind: "counts", counts: this.guildCounts(p.visitor ? p.areaId.slice(5) : p.guild, p) });
   }
 
   snapshot(id: string, seq: number, wire: (e: Entity) => Entity): AreaSnapshot | null {
     const p = this.players.get(id);
     if (!p) return null;
     const a = this.area(p.areaId);
+    const facts = this.facts(p);
     const [kind, gid] = a.id.split(":") as [string, string];
     const guildName = this.guildOf(gid)?.name ?? "";
     return {
       areaId: a.id,
+      layoutKey: this.layoutKey(facts, a.id),
       areaKind: a.layout.kind,
       areaName: kind === "hall" ? `${guildName} Guild Hall` : a.layout.name,
       channel: p.channel,
@@ -3069,11 +3105,11 @@ export class RealmSim {
       entities: [...a.entities.values()].map(wire),
       vaultOpen: this.vaultOpenIn(a.id),
       visitor: p.visitor,
-      counts: this.guildCounts(p.visitor ? gid : p.guild),
+      counts: this.guildCounts(p.visitor ? gid : p.guild, p),
       topics: Object.fromEntries(a.topics),
       ...(kind === "hall" && this.guildOf(gid)?.slack ? { slack: this.guildOf(gid)!.slack } : {}),
       hunt: kind === "forest" ? this.huntInfo(gid) : null,
-      ...(kind === "hall" ? { trophies: [...(this.guildOf(gid)?.trophies ?? [])] } : {}),
+      ...(kind === "hall" ? { trophies: this.trophiesFor(facts, this.guildOf(gid)?.trophies ?? []) } : {}),
       ...(kind === "warroom" && this.allianceOf(gid) ? { warRoom: this.warRoomInfo(p, this.allianceOf(gid)!) } : {}),
       realmId: this.world.realmId,
     };

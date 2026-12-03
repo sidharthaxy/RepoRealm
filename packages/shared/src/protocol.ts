@@ -122,6 +122,8 @@ export interface Notice {
 /** Sent on every Transition and on request: everything the Client needs to draw the Area. */
 export interface AreaSnapshot {
   areaId: string;
+  /** Changes whenever this viewer's layout of the Area does (a push, a repository they may now read). */
+  layoutKey: string;
   areaKind: AreaKind;
   areaName: string;
   channel: string;

@@ -7,7 +7,7 @@ export * from "./calendar.ts";
 export { canEnter, canSeeGuild, canSeeLeaderboard, warRoomsOf, canSeeCalendarEvent, canAddCalendarEvent, canEditCalendarEvent, type AccessFacts, type AccessTarget, type CalendarAccessTarget, type FoyerSetting } from "./access.ts";
 export { LayoutBuilder } from "./layout/builder.ts";
 export { generateTavernLayout, TAVERN_TOPICS } from "./layout/tavern.ts";
-export { generateHallLayout, portalOrder, warDoorOrder, type HallInput } from "./layout/hall.ts";
+export { generateHallLayout, lockPortals, portalOrder, PRIVATE_REPO, privateCryptId, warDoorOrder, type HallInput } from "./layout/hall.ts";
 export { generateCryptLayout, roomSlot, roomIdForFile, findRoomForFile, DEFAULT_CRYPT_CONFIG, type CryptConfig } from "./layout/crypt.ts";
 export { cryptLayout, enemiesFromState, lichSpot, nearestSnapshot, NO_ENEMIES, replayEntities, snapshotEnemies, sortEnemies } from "./layout/replay.ts";
 export { commitList, demoSnapshots, DEMO_SNAPSHOT_AT, generateHistory, type HistoryCommit } from "./demo/history.ts";

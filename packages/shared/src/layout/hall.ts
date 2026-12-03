@@ -22,6 +22,28 @@ export function warDoorOrder<T extends { id: string; name: string }>(wars: reado
   return [...wars].sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
+/** How a repository someone can't read is shown to them (Requirement 50.5). */
+export const PRIVATE_REPO = "Private repository";
+
+/** The opaque Crypt id of a Guild's k-th Portal for someone who can't read it: "/" is in no repository's name. */
+export const privateCryptId = (guildId: string, k: number): string => `private/${guildId}/${k}`;
+
+/** A Hall as one viewer may see it: Portals to repositories they can't read are locked and name nothing. */
+export function lockPortals(layout: AreaLayout, guildId: string, canRead: (repo: string) => boolean): AreaLayout {
+  const portals = layout.zones.filter((z) => z.kind === "portal");
+  const locked = new Map<string, number>();
+  portals.forEach((z, k) => z.target && !canRead(z.target.id) && locked.set(z.target.id, k));
+  if (locked.size === 0) return layout;
+  const byZone = new Map([...locked].map(([repo, k]) => [`portal-${repo}`, k]));
+  return {
+    ...layout,
+    zones: layout.zones.map((z) => (byZone.has(z.id) ? { ...z, id: `portal-private-${byZone.get(z.id)}`, label: PRIVATE_REPO, locked: true, target: { kind: "crypt", id: privateCryptId(guildId, byZone.get(z.id)!) } } : z)),
+    props: layout.props.map((p) => (p.signpost && byZone.has(p.signpost) ? { ...p, signpost: `portal-private-${byZone.get(p.signpost)}`, label: PRIVATE_REPO } : p)),
+    backWalls: layout.backWalls.map((w) => ({ ...w, decor: w.decor.map((d) => (d.kind === "portal" && locked.has(d.label ?? "") ? { ...d, label: PRIVATE_REPO, color: "#5d5868" } : d)) })),
+    arrivals: Object.fromEntries(Object.entries(layout.arrivals).filter(([k]) => !(k.startsWith("from:crypt:") && locked.has(k.slice(11))))),
+  };
+}
+
 /** Where War_Room door `k` starts on the top-left wall, below the Forest gate. */
 const warDoorAt = (k: number) => 12 + 3 * k;
 

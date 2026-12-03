@@ -56,7 +56,7 @@ export class LocalSource implements WorldSource {
     const snap = this.sim.snapshot(SELF, ++this.seq, toWire);
     if (!snap || !this.h) return;
     this.differ.reset(snap.areaId, this.sim);
-    this.h.enter(snap, this.sim.layout(snap.areaId));
+    this.h.enter(snap, this.sim.layoutFor(this.sim.facts(this.sim.players.get(SELF)!), snap.areaId));
   }
 
   private route(): void {

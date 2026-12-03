@@ -156,6 +156,8 @@ export interface Zone {
   d: number;
   label: string;
   target?: AreaRef;
+  /** A Portal to a repository the viewer can't read (Requirement 50.5): it names no repository. */
+  locked?: boolean;
   topic?: string;
   /** Seats for Tables: positions and the direction a seated character faces. */
   seats?: { x: number; y: number; facing: Facing }[];

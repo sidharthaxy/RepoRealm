@@ -22,7 +22,7 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked · ✂️
 
 ## Now
 
-- **Next `[Claude]` task:** 2.2 Keeper in the world
+- **Next `[Claude]` task:** 2.2b Keeper in the world (2.2a done)
 - **Working on:** —
 - **Blocked by:** nothing for `[Claude]` tasks. `[Kiro]` tasks and live Kiro testing run on a **teammate's laptop** (the owner has no Kiro credits and installs no Kiro here). The teammate needs the branch, so the owner pushes `feat/realm-map` by hand before 5.4 (a push only; nothing merges).
 
@@ -164,3 +164,4 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 3 Dec, 03:56 | 1.9 | `meet` action with its Spot and people pickers; seats on accept; demo cast come by their own access and go home; checked offline | (this commit) |
 | 3 Dec, 03:58 | 1.11 | Demo guide steps 8–10 (map, join, Meet), played offline in the browser; smoke test extended (runs in CI); README | (this commit) |
 | 3 Dec, 21:18 | 2.1 | `defaultKeeper`, CODEOWNERS through `GitHubApi`, `Repo.keeperId`/`keeperSetBy` and `OrgMember.admin` in one migration, fixture and demo Keepers; DB tests written, skipped until Phase 5 | (this commit) |
+| 3 Dec, 21:21 | 2.2a | Locked "Private repository" Portals per viewer; counts, trophies, notices, and messages name only readable repositories; Clients refetch a layout when it changes; War_Room layouts were refused by the Server (fixed) | (this commit) |

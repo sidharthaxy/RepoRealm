@@ -64,7 +64,9 @@ integration tests skip themselves until Phase 5.
 - [x] 2.1 `[Claude]` Keeper domain: `defaultKeeper` in `shared/src/domain/keeper.ts`, CODEOWNERS read through `GitHubApi`, `Repo.keeperId` and `keeperSetBy` (migration written without a database), fixture and demo Keepers [P0]
   - _Requirements: 50.1, 50.6_
 - [ ] 2.2 `[Claude]` Keeper in the world: `keeper:set` action with its permission check, Portal signpost, Lobby plaque, map card, "Ask the Keeper", locked "Private repository" Portals [P0]
-  - _Requirements: 50.2–50.5_
+  - 2.2a Locked "Private repository" Portals: layouts, counts, notices, and messages name only repositories the viewer can read
+  - 2.2b Keeper shown on signposts, the Lobby plaque, and the map; "Ask the Keeper"; `keeper:set`
+  - _Requirements: 50.2–50.5_ (50.4's notices come with the creatures in Phase 3)
 - [ ] 2.3 `[Kiro]` Write the property test for Keepers [P0]
   - **Property 21: Keepers and admin settings never change access**
   - _Requirements: 50.2, 50.5_

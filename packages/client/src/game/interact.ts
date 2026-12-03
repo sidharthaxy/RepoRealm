@@ -52,6 +52,7 @@ function zoneLabel(z: Zone): string | null {
     case "door":
     case "portal":
     case "exit":
+      if (z.locked) return `Locked: ${z.label}`;
       return z.target ? `Enter: ${z.label}` : null;
     default:
       return null;

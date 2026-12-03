@@ -10,7 +10,8 @@ export class ServerSource implements WorldSource {
   readonly mode = "server" as const;
   private socket: Socket<ServerToClientEvents, ClientToServerEvents> | null = null;
   private token = "";
-  private layouts = new Map<string, Promise<AreaLayout>>();
+  /** The latest layout of each Area, with the key it was served for. */
+  private layouts = new Map<string, { key: string; layout: Promise<AreaLayout> }>();
   /** Messages are handled strictly in order, waiting for layouts to load. */
   private chain: Promise<void> = Promise.resolve();
 
@@ -33,16 +34,16 @@ export class ServerSource implements WorldSource {
     return body.token;
   }
 
-  private layout(areaId: string): Promise<AreaLayout> {
-    let p = this.layouts.get(areaId);
-    if (!p) {
-      p = fetch(`${this.url}/api/areas/${encodeURIComponent(areaId)}/layout${this.realmQuery}`, { headers: { Authorization: `Bearer ${this.token}` } }).then(async (r) => {
+  private layout(areaId: string, key: string): Promise<AreaLayout> {
+    const hit = this.layouts.get(areaId);
+    if (hit?.key === key) return hit.layout;
+    const q = this.realmQuery;
+    const p = fetch(`${this.url}/api/areas/${encodeURIComponent(areaId)}/layout${q}${q ? "&" : "?"}v=${encodeURIComponent(key)}`, { headers: { Authorization: `Bearer ${this.token}` } }).then(async (r) => {
         if (!r.ok) throw new Error(`layout ${areaId}: ${r.status}`);
         return (await r.json()) as AreaLayout;
       });
-      p.catch(() => this.layouts.delete(areaId));
-      this.layouts.set(areaId, p);
-    }
+    p.catch(() => this.layouts.delete(areaId));
+    this.layouts.set(areaId, { key, layout: p });
     return p;
   }
 
@@ -97,7 +98,7 @@ export class ServerSource implements WorldSource {
         }
       });
       socket.on("disconnect", () => h.status("reconnecting"));
-      socket.on("area:enter", (s: AreaSnapshot) => this.queue(async () => h.enter(s, await this.layout(s.areaId))));
+      socket.on("area:enter", (s: AreaSnapshot) => this.queue(async () => h.enter(s, await this.layout(s.areaId, s.layoutKey))));
       socket.on("delta", (d: AreaDelta) => this.queue(() => h.delta(d)));
       socket.on("notify", (n: Notify) => this.queue(() => h.notify(n)));
       // Signalling isn't queued behind layouts: a call shouldn't wait for an Area to load.

@@ -22,7 +22,7 @@ import { voiceRoutes } from "./voice.ts";
 export { bearer } from "./util.ts";
 
 /** Area ids: kind, then a Guild slug, a repository name, or a Realm id. */
-const AREA_ID = /^(hall|crypt|tavern|forest):[A-Za-z0-9._-]{1,100}$/;
+const AREA_ID = /^(hall|crypt|tavern|forest|warroom):[A-Za-z0-9._-]{1,100}$/;
 const REALM_ID = /^(demo|gh-\d{1,15})$/;
 
 export interface AppDeps {
@@ -98,7 +98,9 @@ export function createApp(deps: AppDeps) {
       res.setHeader("Cache-Control", "private, max-age=300");
       // The answer depends on the token, so caches must not reuse it for other credentials.
       res.setHeader("Vary", "Authorization, Origin");
-      res.json(sim.layout(id));
+      // A Hall's Portals name only repositories this Player can read (Requirement 50.5).
+      const viewer = sim.players.get(claims.sub);
+      res.json(viewer ? sim.layoutFor(sim.facts(viewer), id) : sim.layout(id));
     } catch (err) {
       next(err);
     }
