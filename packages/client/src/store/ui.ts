@@ -18,6 +18,8 @@ export type Panel =
   | { kind: "keeper"; place: string }
   /** A Headless_Horseman's or Mummy's pull requests (Requirement 43.5). */
   | { kind: "creature"; creature: "horseman" | "mummy"; pulls: CreatureRef[] }
+  /** The Town_Crier (Requirement 46). */
+  | { kind: "crier" }
   /** Gather people at a Spot (Requirement 41). */
   | { kind: "meet" }
   | { kind: "bounty" }

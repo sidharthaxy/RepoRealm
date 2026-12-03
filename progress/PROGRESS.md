@@ -15,14 +15,14 @@
 | 1 | Realm Map, Room Map, clear navigation, Join_Card, Ask to join, Meet | P0 | ✅ Built (1.2 and 1.10 are in the Kiro queue) | 3 Dec, 6 PM |
 | 2 | Keeper, `rr note`; Kiro: agents, Power, hooks, steering | P0 | ✅ Built: 2.1, 2.2, 2.4, 2.9 (2.3, 2.5–2.8 are in the Kiro queue, 2.10 in the owner queue) | 3 Dec, 11 PM |
 | 3 | Creatures, wisps, glowing portals, Spookiness, Bestiary, keepers' props | P1 | ✅ Built (3.2 is in the Kiro queue) | 4 Dec, 11 AM |
-| 4 | Town Crier, `post_notice`, Crew job | P1 | ⬜ Not started | 4 Dec, 2 PM |
+| 4 | Town Crier, `post_notice`, Crew job | P1 | 🟨 In progress | 4 Dec, 2 PM |
 | 5 | Keys, live checks, push, deploy, recording, write-up, video, submit | P0 | ⬜ Not started | 4 Dec, 10 PM |
 
 Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked · ✂️ cut
 
 ## Now
 
-- **Next `[Claude]` task:** 4.1 (Phase 4; waits for the owner to say "continue")
+- **Next `[Claude]` task:** 4.3 `post_notice`
 - **Working on:** —
 - **Blocked by:** nothing for `[Claude]` tasks. `[Kiro]` tasks and live Kiro testing run on a **teammate's laptop** (the owner has no Kiro credits and installs no Kiro here). The teammate needs the branch, so the owner pushes `feat/realm-map` by hand before 5.4 (a push only; nothing merges).
 
@@ -45,7 +45,7 @@ A task is ready once the `[Claude]` task it depends on is done.
 | 2.7 Hooks | 2.4 (`rr note`) | ✅ ready |
 | 2.8 Scoped steering | now | ⬜ ready |
 | 3.2 Property 19 (creatures) | 3.1 | ✅ ready |
-| 4.2 Property 20 (digest) | 4.1 | ⬜ waiting |
+| 4.2 Property 20 (digest) | 4.1 | ✅ ready |
 | 4.4 Crew job doc | 4.1, 4.3 | ⬜ waiting |
 
 ## Owner queue (`[You]`)
@@ -138,6 +138,8 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 3 Dec | Creatures are drawn by the Client from per-viewer facts, not shared entities | A shared entity would show a stale PR to someone who can't read its repository (Property 21) |
 | 3 Dec | When a Realm loads, up to 20 would-be Horsemen per repository are checked for reviews once | Otherwise pull requests reviewed before RepoRealm was installed would be haunted |
 | 3 Dec | Mummies and the Banshee stand in the Crypt's Lobby; tense music reuses the Lich track | A dependency PR or a suite names no Room; no new music files |
+| 3 Dec | A small `CrierEvent` table (repository, kind, time; pruned after two days) holds the Town Crier's news | The design says the Server already records these counts, but nothing stored when a Ghost rose or fell |
+| 3 Dec | The Crier counts only repositories its reader can read | Property 21 |
 | 3 Dec | Category stays Frankenstein | Matches the story |
 | 3 Dec | pnpm runs repo-local through corepack; stay on pnpm, not bun | Lockfile, CI, Render, and hooks all use pnpm; owner chose it |
 | 3 Dec | Performance: keep new work fast (lazy chunks, cheap map); no rewrites of existing code | Owner's choice; deadline |
@@ -189,3 +191,4 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 3 Dec, 21:45 | 3.9 | Banshee: tense music and green fog in a Crypt whose main is red, Keeper's notice; checked offline | (this commit) |
 | 3 Dec, 21:46 | 3.10 | Moonlight shafts, floor fog in Halls, a low mist in Crypts, bats, flicker; capped, all scaled by Spookiness; checked offline at Max and Low | (this commit) |
 | 3 Dec, 21:47 | 3.11 | One of each creature in the Demo Realm, back after a reset; snapshot hashes for every new sprite (Horseman, Mummy, Banshee, wisp, moonlight, crier, scarecrow); README | (this commit) |
+| 3 Dec, 22:26 | 4.1 | Digest over stored news (repository, kind, time, no people), `CrierEvent` migration, per-viewer panel with the notice board; checked offline | (this commit) |

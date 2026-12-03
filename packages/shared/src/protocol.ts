@@ -1,3 +1,4 @@
+import type { Digest } from "./domain/crier.ts";
 import type { Appearance, Entity, FxEvent, Pose } from "./entities.ts";
 import type { AreaKind, AreaRef, ClassName, RepoFile } from "./types.ts";
 
@@ -91,6 +92,15 @@ export interface CreatureRef {
   title: string;
   /** The pull request on GitHub ("" in the Demo_Realm). */
   url: string;
+}
+
+/** One Guild's news of the last 24 hours, over the repositories its reader can read (Requirement 46). Counts only. */
+export interface GuildDigest {
+  guildId: string;
+  guildName: string;
+  color: string;
+  mine: boolean;
+  digest: Digest;
 }
 
 /** A Crypt's health, as its Portal glows (Requirement 45.2). */
@@ -548,7 +558,7 @@ export interface Card {
   busyUntil?: number;
 }
 
-export type Request = { kind: "board" } | { kind: "dice"; size?: "S" | "M" | "L" } | { kind: "directory"; q?: string } | { kind: "map" } | { kind: "spots"; repo?: string } | { kind: "keeper"; place: string } | { kind: "card"; id: string } | { kind: "notices" } | { kind: "leaderboard"; guildId: string };
+export type Request = { kind: "board" } | { kind: "dice"; size?: "S" | "M" | "L" } | { kind: "directory"; q?: string } | { kind: "map" } | { kind: "spots"; repo?: string } | { kind: "keeper"; place: string } | { kind: "crier" } | { kind: "card"; id: string } | { kind: "notices" } | { kind: "leaderboard"; guildId: string };
 
 export interface ResponseOf {
   board: PoolItem[];
@@ -557,6 +567,7 @@ export interface ResponseOf {
   map: MapView;
   spots: MeetSpots;
   keeper: KeeperView | null;
+  crier: GuildDigest[];
   card: Card | null;
   notices: Notice[];
   /** Null when the viewer may not see it (Requirement 29.5). */

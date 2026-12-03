@@ -107,8 +107,9 @@ Nothing here adds a runtime service, writes to GitHub, or stores per-person acti
 ### Town Crier (Req 46)
 
 - **Digest.** A pure function `digest(events24h)` in `shared/src/domain/crier.ts` over Guild-level
-  counts the Server already records (Ghost rise and banish, Gremlin open and close, Lich summon and
-  defeat), plus current creatures. Output has no Player ids or names.
+  counts (Ghost rise and banish, Gremlin open and close, Lich summon and defeat), plus current creatures.
+  The Server records them as `CrierEvent` rows (repository, kind, time) in the same transaction as the
+  change, and forgets them after two days. Output has no Player ids or names.
 - **MCP.** `post_notice { guild, text }`: Zod-validated, at most 500 characters, rate-limited per
   token, posts to that Guild's notice board only, requires Guild membership by `access.ts`.
 - **Crew.** `docs/crew/town-crier.md` holds the Crew scheduled-job prompt and set-up steps. The job calls

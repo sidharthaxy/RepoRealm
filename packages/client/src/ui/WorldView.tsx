@@ -22,6 +22,7 @@ const loadMap = () => import("./RealmMap.tsx");
 const RealmMap = lazy(() => loadMap().then((m) => ({ default: m.RealmMap })));
 const Keeper = lazy(() => import("./Keeper.tsx").then((m) => ({ default: m.Keeper })));
 const Creature = lazy(() => import("./Creature.tsx").then((m) => ({ default: m.Creature })));
+const Crier = lazy(() => import("./Crier.tsx").then((m) => ({ default: m.Crier })));
 const Meet = lazy(() => import("./Meet.tsx").then((m) => ({ default: m.Meet })));
 
 let renderer: IsoRenderer | null = null;
@@ -268,6 +269,11 @@ export function WorldView() {
           {panel?.kind === "creature" && (
             <Suspense fallback={null}>
               <Creature creature={panel.creature} pulls={panel.pulls} />
+            </Suspense>
+          )}
+          {panel?.kind === "crier" && (
+            <Suspense fallback={null}>
+              <Crier />
             </Suspense>
           )}
           {panel?.kind === "bounty" && <BountyPanel />}

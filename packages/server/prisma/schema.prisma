@@ -133,6 +133,7 @@ model Repo {
   agentCommits AgentCommitClaim[]
   lootGrants   LootGrant[]
   snapshots    CryptSnapshot[]
+  crierEvents  CrierEvent[]
 
   @@unique([realmId, name])
 }
@@ -350,6 +351,20 @@ model CryptSnapshot {
   repo      Repo     @relation(fields: [repoId], references: [id], onDelete: Cascade)
 
   @@id([repoId, commitSha])
+}
+
+/// The Town_Crier's news (Requirement 46): what happened in a repository and when, never who.
+/// Kept for a day or two, then pruned.
+model CrierEvent {
+  id     String @id @default(cuid())
+  repoId Int
+  kind   String // "ghost-risen" | "ghost-banished" | "gremlin-opened" | "gremlin-closed" | "lich-summoned" | "lich-defeated"
+  /// Epoch ms.
+  at     BigInt
+  repo   Repo   @relation(fields: [repoId], references: [id], onDelete: Cascade)
+
+  @@index([repoId, at])
+  @@index([at])
 }
 
 /// An event a Player added to the Almanac (Requirement 36): personal (`scope` "me", seen only by

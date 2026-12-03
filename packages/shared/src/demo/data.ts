@@ -1,4 +1,5 @@
 import type { Creatures } from "../domain/creatures.ts";
+import type { CrierKind } from "../domain/crier.ts";
 import type { HairStyle } from "../entities.ts";
 import type { ClassName, RepoFile } from "../types.ts";
 
@@ -251,6 +252,20 @@ export const DEMO_CREATURES: Record<string, Creatures> = {
   "hollowmere-web": { horsemen: [{ pr: 44, title: "Moonlit theme", url: "" }], mummies: [{ pr: 46, title: "Bump candlewick from 3.1.0 to 3.2.4", url: "" }], banshee: false },
   "hollowmere-api": { horsemen: [], mummies: [], banshee: true },
 };
+
+/** Yesterday in the Demo_Realm, for the Town_Crier (Requirement 46). */
+export const DEMO_CRIER: readonly { repo: string; kind: CrierKind; hoursAgo: number }[] = [
+  { repo: "hollowmere-web", kind: "ghost-risen", hoursAgo: 20 },
+  { repo: "hollowmere-web", kind: "ghost-risen", hoursAgo: 9 },
+  { repo: "hollowmere-web", kind: "ghost-risen", hoursAgo: 3 },
+  { repo: "hollowmere-web", kind: "ghost-banished", hoursAgo: 8 },
+  { repo: "hollowmere-web", kind: "gremlin-opened", hoursAgo: 14 },
+  { repo: "hollowmere-web", kind: "lich-summoned", hoursAgo: 5 },
+  { repo: "hollowmere-api", kind: "ghost-risen", hoursAgo: 11 },
+  { repo: "hollowmere-api", kind: "ghost-banished", hoursAgo: 10 },
+  { repo: "hollowmere-api", kind: "gremlin-closed", hoursAgo: 6 },
+  { repo: "hollowmere-infra", kind: "gremlin-opened", hoursAgo: 2 },
+];
 
 /** The Demo_Realm's resident characters, by entity id. */
 export const RESIDENTS: Record<string, string> = {

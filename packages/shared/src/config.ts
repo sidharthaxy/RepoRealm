@@ -36,6 +36,10 @@ export const CONFIG = {
   /** Creatures drawn at once (Requirement 43.6); the Realm_Map counts them all. */
   creaturesPerRoomMax: 3,
   horsemenPerHallMax: 1,
+  /** The Town_Crier looks back this far (Requirement 46.1). */
+  crierWindowMs: 24 * 60 * 60_000,
+  /** A note posted to a Guild's notice board (Requirement 46.3). */
+  noticeMaxLen: 500,
   /** How far ahead of its Player a Will_o_Wisp floats, along the path (Requirement 44.1). */
   wispLeadTiles: 3,
 

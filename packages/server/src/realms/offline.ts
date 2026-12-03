@@ -11,6 +11,9 @@ import {
   EMPTY_LEDGER,
   EMPTY_LOOT,
   generateCryptLayout,
+  ghostNews,
+  gremlinNews,
+  lichNews,
   recordAwards,
   type CreatureFacts,
   type FinishedWork,
@@ -25,7 +28,7 @@ import type { Db } from "../db.ts";
 import { timedGitHub, type GhIssue, type GhPull, type GitHubApi } from "../github/api.ts";
 import { refreshTree } from "../github/sync.ts";
 import { refreshKeepers } from "./keepers.ts";
-import { creatureFactsOf, ghostStateOf, issueEventOf, issueRow, prEventOf, prRow, pullFactOf, writeCreatures, writeGhosts, writeIssues, writePulls, type Tx } from "./RealmHost.ts";
+import { creatureFactsOf, ghostStateOf, issueEventOf, issueRow, prEventOf, prRow, pullFactOf, writeCreatures, writeGhosts, writeIssues, writeNews, writePulls, type Tx } from "./RealmHost.ts";
 
 /**
  * Webhook changes for a GitHub Realm that isn't loaded (nobody is in it), so a webhook never
@@ -63,6 +66,7 @@ export async function persistIssue(db: Db, realmId: string, repoId: number, gi: 
   }
   await db.$transaction(async (tx) => {
     await writeIssues(tx, repoId, before, res.state);
+    await writeNews(tx, repoId, gremlinNews(repo.name, res.changes, Date.now()), Date.now());
     await writeAwards(tx, realmId, work);
   });
 }
@@ -80,6 +84,7 @@ async function persistLich(db: Db, realmId: string, repo: LichRepo, apply: (s: L
   await db.$transaction(async (tx) => {
     await writePulls(tx, repo.id, before, res.state);
     if (factsChanged) await writeCreatures(tx, repo.id, facts.after);
+    await writeNews(tx, repo.id, lichNews(repo.name, res.changes, Date.now()), Date.now());
     await writeAwards(tx, realmId, work);
     if (trophies.length) await tx.trophy.createMany({ data: trophies });
   });
@@ -131,9 +136,15 @@ export async function persistPush(db: Db, gh: GitHubApi, realmId: string, repoId
   const stored = await db.repo.findUniqueOrThrow({ where: { id: repoId }, include: { ghosts: true, testFiles: true } });
   const before = ghostStateOf(stored);
   let state = before;
-  for (const file of changed.removed) state = applyFileDeleted(state, file).state;
+  let banished = 0;
+  for (const file of changed.removed) {
+    const r = applyFileDeleted(state, file);
+    state = r.state;
+    banished += r.changes.banished.length;
+  }
   await db.$transaction(async (tx) => {
     if (state !== before) await writeGhosts(tx, repoId, before, state);
+    await writeNews(tx, repoId, ghostNews(row.name, { risen: [], banished: Object.values(before.ghosts).slice(0, banished) }, Date.now()), Date.now());
     await tx.lintFile.deleteMany({ where: { repoId, filePath: { in: changed.removed } } });
   });
 }

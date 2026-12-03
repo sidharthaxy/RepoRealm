@@ -25,6 +25,7 @@ import {
   claimGhost,
   claimIssue,
   CONFIG,
+  CRIER_KINDS,
   creaturesAt,
   EMPTY_CREATURES,
   EMPTY_GHOSTS,
@@ -36,6 +37,9 @@ import {
   expireClaims,
   expireIssueClaims,
   generateCryptLayout,
+  ghostNews,
+  gremlinNews,
+  lichNews,
   enemiesFromState,
   nearestSnapshot,
   openIssues,
@@ -47,6 +51,8 @@ import {
   touchClaims,
   type CalendarItem,
   type CreatureFacts,
+  type CrierEvent,
+  type CrierKind,
   type FinishedWork,
   type GhostChanges,
   type GhostState,
@@ -259,6 +265,9 @@ export class RealmHost {
       for (const n of [...notices].reverse()) sim.pushNotice({ id: n.id, guildName: guildNames.get(n.guildSlug) ?? n.guildSlug, text: n.text }, n.guildSlug);
       for (const [channel, list] of byChannel) sim.loadChat(channel, [...list].reverse().map((m) => ({ from: m.senderName, body: m.body, tone: "person" as const })));
     });
+    const told = await db.crierEvent.findMany({ where: { repo: { realmId: this.realmId }, at: { gt: BigInt(now - CONFIG.crierWindowMs) } }, include: { repo: { select: { name: true } } }, orderBy: { at: "asc" }, take: 5000 });
+    const news: CrierEvent[] = told.flatMap((e) => ((CRIER_KINDS as readonly string[]).includes(e.kind) ? [{ repo: e.repo.name, kind: e.kind as CrierKind, at: Number(e.at) }] : []));
+    this.runtime.command((sim) => sim.loadCrier(news));
     await this.publishProposals(true);
   }
 
@@ -374,9 +383,11 @@ export class RealmHost {
     const before = this.ghosts.get(repo.id) ?? EMPTY_GHOSTS;
     const xp = this.stage(opts.work ?? []);
     const snap = this.snapshotWrite(repo.id, { ghosts: next });
+    const told = changes ? ghostNews(repo.name, changes, this.now()) : [];
     if (next !== before || xp.awards.length || snap)
       await this.deps.db.$transaction(async (tx) => {
         if (next !== before) await writeGhosts(tx, repo.id, before, next);
+        await writeNews(tx, repo.id, told, this.now());
         await xp.ops(tx);
         if (snap) await tx.cryptSnapshot.upsert(snap.args);
       });
@@ -426,9 +437,11 @@ export class RealmHost {
     const before = this.gremlins.get(repo.id) ?? EMPTY_GREMLINS;
     const xp = this.stage(opts.work ?? []);
     const snap = this.snapshotWrite(repo.id, { gremlins: next });
+    const told = changes ? gremlinNews(repo.name, changes, this.now()) : [];
     if (next !== before || xp.awards.length || snap)
       await this.deps.db.$transaction(async (tx) => {
         if (next !== before) await writeIssues(tx, repo.id, before, next);
+        await writeNews(tx, repo.id, told, this.now());
         await xp.ops(tx);
         if (snap) await tx.cryptSnapshot.upsert(snap.args);
       });
@@ -487,6 +500,7 @@ export class RealmHost {
     await this.deps.db.$transaction(async (tx) => {
       await writePulls(tx, repo.id, before, res.state);
       if (nextFacts !== facts) await writeCreatures(tx, repo.id, nextFacts);
+      await writeNews(tx, repo.id, lichNews(repo.name, res.changes, this.now()), this.now());
       await xp.ops(tx);
       if (trophies.length) await tx.trophy.createMany({ data: trophies.map((t) => ({ realmId: this.realmId, ...t })) });
       if (snap) await tx.cryptSnapshot.upsert(snap.args);
@@ -1012,9 +1026,19 @@ export class RealmHost {
     this.runtime.command((sim) => sim.notify(playerId, { kind: "keeper:list", repo: repo.name, people }));
   }
 
+  private prunedNewsAt = 0;
+
+  /** The Town_Crier's news is forgotten after two days (checked once an hour). */
+  private async pruneNews(): Promise<void> {
+    if (this.now() - this.prunedNewsAt < 3_600_000) return;
+    this.prunedNewsAt = this.now();
+    await this.deps.db.crierEvent.deleteMany({ where: { repo: { realmId: this.realmId }, at: { lt: BigInt(this.now() - 2 * CONFIG.crierWindowMs) } } });
+  }
+
   /** Claims expire after 30 minutes without activity (Requirement 10.1). */
   expire(): Promise<void> {
     return this.queue.run(async () => {
+      await this.pruneNews();
       for (const repo of this.repos.values()) {
         // A review that stayed out too long: time alone brings a Headless_Horseman.
         this.showCreatures(repo);
@@ -1307,6 +1331,12 @@ export function pullFactOf(p: GhPull, markedReady = false): PullFactEvent {
 
 export async function writeCreatures(tx: Tx, repoId: number, facts: CreatureFacts): Promise<void> {
   await tx.repo.update({ where: { id: repoId }, data: { creatureFacts: facts as unknown as Prisma.InputJsonObject } });
+}
+
+/** The Town_Crier's news of one change (Requirement 46), with the change itself. Old news isn't kept. */
+export async function writeNews(tx: Tx, repoId: number, events: readonly CrierEvent[], now: number): Promise<void> {
+  const fresh = events.filter((e) => e.at > now - 2 * CONFIG.crierWindowMs);
+  if (fresh.length) await tx.crierEvent.createMany({ data: fresh.map((e) => ({ repoId, kind: e.kind, at: BigInt(e.at) })) });
 }
 
 export async function writeGhosts(tx: Tx, repoId: number, before: GhostState, after: GhostState): Promise<void> {

@@ -219,6 +219,8 @@ function runZone(game: Game, z: Zone): void {
       game.act({ type: "sit", zoneId: z.id });
       break;
     case "crier":
+      ui().set({ panel: { kind: "crier" } });
+      break;
     case "notice":
       ui().set({ panel: { kind: "notices" } });
       break;

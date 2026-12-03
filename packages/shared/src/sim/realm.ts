@@ -1,8 +1,9 @@
 import { canEnter, canSeeGuild, canSeeLeaderboard, canSetKeeper, guildIsPublic, warRoomsOf, type AccessFacts, type AccessTarget } from "../access.ts";
 import { CONFIG } from "../config.ts";
-import { DEMO_ALLIANCES, DEMO_CREATURES, demoBusyUntil, GHOSTS, ISSUES, LINT, PRS, RESIDENTS, SCRIPTED_GHOST, type DemoGhost, type DemoIssue, type DemoPerson } from "../demo/data.ts";
+import { DEMO_ALLIANCES, DEMO_CREATURES, DEMO_CRIER, DEMO_NOW, demoBusyUntil, GHOSTS, ISSUES, LINT, PRS, RESIDENTS, SCRIPTED_GHOST, type DemoGhost, type DemoIssue, type DemoPerson } from "../demo/data.ts";
 import { checkProposal, pairTaken, warRoomPool, type WorldAlliance } from "../domain/alliance.ts";
 import { applyTestRun, claimGhost, EMPTY_GHOSTS, releaseGhost, type GhostChanges, type GhostRec, type GhostState } from "../domain/ghosts.ts";
+import { digest, ghostNews, gremlinNews, inCrierWindow, lichNews, type CrierEvent } from "../domain/crier.ts";
 import { NO_CREATURES, type Creatures } from "../domain/creatures.ts";
 import { forestCreatures, openPool } from "../domain/forest.ts";
 import type { GremlinChanges, IssueRec } from "../domain/gremlins.ts";
@@ -23,7 +24,7 @@ import { generateTavernLayout } from "../layout/tavern.ts";
 import { generateWarRoomLayout } from "../layout/warroom.ts";
 import { moveCircle, MOVE, type WalkGrid } from "../physics/movement.ts";
 import { findPath } from "../physics/path.ts";
-import type { AllianceProposal, AreaCreatures, AreaSnapshot, BridgeAction, BridgePermission, Card, ChatLine, ClientAction, Counts, Directory, DirectoryPerson, DirectoryWarRoom, Hunt, InputMsg, KeeperInfo, KeeperView, Leaderboard, MapCounts, MapPlace, MapRoom, MapView, MeetSpots, Notice, Notify, PoolItem, PortalHealth, Request, ResponseOf, SpotRef, SummonTarget, WarRoomInfo } from "../protocol.ts";
+import type { AllianceProposal, AreaCreatures, AreaSnapshot, BridgeAction, BridgePermission, Card, ChatLine, ClientAction, Counts, Directory, DirectoryPerson, DirectoryWarRoom, GuildDigest, Hunt, InputMsg, KeeperInfo, KeeperView, Leaderboard, MapCounts, MapPlace, MapRoom, MapView, MeetSpots, Notice, Notify, PoolItem, PortalHealth, Request, ResponseOf, SpotRef, SummonTarget, WarRoomInfo } from "../protocol.ts";
 import type { AreaLayout, AreaRef, ClassName, RoomInfo, Zone } from "../types.ts";
 import { FamiliarBrain } from "./familiar.ts";
 import { runDemoStep } from "./script.ts";
@@ -163,6 +164,8 @@ export interface RealmSimOptions {
 }
 
 const LICH_AREA = "crypt:hollowmere-web";
+/** Most news kept in memory. */
+const CRIER_KEPT = 5000;
 /** How often voice pairs and volumes are recomputed (seconds). */
 const VOICE_INTERVAL = 0.25;
 
@@ -301,6 +304,8 @@ export class RealmSim {
     }
     const pr = PRS[0]!;
     this.lich = { id: `lich:${pr.repo}#${pr.number}`, kind: "lich", x: 0, y: 0, repo: pr.repo, pr: pr.number, title: pr.title, hp: pr.failing.length, maxHp: 6, failing: [...pr.failing] };
+    const now = this.crierNow();
+    this.crierNews = DEMO_CRIER.map((e) => ({ repo: e.repo, kind: e.kind, at: now - e.hoursAgo * 3_600_000 }));
     for (const [repo, c] of Object.entries(DEMO_CREATURES)) this.setRepoCreatures(repo, c, { quiet: true });
     this.vaultOpen = false;
     for (const p of this.players.values()) p.claimed.clear();
@@ -1493,6 +1498,7 @@ export class RealmSim {
    * them. Plays the rise and banish effects for `changes` and updates Claims.
    */
   setRepoGhosts(repo: string, recs: GhostRec[], changes?: Pick<GhostChanges, "risen" | "banished">, by?: string): void {
+    if (changes) this.recordNews(ghostNews(repo, changes, this.crierNow()));
     const areaId = `crypt:${repo}`;
     const keep = new Set<string>();
     for (const r of recs) {
@@ -1605,6 +1611,7 @@ export class RealmSim {
 
   /** Host command: a repository's open issues are now exactly `open` (Requirement 7.1). */
   setRepoIssues(repo: string, open: IssueRec[], changes?: GremlinChanges, closers?: Map<number, string>): void {
+    if (changes) this.recordNews(gremlinNews(repo, changes, this.crierNow()));
     const areaId = `crypt:${repo}`;
     const before = new Map([...this.issues].filter(([, i]) => i.repo === repo));
     for (const k of before.keys()) this.issues.delete(k);
@@ -1636,6 +1643,7 @@ export class RealmSim {
 
   /** Host command: a repository's active Merge_Liches (Requirement 8). */
   setRepoLiches(repo: string, active: PrRec[], changes?: LichChanges): void {
+    if (changes) this.recordNews(lichNews(repo, changes, this.crierNow()));
     const areaId = `crypt:${repo}`;
     const keep = new Set<string>();
     for (const pr of active) {
@@ -1670,6 +1678,41 @@ export class RealmSim {
     }
     for (const pr of changes?.dismissed ?? []) for (const p of readers) this.notify(p.id, { kind: "toast", text: `PR #${pr.number} was closed. Its Merge Lich fades away.`, icon: "lich" });
     this.broadcastCounts();
+  }
+
+  /* ================= Town_Crier (Requirement 46) ================= */
+
+  /** News of the last day: repositories, kinds, and times, never people. The host persists its own copy. */
+  private crierNews: CrierEvent[] = [];
+
+  /** The time news is dated by: the host's clock, or the demo's fixed day without one. */
+  private crierNow(): number {
+    return this.clock?.() ?? DEMO_NOW + this.time * 1000;
+  }
+
+  /** Host command: the stored news (on load). */
+  loadCrier(events: readonly CrierEvent[]): void {
+    this.crierNews = [...events];
+  }
+
+  private recordNews(events: readonly CrierEvent[]): void {
+    if (events.length === 0) return;
+    const now = this.crierNow();
+    this.crierNews = [...this.crierNews, ...events].filter((e) => inCrierWindow(e.at, now, CONFIG.crierWindowMs)).slice(-CRIER_KEPT);
+  }
+
+  /** Each Guild's digest for one viewer: Guilds they can see, over the repositories they can read. */
+  private crier(p: SimPlayer): GuildDigest[] {
+    const facts = this.facts(p);
+    const now = this.crierNow();
+    return this.world.guilds
+      .filter((g) => canSeeGuild(facts, g.id))
+      .flatMap((g) => {
+        const repos = this.portalRepos(g).filter((r) => this.canRead(p, r));
+        if (repos.length === 0) return [];
+        return [{ guildId: g.id, guildName: g.name, color: g.color, mine: p.guilds.includes(g.id), digest: digest({ events: this.crierNews, repos, creatures: (r) => this.creaturesOf(r), now, windowMs: CONFIG.crierWindowMs }) }];
+      })
+      .sort((a, b) => Number(b.guildId === p.guild) - Number(a.guildId === p.guild) || Number(b.mine) - Number(a.mine) || a.guildName.localeCompare(b.guildName));
   }
 
   /* ================= Creatures (Requirement 43) ================= */
@@ -2465,6 +2508,7 @@ export class RealmSim {
       if (author) this.award(author, CONFIG.XP_PER_DAMAGE * passedNow, `${passedNow} damage to the Merge Lich`);
     }
     if (lich.hp === 0) {
+      this.recordNews([{ repo: lich.repo, kind: "lich-defeated", at: this.crierNow() }]);
       this.areas.get(LICH_AREA)?.entities.delete(lich.id);
       this.vaultOpen = true;
       const a = this.areas.get(LICH_AREA);
@@ -2481,6 +2525,7 @@ export class RealmSim {
 
   summonLich(): LichEntity {
     const pr = PRS[0]!;
+    this.recordNews([{ repo: pr.repo, kind: "lich-summoned", at: this.crierNow() }]);
     const number = this.lich ? this.lich.pr : pr.number + 3;
     const failing = [...pr.failing, "src/routes/checkout.test.tsx > checkout > keeps the cart after midnight", "tests/haunted-checkout.spec.ts > haunted checkout > pays in silver"];
     const a = this.area(LICH_AREA);
@@ -2873,6 +2918,8 @@ export class RealmSim {
         return this.mapView(p) as ResponseOf[K];
       case "keeper":
         return this.keeperView(p, (req as Extract<Request, { kind: "keeper" }>).place) as ResponseOf[K];
+      case "crier":
+        return this.crier(p) as ResponseOf[K];
       case "spots":
         return this.meetSpots(p, (req as Extract<Request, { kind: "spots" }>).repo) as ResponseOf[K];
       case "card":

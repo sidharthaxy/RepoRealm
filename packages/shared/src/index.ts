@@ -22,6 +22,7 @@ export { applyTestRun, applyFileDeleted, claimGhost, releaseGhost, expireClaims,
 export { applyIssueEvent, claimIssue, releaseIssue, expireIssueClaims, openIssues, roomHintOf, EMPTY_GREMLINS, type IssueRec, type IssueEvent, type IssueMilestone, type GremlinState, type GremlinChanges } from "./domain/gremlins.ts";
 export { applyPrEvent, applyPrRun, applyCheckSuite, activeLiches, acceptsPrRuns, EMPTY_LICHES, type PrRec, type PrEvent, type PrRunEvent, type CheckSuiteEvent, type LichState, type LichChanges, type LichStatus } from "./domain/lich.ts";
 export { applyPullFact, applyReview, applySuite, creaturesAt, DEPENDENCY_BOTS, EMPTY_CREATURES, NO_CREATURES, type CreatureFacts, type Creatures, type PullCreature, type PullFact, type PullFactEvent, type ReviewEvent, type SuiteEvent, type SuiteFact } from "./domain/creatures.ts";
+export { CRIER_KINDS, digest, ghostNews, gremlinNews, inCrierWindow, lichNews, quietDigest, type CrierEvent, type CrierKind, type Digest } from "./domain/crier.ts";
 export { awardFor, recordAwards, totals, levelOf, LEVEL_XP, EMPTY_LEDGER, type FinishedWork, type XpAward, type Ledger } from "./domain/progress.ts";
 export { applyGreenPush, busiestRoom, lootChestId, rankLeaderboard, EMPTY_LOOT, type LootGrant, type LootState, type GreenPushEvent, type LeaderboardEntry } from "./domain/loot.ts";
 export { ALLIANCE_PROPOSAL_MS, checkProposal, pairTaken, proposalOpen, warRoomPool, type ProposalFacts, type WarRoomPoolFacts, type WorldAlliance } from "./domain/alliance.ts";
