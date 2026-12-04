@@ -317,3 +317,23 @@ img,
     animation: none;
   }
 }
+
+/* Voice is live (Requirement 63): a soft green ring breathing around the microphone. */
+@keyframes voice-live {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(120 230 140 / 0.75);
+  }
+  50% {
+    box-shadow: 0 0 0 7px rgb(120 230 140 / 0);
+  }
+}
+.voice-live {
+  animation: voice-live 1.6s steps(8) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .voice-live {
+    animation: none;
+    box-shadow: 0 0 0 3px rgb(120 230 140 / 0.8);
+  }
+}

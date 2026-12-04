@@ -15,7 +15,7 @@ import { tabKey } from "./mapModel.ts";
 import { isDrag, wheelAction } from "./viewControls.ts";
 import { Tour } from "./Tour.tsx";
 import { StreamOffer, StreamWindow } from "./Stream.tsx";
-import { voiceKey } from "./Voice.tsx";
+import { VoiceBanner, voiceKey } from "./Voice.tsx";
 import { DiffWindow, FilePanel } from "./Diff.tsx";
 import { BountyPanel, CardPanel, ChatPanel, EmotePanel, EncounterPrompt, InspectPanel, PermissionPrompt, SettingsPanel } from "./Panels.tsx";
 
@@ -284,6 +284,7 @@ export function WorldView() {
           <ChatPanel />
           <ActionBar />
           <Tour />
+          <VoiceBanner />
           <AreaBanner />
           <HistoryPanel />
           {panel?.kind === "inspect" && <InspectPanel id={panel.id} />}

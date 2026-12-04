@@ -43,7 +43,7 @@ export function VoiceButton() {
         onClick={voiceKey}
         aria-pressed={on ? !silent : false}
         aria-label={label}
-        className={`btn ${on && !silent ? "btn-spirit" : "btn-wood"} flex h-auto flex-col items-center !px-1 py-1`}
+        className={`btn ${on && !silent ? "btn-spirit voice-live" : "btn-wood"} flex h-auto flex-col items-center !px-1 py-1`}
         style={{ width: "calc(22 * var(--px))" }}
       >
         <span className="flex flex-col items-center gap-1">
@@ -127,5 +127,58 @@ export function VoiceSettings() {
         )}
       </div>
     </>
+  );
+}
+
+/**
+ * A banner when voice turns on or off (Requirement 63), so nobody wonders whether the
+ * microphone is live. It says who can hear and how to mute; it goes after a few seconds.
+ */
+export function VoiceBanner() {
+  const v = useUi((s) => s.voice);
+  const [shown, setShown] = useState<"on" | "off" | null>(null);
+  const [was, setWas] = useState(v.status);
+  useEffect(() => {
+    if (v.status === was) return;
+    setWas(v.status);
+    if (v.status === "on" || (was === "on" && v.status === "off")) {
+      setShown(v.status === "on" ? "on" : "off");
+      const t = window.setTimeout(() => setShown(null), v.status === "on" ? 4500 : 2500);
+      return () => window.clearTimeout(t);
+    }
+  }, [v.status, was]);
+  if (!shown) return null;
+  const near = v.peers.length;
+  return (
+    <div className="toast-in pointer-events-none absolute left-1/2 top-[24%] flex -translate-x-1/2 items-center gap-3 border-[3px] border-ink bg-ink/85 px-4 py-2 shadow-[0_0_0_2px_#1a1220]" role="status">
+      <span className={shown === "on" ? "voice-live inline-flex rounded-full p-1" : "inline-flex p-1"}>
+        <Icon name={shown === "on" ? "mic" : "mic-off"} size={30} />
+      </span>
+      <span>
+        <span className="ink-text block text-[17px] font-bold text-glint">{shown === "on" ? "Voice is on" : "You left voice"}</span>
+        <span className="ink-text-sm block text-[13px] text-parch-300">
+          {shown === "on" ? (near ? `${near} ${near === 1 ? "person" : "people"} near you can hear you. V mutes.` : "Walk up to someone, or sit at their Table, to talk. V mutes.") : "Your microphone is off."}
+        </span>
+      </span>
+    </div>
+  );
+}
+
+/** "Talk" on someone's card: join voice to talk with the people near you; in the demo, say why there is none. */
+export function TalkButton() {
+  const v = useUi((s) => s.voice);
+  const allowed = useVoiceAllowed();
+  if (allowed && v.status === "on") return <Btn disabled>In voice</Btn>;
+  return (
+    <Btn
+      tone="spirit"
+      onClick={() => {
+        if (allowed) void voice.join();
+        else useUi.getState().toast("Voice is for signed-in teammates. In the demo, chat with Enter instead.", "chat");
+      }}
+      title="Talk out loud with the people near you"
+    >
+      {v.status === "joining" ? "Joining…" : "Talk (voice)"}
+    </Btn>
   );
 }

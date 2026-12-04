@@ -471,3 +471,17 @@ accident.
    the steps without them.
 3. It SHALL start by itself the first time someone enters a world, never again unless asked, and Settings SHALL offer
    "Take the tour". It SHALL never block the game, add a shortcut, or move when motion is reduced.
+
+### Requirement 63: Talk to someone
+
+**User Story:** As a signed-in player, I want E next to a teammate to start talking, and to see clearly that I'm heard.
+
+#### Acceptance Criteria
+
+1. Next to a signed-in Player, when voice is allowed and off, E SHALL say "Talk to … (voice)" and join proximity voice
+   (Requirement 25); otherwise E SHALL open their card. Tavern residents still talk.
+2. Every person's card SHALL have "Talk (voice)". For a Guest or offline it SHALL say that voice is for signed-in
+   teammates and point to chat.
+3. When voice turns on, a banner SHALL say so and how many people near can hear; the microphone button SHALL breathe with
+   a green ring while it is live (still when motion is reduced). Leaving voice SHALL say so briefly.
+4. Voice SHALL need no new keys: public STUN, and TURN only through the existing optional `TURN_URLS`/`TURN_SECRET`.
