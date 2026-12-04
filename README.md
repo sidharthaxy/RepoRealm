@@ -10,6 +10,8 @@ Your GitHub organization, turned into a haunted pixel-art world. Failing tests r
 
 **Live demo:** [https://repo-realm.vercel.app](https://repo-realm.vercel.app): click **Enter as Guest** for the Demo Realm, which runs entirely in your browser. **The full version is self-hosted:** a company runs the RepoRealm server on its own infrastructure, connects its GitHub organization with a read-only GitHub App, and adapts it to its needs (sign-in with GitHub or Google, its real repositories, voice, Kiro). The video shows the full version on a real GitHub organization; [run it locally](#-run-it-locally) or see [docs/deploy.md](docs/deploy.md) to host it.
 
+**Built by Dhrutinandan and Sidhartha.** The story behind it, with screenshots: [docs/blog/reporealm-medium.md](docs/blog/reporealm-medium.md).
+
 ![The Haunted Tavern at night: candles lit, the hearth burning, people at the feast table, chat on the left](docs/screenshots/tavern-night.png)
 
 <table>
@@ -29,7 +31,7 @@ Your GitHub organization, turned into a haunted pixel-art world. Failing tests r
 
 ## Contents
 
-[The story](#-the-story) · [The pitch](#-the-pitch) · [How it differs](#-how-it-differs) · [Feature tour](#-feature-tour) · [Principles](#-principles-and-how-the-code-keeps-them) · [Tech stack](#-tech-stack) · [Run it locally](#-run-it-locally) · [CLI, Kiro and MCP](#-the-rr-cli-kiro-and-mcp) · [Testing](#-testing-and-the-16-correctness-properties) · [Built with Kiro](#-built-with-kiro) · [Status](#-status-and-roadmap) · [Licenses](#-licenses-and-credits)
+[The story](#-the-story) · [The pitch](#-the-pitch) · [How it differs](#-how-it-differs) · [Feature tour](#-feature-tour) · [Principles](#-principles-and-how-the-code-keeps-them) · [Tech stack](#-tech-stack) · [Run it locally](#-run-it-locally) · [Kiro and MCP](#-kiro-mcp-and-the-optional-rr-cli) · [Testing](#-testing-and-the-16-correctness-properties) · [Built with Kiro](#-built-with-kiro) · [Status](#-status) · [Team, licenses, and credits](#-team-licenses-and-credits)
 
 ---
 
@@ -162,7 +164,13 @@ Every place sits in ground that fits it: grass around the Forest, cobbles and pu
 | **Mummy** | An open Dependabot or Renovate pull request | It merges or closes |
 | **Banshee** (green fog, tense music) | The latest check suite on the default branch failed | A later one succeeds |
 
-The last three are warnings, not fights: they stand in their own Crypt's Lobby with a sign naming the pull request (or "main is red"), **E** opens the pull request on GitHub, nobody gets XP, and each Player only sees them for repositories they can read. In the Guild Hall, walk up to a Portal to see what waits inside. At most one Horseman rides in a Hall and three creatures stand in a Room; the Realm Map counts them all. The crypt's Keeper hears about a new Horseman or Banshee when online. The map's **Bestiary** tab says what everything means.
+The last three are warnings, not fights: they stand in their own Crypt's Lobby with a sign naming the pull request (or "main is red"), **E** or a click opens the pull request on GitHub, nobody gets XP, and each Player only sees them for repositories they can read. In the Guild Hall, walk up to a Portal to see what waits inside. At most one Horseman rides in a Hall and three creatures stand in a Room; the Realm Map counts them all. The crypt's Keeper hears about a new Horseman or Banshee when online. The map's **Bestiary** tab says what everything means.
+
+**Click a creature to open what it stands for** on GitHub, in a new tab: a Gremlin its issue, the Merge Lich, a Horseman, or a Mummy its pull request (a list when one stands for several), the Banshee the repository's Actions. The cursor turns into a hand over anything clickable. This is for signed-in Players; the Demo Realm's repositories aren't real, so there a click walks you up to the creature instead.
+
+**Creatures feel alive:** Gremlins, Ghosts, Mummies, the Banshee, and the Lich wander a little around their spot, stop for a few seconds, and set off again; only the drawing moves, so each stays in its Room by its sign. A claimed creature stands still. The Haunted Forest's creatures walk and rest on their own beat. Spookiness **Low** keeps everything still.
+
+**The Haunted Forest** fills itself from GitHub: an open issue labelled `good first issue` or `help wanted` in one of the team's repositories becomes a creature there (`size:S`, `size:M`, or `size:L` sets its size), and so does an unclaimed Ghost. Closing the issue or removing the label sends it away. Press **E** next to one to claim it, or open the Bounty Board (**B**) and **Roll the Dice**.
 
 Haunted Rooms dim by up to 85 %, turn green, and fill with fog, and their torches go out. XP comes only from finished work: a claimed Ghost banished (25), Lich damage (15 per point, to the commit author), a Gremlin's issue closed (40), and opening a loot chest (5).
 
@@ -174,7 +182,7 @@ Haunted Rooms dim by up to 85 %, turn green, and fill with fog, and their torche
 - **Guides:** a **Will-o'-Wisp** floats ahead of you to what you claimed or to whoever's Join Card you accepted. Portals glow **green** for a clean Crypt and **purple** for a haunted one. The **Town Crier** by the Tavern's notice board and a **Scarecrow** by each Forest's Bounty Board are the faces of those boards. **Spookiness** in Settings (Low, Normal, Max) scales fog, bats, moonlight, and flicker; Low is the default when your browser asks for reduced motion.
 - **Town Crier:** the witch by the Tavern's notice board reads each Guild's last 24 hours: Ghosts risen and banished, Gremlins in and out, Liches summoned and defeated, and the creatures there now. Counts only, never names, over the repos you can read. An agent can pin a morning summary with the MCP tool `post_notice`.
 - **High-fives:** two people standing next to each other who both press **4** within 3 seconds get a joint high-five. **Q** opens the emotes (wave, cheer, dance, high-five) and the **Signal Flare**, which lets your Guild teleport to your side.
-- **Chat** (**Enter**): one channel per Crypt Room, Hall, Tavern, and Table, the last 50 messages on entry. A Guildmaster can add the Guild's Slack link to the Hall.
+- **Chat** (**Enter**): one channel per Crypt Room, Hall, Tavern, and Table, the last 50 messages on entry. **Expand** opens a large chat window (the last 60 messages); **Esc** shrinks it back. A Guildmaster can add the Guild's Slack link to the Hall.
 - **Getting together:** **Ask to join** someone from the Realm Map or their card (nothing moves until they accept), or **Call a Meet** at a Tavern Table, a Crypt Room, or a War Room for up to 8 people. Invites, flares, knocks, joins, and Meets all arrive as one **Join Card**: **Y** to accept, **N** for not now. GitHub access is checked again when a card is accepted.
 - **Sealed Chamber:** focus mode from Settings. No encounters, cards, or flares reach you. The Almanac can seal you automatically during "Focus time" events.
 - **Keepers:** every Crypt has at most one **Keeper**, the person to ask about it, shown on its Portal's signpost, the Lobby's plaque, and the Realm Map. The default is the first `*` user in CODEOWNERS who is in the Realm and can read the repo, else a team maintainer; a Guildmaster or an organization owner can change it. **Ask the Keeper** sends a Join Card. A Portal you can't read says only "Private repository" and whom to ask. A Keeper gets no extra access.
@@ -293,7 +301,7 @@ TypeScript everywhere (`strict`, ES modules) in a pnpm workspace with five packa
 
 ### Tooling
 
-TypeScript 7.0.2, Vitest 5.1.2, fast-check 4.11.0, Playwright 1.65.1, oxlint 1.96.0 (typescript-eslint doesn't support TypeScript 7 yet), pnpm 12.23.0. Hosting plan: Vercel (client), Render (server, `render.yaml`), and Neon (database).
+TypeScript 7.0.2, Vitest 5.1.2, fast-check 4.11.0, Playwright 1.65.1, oxlint 1.96.0 (typescript-eslint doesn't support TypeScript 7 yet), pnpm 12.23.0. Hosting: self-hosted. The client is a static site (the public guest demo runs on Vercel). The server needs a long-running Node process with WebSockets (any VM or container host; `render.yaml` sets up Render) and PostgreSQL (Neon works).
 
 ### Architecture
 
@@ -384,7 +392,7 @@ packages/
 
 ## 🕯️ Run it locally
 
-**To use RepoRealm for your company, you don't run anything:** deploy it once from web dashboards with [docs/deploy.md](docs/deploy.md) (Vercel, Render, Neon, and a GitHub App made from the server's `/setup` page), then everyone just opens the link. This section is for working on RepoRealm itself.
+**For a company:** RepoRealm is self-hosted. Run the server on your own infrastructure (a machine with Node and PostgreSQL that GitHub can reach) and serve the client; [docs/deploy.md](docs/deploy.md) walks through one way, with Vercel, Render, Neon, and a GitHub App made from the server's `/setup` page. After that, people only open the link and sign in. This section is for running RepoRealm on your own machine.
 
 You need Node 20+ and pnpm (`corepack enable pnpm`).
 
@@ -399,7 +407,7 @@ Open http://localhost:5173 and choose **Enter as Guest** (or go straight to http
 
 ### The full stack, with a pretend GitHub org
 
-This needs PostgreSQL 16+ binaries on your PATH (macOS: `brew install postgresql@18`).
+This needs a PostgreSQL database: either PostgreSQL 16+ binaries on your PATH for `scripts/dev-db.sh` (macOS: `brew install postgresql@18`), or a free [Neon](https://neon.tech) branch, with its pooled and direct URLs as `DATABASE_URL` and `DIRECT_URL` in `packages/server/.env` (then skip `dev-db.sh`).
 
 ```bash
 sh scripts/dev-db.sh start                        # a private Postgres on port 5433 (reporealm, reporealm_test)
@@ -419,6 +427,18 @@ The example `.env` sets `GITHUB_FIXTURE=1`, so **Sign in with GitHub** signs you
 | **Google Calendar in the Almanac** | Create a Google OAuth client (Web) with the Calendar API enabled and `http://localhost:5173` as an authorised origin, then set `VITE_GOOGLE_CLIENT_ID` in `packages/client/.env.local` (see `packages/client/.env.example`). Without it, the Almanac shows the demo calendar. |
 | **Sign in with Google** | Create a Google OAuth client (Web) with `<SERVER_URL>/auth/google/callback` as a redirect URI and set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `packages/server/.env`. Or set `GOOGLE_FIXTURE=1` to sign in as a pretend Google account, Rosa Vale (`rosa@hollowmere.test`); add that email (or `@hollowmere.test`) in the Portal first, or she is turned away. |
 | **Voice across networks** | Public STUN works on most home networks. For a TURN relay, set `TURN_URLS` and `TURN_SECRET` in `packages/server/.env`. |
+
+### Share a local run with teammates
+
+To try the full version together without hosting it, run everything on one laptop and share it through a single tunnel. The client's dev server passes the server's paths (`/api`, `/auth`, `/socket.io`, `/mcp`, `/webhooks`, `/setup`, `/healthz`) on to `localhost:8787`, so one address is enough.
+
+1. Run `pnpm dev`. In VS Code, open **Ports** → **Forward a Port** → `5173`, then right-click it → **Port Visibility** → **Public**. Copy the address (`https://…-5173.….devtunnels.ms`); call it TUNNEL.
+2. Set `VITE_SERVER_URL=TUNNEL` in `packages/client/.env.local`, and `SERVER_URL=TUNNEL` and `CLIENT_ORIGIN=TUNNEL,http://localhost:5173` in `packages/server/.env`. Restart `pnpm dev`.
+3. Create the GitHub App after step 2 (`pnpm --filter @reporealm/server setup:github-app --org <org>`), or add `TUNNEL/auth/github/callback` to an existing App's callback URLs. Install it on the organization.
+4. Run `pnpm dev:server` and `pnpm --filter @reporealm/server webhooks`.
+5. Everyone, you included, opens TUNNEL and signs in with GitHub. Someone who has their own realm too picks the company's realm on the title screen.
+
+Voice connects people directly (public STUN), so a strict office network may need a TURN relay (`TURN_URLS`, `TURN_SECRET`).
 
 ---
 
@@ -553,25 +573,19 @@ The first version was built spec-first in Kiro. `.kiro/specs/repo-realm/` holds 
 
 ---
 
-## 🧭 Status and roadmap
+## 🧭 Status
 
-**Built and tested locally** against the fixture GitHub org and a local Postgres: the diorama client and Sprite Forge, the multiplayer server and `RealmSim`, GitHub sign-in and sync, Ghosts, Gremlins, the Merge Lich, spike traps, XP, the social layer, Familiars over ACP (interactive and headless), the MCP server, Terminal Streams, Diff View, History Replay, War Rooms, loot, the leaderboard, voice, music, and the Almanac. From v2, checked in the offline Demo Realm and by unit tests (its database tests haven't run yet): the Realm Map, Join Cards and Meets, Keepers, the Headless Horseman, Mummy, and Banshee, Spookiness, the Town Crier, and companies with projects, teams, and invites.
+**Everything in this README is built and tested.** About 1,000 Vitest tests cover the simulation, the server, the client logic, the CLI, and the MCP server, including the 22 fast-check correctness properties; the database tests run against a Neon test branch.
 
-**Still to do** (Layer 6 in `.kiro/specs/repo-realm/tasks.md`):
+**Checked live on a real GitHub organization**, with two people on separate laptops: GitHub sign-in, the company Portal (projects, teams, Raven invites), the organization's repositories with their issues and pull requests in the world, GitHub webhooks forwarded to the server, and Room voice between the two. The guest Demo Realm is live at [repo-realm.vercel.app](https://repo-realm.vercel.app).
 
-- [ ] A real GitHub App and test organization, and a live check of sign-in, sync, webhooks, and `rr` against it
-- [ ] A live Familiar run on the test organization
-- [ ] A Google OAuth client for the Almanac's Google Calendar sync
-- [ ] A TURN relay for voice across networks
-- [ ] Deploy: Vercel (client), Render (server), Neon (database), plus the guest link and production setup in this README
-- [ ] The demo video (under 3 minutes) and the final Devpost submission
-- [ ] v2: run its four migrations and the database tests ([docs/testing-guide.md](docs/testing-guide.md)); try the agents, Power, hooks, and Crew job in real Kiro
-
-**Later, not in this entry:** a shared Hall per project, turning a synced GitHub team into a RepoRealm one, several GitHub organizations in one company, and sign-in for people without GitHub ([proposal](docs/proposals/company-hierarchy.md)).
+**Ideas beyond this entry:** a shared Hall per project, turning a synced GitHub team into a RepoRealm one, and several GitHub organizations in one company ([proposal](docs/proposals/company-hierarchy.md)).
 
 ---
 
-## 📜 Licenses and credits
+## 📜 Team, licenses, and credits
+
+- **Team:** Dhrutinandan and Sidhartha.
 
 - **Code:** MIT, see [LICENSE](LICENSE).
 - **Art:** every tile, sprite, icon, and UI frame is generated by the Sprite Forge and covered by the MIT license. Sound effects are synthesized in code.
@@ -579,4 +593,4 @@ The first version was built spec-first in Kiro. `.kiro/specs/repo-realm/` holds 
 - **Fonts:** Pixelify Sans (Stefie Justprince) and Silkscreen (Jason Kottke), both SIL Open Font License 1.1.
 - **Kiro:** the Familiar is a code-drawn homage to the Kiro ghost. Kiro and the Kiro ghost mark are trademarks of their owner, used only to refer to Kiro in this hackathon entry, and aren't covered by the MIT license.
 
-**Screenshots** in `docs/screenshots/` come from the guest Demo Realm, taken with headless Chrome by `scripts/screenshots.mjs`. With `pnpm dev` (and `pnpm dev:server`) running, `node scripts/screenshots.mjs` retakes them all and `--only <name>` saves just one.
+**Screenshots** in `docs/screenshots/` and `docs/blog/img/` come from the guest Demo Realm, taken with a headless Chromium browser (`scripts/screenshots.mjs` retakes the ones in `docs/screenshots/`). With `pnpm dev` (and `pnpm dev:server`) running, `node scripts/screenshots.mjs` retakes them all and `--only <name>` saves just one.

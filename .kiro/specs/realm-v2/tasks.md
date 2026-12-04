@@ -216,6 +216,7 @@ Starts when development is done, and no later than 4 Dec, 2 PM IST. The env chec
 - [x] 5.20 `[Claude]` Creatures feel alive: Gremlins, Ghosts, Mummies, the Banshee, and the Lich wander near their spot and stop for a while (drawing only; still on Spookiness Low, while claimed, or replaying); Forest creatures walk and rest on their own beat [P0]
 - [x] 5.21 `[Claude]` Fix: the Will-o'-wisp sprite is forgotten when an Area is cleared, so travelling while a wisp leads no longer crashes the renderer [P0]
 - [x] 5.22 `[Claude]` Medium blog post with nine screenshots of the Demo Realm: `docs/blog/` [P0]
+- [x] 5.23 `[Claude]` README brought up to date with no to-do lists: self-hosted wording, clickable and wandering creatures, Forest labels, chat Expand, sharing a local run through one tunnel, Neon instead of local Postgres, a Status section of what is built and checked live, the team [P0]
 
 ## Notes
 
