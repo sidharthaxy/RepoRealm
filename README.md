@@ -184,7 +184,7 @@ Haunted Rooms dim by up to 85 %, turn green, and fill with fog, and their torche
 - **Sign in with Google** for people who don't use GitHub (designers, PMs, QA). Only people the company lets in can: an admin adds emails or the company's whole domain (`@yourcompany.com`, never `@gmail.com`), a project manager adds emails for their own teams, and an invite link works too. Everyone else is turned away and nothing is stored about them. They land in the team their entry names and get the Tavern, Halls, chat, Meets, and the Almanac. They never read code, because GitHub grants a Google account nothing. No passwords are stored.
 - **Name boards:** every door and Portal has its name painted on a wooden board above the lintel, so names never float over each other.
 - **Foyers and Alliances:** visit another Guild's Foyer from the Realm Map (**Tab**, or **T** for Guilds and people). Guildmasters set it to open, knock, or hidden. Guilds that share a repo are allies, and Guildmasters can also form a manual Alliance with a **War Room**: a lantern-lit map room with a war table and a Bounty Board of issues carrying the Alliance's label.
-- **Proximity voice** (**V**, signed-in Players): WebRTC to the nearest people in the same Room or at the same Table (at most 6 peers, 10-tile radius), with volume that falls off with distance. Walk up to a teammate and press **E** ("Talk to … (voice)"), or press **Talk** on their card, to join. A "Voice is on" banner and a breathing green ring on the microphone show when you can be heard; a badge over each character shows who is speaking. Nothing about voice is stored. It needs no keys: public STUN connects most people, and `TURN_URLS`/`TURN_SECRET` are only for strict networks.
+- **Proximity voice** (**V**, signed-in Players): WebRTC to the nearest people in the same Room or at the same Table (at most 6 peers, 10-tile radius), with volume that falls off with distance. Press **V** or **Room voice** on a card to talk to everyone near you. For **one person only**, walk up to them and press **E** ("Call … privately"), or **Call privately** on their card: they get a card, and if they press **Talk**, only the two of you hear each other (others see a lock); a call bar shows the time and **Hang up**, and walking away ends it. A "Voice is on" banner and a breathing green ring on the microphone show when you can be heard; a badge over each character shows who is speaking. Nothing about voice is stored. It needs no keys: public STUN connects most people, and `TURN_URLS`/`TURN_SECRET` are only for strict networks.
 
 ### Work tools
 
@@ -224,7 +224,8 @@ The Demo Realm runs the **same simulation and the same event paths** as a real R
 | C | Your Adventurer Card |
 | K | The Almanac (**N** inside it: new event) |
 | H | History Replay (in a Crypt; **,** / **.** step through commits) |
-| V | Proximity voice: join, then mute and unmute (or E next to a teammate to join) |
+| V | Room voice (everyone near you): join, then mute and unmute |
+| E next to a teammate | Ask for a private one-on-one call |
 | Y / N | Allow or deny a Familiar's permission request |
 | Enter | Chat |
 | Click | Walk there, or up to someone or something |

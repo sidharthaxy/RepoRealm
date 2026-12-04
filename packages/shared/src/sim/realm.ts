@@ -97,6 +97,8 @@ export interface SimPlayer {
   /** Proximity voice (Requirement 25): joined or not, and the peers last sent (in memory only, never persisted). */
   voice: "off" | "on" | "muted";
   voicePeers: VoicePeer[];
+  /** A private call (Requirement 65): with whom, its id, since when (simulation seconds). */
+  call: { with: string; id: string; since: number } | null;
 }
 
 export interface AreaState {
@@ -1008,6 +1010,7 @@ export class RealmSim {
       portals: "",
       voice: "off",
       voicePeers: [],
+      call: null,
     };
     p.familiar = new FamiliarBrain(this, p);
     this.players.set(p.id, p);
@@ -1035,6 +1038,7 @@ export class RealmSim {
     // So does the Diff_View they opened (Requirement 33.4).
     this.diffs.leave(id);
     this.cards.leave(id);
+    this.endCall(p, "left");
     // Nothing of a busy time outlives the visit (Requirement 36.5).
     p.busyUntil = 0;
     const a = this.areas.get(p.areaId);
@@ -1944,6 +1948,8 @@ export class RealmSim {
     if (p.voice === state) return;
     p.voice = state;
     me.voice = state === "off" ? undefined : state;
+    // Leaving voice ends a private call.
+    if (state === "off") this.endCall(p, "hung up");
     // Pair at once rather than on the next pass.
     this.nextVoice = this.time;
   }
@@ -1954,13 +1960,15 @@ export class RealmSim {
    * Guests have none. A Player hears about it only when the set or a volume step changes.
    */
   private tickVoice(): void {
+    this.checkCalls();
     const people: VoiceParticipant[] = [];
     for (const p of this.players.values()) {
       if (p.voice === "off" || p.isGuest || p.sealed) continue;
       const me = this.areas.get(p.areaId)?.entities.get(p.id);
       if (me?.kind !== "player") continue;
-      const group = me.seat ? `${p.areaId}|table:${me.seat.zone}` : `${p.areaId}|${p.channel}`;
-      people.push({ id: p.id, name: p.name, group, table: !!me.seat, x: me.x, y: me.y });
+      // A private call is a room of two: they hear only each other, at full volume, and nobody hears them.
+      const group = p.call ? `call:${p.call.id}` : me.seat ? `${p.areaId}|table:${me.seat.zone}` : `${p.areaId}|${p.channel}`;
+      people.push({ id: p.id, name: p.name, group, table: !!p.call || !!me.seat, x: me.x, y: me.y });
     }
     const prev = new Map<string, Map<string, number>>();
     for (const p of this.players.values()) if (p.voicePeers.length) prev.set(p.id, new Map(p.voicePeers.map((q) => [q.id, q.gain])));
@@ -1970,6 +1978,64 @@ export class RealmSim {
       if (!voicePeersChanged(p.voicePeers, peers)) continue;
       p.voicePeers = peers;
       this.notify(p.id, { kind: "voice", peers });
+    }
+  }
+
+  /* ================= Private calls (Requirement 65) ================= */
+
+  private callSeq = 0;
+
+  /** Both agreed: the two of them hear only each other until one hangs up, walks away, or leaves. */
+  startCall(a: SimPlayer, b: SimPlayer): boolean {
+    const ma = this.areas.get(a.areaId)?.entities.get(a.id);
+    const mb = this.areas.get(b.areaId)?.entities.get(b.id);
+    if (!ma || !mb || a.areaId !== b.areaId || a.sealed || b.sealed || a.isGuest || b.isGuest) return false;
+    if (Math.hypot(ma.x - mb.x, ma.y - mb.y) > CONFIG.callEndRange) return false;
+    this.endCall(a, "hung up");
+    this.endCall(b, "hung up");
+    const id = `c${++this.callSeq}`;
+    for (const [p, other, me] of [[a, b, ma], [b, a, mb]] as const) {
+      p.call = { with: other.id, id, since: this.time };
+      (me as CharacterEntity).call = true;
+      this.notify(p.id, { kind: "call", with: { id: other.id, name: other.name }, since: Date.now() });
+    }
+    this.nextVoice = this.time;
+    return true;
+  }
+
+  /** End a Player's call, and the other side's. `why` is said to the other side. */
+  endCall(p: SimPlayer, why: "hung up" | "walked away" | "left" | "sealed"): void {
+    if (!p.call) return;
+    const other = this.players.get(p.call.with);
+    for (const q of [p, other]) {
+      if (!q?.call) continue;
+      q.call = null;
+      const me = this.areas.get(q.areaId)?.entities.get(q.id) as CharacterEntity | undefined;
+      if (me) delete me.call;
+      this.notify(q.id, { kind: "call", with: null });
+    }
+    const words = { "hung up": "hung up", "walked away": "walked too far away", left: "left", sealed: "went into a Sealed Chamber" }[why];
+    if (other) this.notify(other.id, { kind: "toast", text: `Private call ended: ${p.name} ${words}.`, icon: "chat" });
+    if (why === "walked away") this.notify(p.id, { kind: "toast", text: "Private call ended: you walked too far away.", icon: "chat" });
+    this.nextVoice = this.time;
+  }
+
+  /** Calls end when the two are in different places, too far apart, or one is sealed. */
+  private checkCalls(): void {
+    for (const p of this.players.values()) {
+      if (!p.call) continue;
+      const other = this.players.get(p.call.with);
+      if (!other?.call) {
+        this.endCall(p, "left");
+        continue;
+      }
+      if (p.sealed) {
+        this.endCall(p, "sealed");
+        continue;
+      }
+      const a = this.areas.get(p.areaId)?.entities.get(p.id);
+      const b = this.areas.get(other.areaId)?.entities.get(other.id);
+      if (!a || !b || p.areaId !== other.areaId || Math.hypot(a.x - b.x, a.y - b.y) > CONFIG.callEndRange) this.endCall(p, "walked away");
     }
   }
 
@@ -2868,6 +2934,7 @@ export class RealmSim {
           p.sealed = action.sealed;
           me.sealed = p.sealed || undefined;
           if (p.sealed) this.cards.sealed(p);
+          if (p.sealed) this.endCall(p, "sealed");
           if (p.sealed && p.encounterWith) {
             p.encounterWith = undefined;
             this.notify(p.id, { kind: "encounter", encounter: null });
@@ -2953,6 +3020,12 @@ export class RealmSim {
         break;
       case "voice":
         this.setVoice(p, me, action.state);
+        break;
+      case "call":
+        this.cards.call(p, action.id);
+        break;
+      case "call:end":
+        this.endCall(p, "hung up");
         break;
       case "debug:teleport":
         if (this.allowDebug) this.blink(p, action.x, action.y);

@@ -510,3 +510,21 @@ with Kiro CLI the only thing on anyone's computer.
    Ghost in its file's Room, a failed check without one is a Ghost in `.github/workflows`, at most 40 per suite; a green
    suite banishes the CI Ghosts. Other Ghosts are left alone. No tool or agent can make or remove one.
 6. The `rr` CLI and the stdio MCP server stay as optional extras (local Ghosts, lint traps, streams, a bridged Familiar).
+
+### Requirement 65: Private calls
+
+**User Story:** As a signed-in player, I want to talk with one teammate privately, the way I'd step aside in an office.
+
+#### Acceptance Criteria
+
+1. Next to a signed-in Player (within 3 tiles, the same place), E SHALL say "Call … privately" and send them a "Private
+   call" card; their card SHALL also offer "Call privately". Nothing starts until they answer Talk; the card lapses after
+   30 seconds. Guests, demo teammates, Players in a Sealed_Chamber, and anyone already in a call can't be called.
+2. In a call the two SHALL hear only each other at full volume, and nobody else SHALL hear either of them or be paired with
+   them (Property: no third person is ever a voice peer of someone in a call). Voice opens by itself when the call starts.
+3. Others SHALL see a lock over both characters, never who they are talking to. Both SHALL see a call bar with the other's
+   name, the time, and Hang up.
+4. A call SHALL end when either hangs up, leaves voice, enters a Sealed_Chamber, leaves the world, goes to another place,
+   or walks more than 8 tiles away; the other is told why. Room voice comes back as before.
+5. The old "Talk" SHALL be called "Room voice" and say that everyone near hears you. Nothing about a call is stored, and
+   audio still goes browser to browser; the Server only decides who is paired. This supersedes Requirement 63.1.

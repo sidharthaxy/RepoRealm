@@ -378,6 +378,11 @@ export class Game {
       case "voice":
         voice.onPeers(n.peers);
         break;
+      case "call":
+        // Both said yes: voice opens if it wasn't on, and only the two of them hear each other.
+        s.set({ call: n.with ? { withId: n.with.id, name: n.with.name, since: n.since ?? Date.now() } : null });
+        if (n.with && !voice.joined) void voice.join();
+        break;
       case "counts":
         this.serverCounts = n.counts;
         this.updateHud(true);

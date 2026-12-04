@@ -64,6 +64,8 @@ export interface CharacterEntity extends Base {
   live?: string;
   /** In proximity voice (Requirement 25): `muted` while the microphone is off. Live presence only, never stored. */
   voice?: "on" | "muted";
+  /** In a private call (Requirement 65): others see a lock and hear nothing. Never who with. */
+  call?: true;
   // Simulation-only fields (stripped from the wire):
   vx: number;
   vy: number;

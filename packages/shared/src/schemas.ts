@@ -138,6 +138,8 @@ export const ClientActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("diff:open"), repo: id, path: DiffPathSchema, pr: PrNumberSchema.optional() }),
   z.object({ type: z.literal("diff:close") }),
   z.object({ type: z.literal("voice"), state: z.enum(["off", "on", "muted"]) }),
+  z.object({ type: z.literal("call"), id }),
+  z.object({ type: z.literal("call:end") }),
   z.object({ type: z.literal("debug:teleport"), x: coord, y: coord }),
   z.object({ type: z.literal("debug:travel"), areaId: id, arrival: id.optional() }),
 ]) satisfies z.ZodType<ClientAction>;

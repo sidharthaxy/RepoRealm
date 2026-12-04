@@ -251,13 +251,26 @@ export class Forge {
    * Proximity voice over a character's head (Requirement 25): a tiny microphone with sound
    * waves while they speak, or crossed out in red while muted. Anchored at its bottom centre.
    */
-  voiceBadge(kind: "speaking" | "muted"): SpriteArt {
+  voiceBadge(kind: "speaking" | "muted" | "private"): SpriteArt {
     let a = this.fast.voice.get(kind);
     if (!a) this.fast.voice.set(kind, (a = this.drawVoiceBadge(kind)));
     return a;
   }
 
-  private drawVoiceBadge(kind: "speaking" | "muted"): SpriteArt {
+  private drawVoiceBadge(kind: "speaking" | "muted" | "private"): SpriteArt {
+    // In a private call (Requirement 65): a small gold padlock, so others know not to interrupt.
+    if (kind === "private")
+      return this.art("voice:private", () => {
+        const b = new PixelBuffer(9, 10);
+        b.rect(2, 0, 5, 1, P.gold[3]!);
+        b.vline(1, 1, 4, P.gold[3]!);
+        b.vline(7, 1, 4, P.gold[3]!);
+        b.rect(0, 4, 9, 6, P.gold[4]!);
+        b.rect(1, 5, 7, 4, P.gold[3]!);
+        b.rect(4, 6, 1, 2, P.ink);
+        b.outline(P.ink);
+        return { buf: b, ax: 5, ay: 10 };
+      });
     return this.art(`voice:${kind}`, () => {
       const b = new PixelBuffer(13, 10);
       b.rect(5, 1, 3, 5, P.iron[5]!);

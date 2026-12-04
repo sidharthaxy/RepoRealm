@@ -7,7 +7,7 @@ import type { Game } from "./Game.ts";
 import { personAction, personPrompt } from "./talk.ts";
 
 /** Proximity voice is for signed-in Players on the Server; Guests and the offline demo have none. */
-const voiceNow = () => ({ allowed: ui().entry?.kind === "player" && ui().connection !== "offline", off: ui().voice.status === "off" });
+const voiceNow = () => ({ allowed: ui().entry?.kind === "player" && ui().connection !== "offline", inCall: !!ui().call });
 
 export interface Interaction {
   label: string;
@@ -38,7 +38,7 @@ function entityLabel(e: Entity): string | null {
     case "player":
       // A LIVE character (Terminal_Stream, Requirement 32): E watches what they're running.
       if (e.live && ui().stream?.id !== e.live) return `Watch ${e.name}'s stream`;
-      // E starts voice next to a teammate; in voice already (or without voice) it opens their card.
+      // E asks a teammate for a private call (Requirement 65); in a call already (or without voice) it opens their card.
       return personPrompt(e.kind === "npc" ? (RESIDENTS[e.id] ?? e.name) : e.name, personAction(e, voiceNow()));
     case "chest":
       return e.opened ? null : "Open the loot chest";
@@ -190,9 +190,8 @@ function runEntity(game: Game, e: Entity): void {
     game.act({ type: "talk", id: e.id });
     return;
   }
-  if (personAction(e, voiceNow()) === "voice") {
-    // Loaded when first needed: the voice code is only for signed-in Players.
-    void import("../voice/index.ts").then(({ voice }) => voice.join());
+  if (personAction(e, voiceNow()) === "call") {
+    game.act({ type: "call", id: e.id });
     return;
   }
   if (e.kind === "npc" || e.kind === "player") {

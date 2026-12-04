@@ -770,7 +770,7 @@ export class IsoRenderer {
           // Streaming a terminal: a small red LIVE tag on the other side of the head, pulsing gently.
           this.syncLive(v, !!e.live, px + 6, py - (e.pose === "sit" ? 18 : 22), t);
           // Proximity voice: a crossed-out microphone while muted or sealed, sound waves while speaking.
-          this.syncVoice(v, e.voice && (e.voice === "muted" || e.sealed) ? "muted" : e.voice && state.speaking?.has(e.id) ? "speaking" : undefined, px, py - (e.pose === "sit" ? 26 : 30));
+          this.syncVoice(v, e.call ? "private" : e.voice && (e.voice === "muted" || e.sealed) ? "muted" : e.voice && state.speaking?.has(e.id) ? "speaking" : undefined, px, py - (e.pose === "sit" ? 26 : 30));
           break;
         }
         case "ghost": {
@@ -879,7 +879,7 @@ export class IsoRenderer {
     }
   }
 
-  private syncVoice(v: EntityView, kind: "speaking" | "muted" | undefined, x: number, y: number): void {
+  private syncVoice(v: EntityView, kind: "speaking" | "muted" | "private" | undefined, x: number, y: number): void {
     if (!kind) {
       if (v.voice) v.voice.visible = false;
       return;

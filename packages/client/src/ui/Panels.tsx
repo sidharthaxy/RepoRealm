@@ -10,7 +10,7 @@ import { CalendarSettings } from "./Almanac.tsx";
 import { portraitUrl } from "./art.ts";
 import { Btn, Icon, Kbd, Label, Panel } from "./Pixel.tsx";
 import { GuildmasterSettings, PresenceSettings } from "./Social.tsx";
-import { VoiceSettings, TalkButton } from "./Voice.tsx";
+import { VoiceSettings, TalkButtons } from "./Voice.tsx";
 import { LatestChangeButton, PrFiles } from "./Diff.tsx";
 
 export const close = () => {
@@ -323,7 +323,7 @@ export function CardPanel({ personId }: { personId: string }) {
         </div>
         {!self && (
           <div className="mt-4 flex flex-wrap gap-2">
-            <TalkButton />
+            <TalkButtons personId={card.id} isPlayer={game.entity(card.id)?.kind === "player"} />
             <Btn onClick={() => game.emote("wave")}>Wave</Btn>
             <Btn tone="crimson" onClick={() => (game.act({ type: "highfive", id: card.id }), close())}>
               High-five

@@ -58,7 +58,7 @@ export interface ChatLine {
  * What a Join_Card asks. `invite`: come to me; `flare`: my Guild needs help here; `knock`: let
  * me into your Foyer; `join`: may I come to you; `meet`: let's gather at this Spot.
  */
-export type CardKind = "invite" | "flare" | "knock" | "join" | "meet";
+export type CardKind = "invite" | "flare" | "knock" | "join" | "meet" | "call";
 
 /** A place to meet (Requirement 41.1): a Tavern Table, a Room of a Crypt ("" is the Lobby), or a War_Room. */
 export type SpotRef = { kind: "table"; zoneId: string } | { kind: "room"; repo: string; room: string } | { kind: "warroom"; id: string };
@@ -354,6 +354,8 @@ export type Notify =
    * play each at. Sent only when the set or a gain changes; an empty list means "no one".
    */
   | { kind: "voice"; peers: VoicePeer[] }
+  /** A private call started (with whom, since when) or ended (null), Requirement 65. */
+  | { kind: "call"; with: { id: string; name: string } | null; since?: number }
   /** Diff_View (Requirement 33), to the asking Player only: a pull request's changed files (empty when refused). */
   | { kind: "diffFiles"; repo: string; pr: number; files: DiffFile[] }
   /** The Diff_View of the Player's Room, or null when it closes or the Player leaves the Room. */
@@ -423,6 +425,9 @@ export type ClientAction =
   | { type: "diff:close" }
   /** Proximity voice (Requirement 25): joined (`on`), joined with the microphone off (`muted`), or left (`off`). Signed-in Players only. */
   | { type: "voice"; state: "off" | "on" | "muted" }
+  /** Ask the Player next to you for a private call (Requirement 65), or hang up. */
+  | { type: "call"; id: string }
+  | { type: "call:end" }
   /** Development and offline tools: refused by a production Server. */
   | { type: "debug:teleport"; x: number; y: number }
   | { type: "debug:travel"; areaId: string; arrival?: string };

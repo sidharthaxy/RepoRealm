@@ -13,7 +13,7 @@ export function removeCard(queue: readonly JoinCard[], id: string): JoinCard[] {
 }
 
 /** The line saying what kind of request it is. */
-const TITLE: Record<CardKind, string> = { invite: "Invite", flare: "Signal Flare", knock: "Knock at your door", join: "Request to join you", meet: "Meet" };
+const TITLE: Record<CardKind, string> = { invite: "Invite", flare: "Signal Flare", knock: "Knock at your door", join: "Request to join you", meet: "Meet", call: "Private call" };
 
 export function cardWords(c: JoinCard): { title: string; text: string; yes: string; no: string } {
   const text: Record<CardKind, string> = {
@@ -22,8 +22,9 @@ export function cardWords(c: JoinCard): { title: string; text: string; yes: stri
     knock: `${c.fromName} is ${c.place} and would like to come in.`,
     join: c.about ? `${c.fromName} asks you, the Keeper of ${c.about.repo}, ${c.about.access ? "about GitHub access" : "for a hand"}. May they join you ${c.place}?` : `${c.fromName} would like to join you ${c.place}.`,
     meet: `${c.fromName} is gathering people ${c.place}.`,
+    call: `${c.fromName} would like to talk with you privately. Only the two of you will hear each other.`,
   };
-  return { title: c.about ? (c.about.access ? "Asks for GitHub access" : "Asks the Keeper") : TITLE[c.kind], text: text[c.kind], yes: "Accept", no: "Not now" };
+  return { title: c.about ? (c.about.access ? "Asks for GitHub access" : "Asks the Keeper") : TITLE[c.kind], text: text[c.kind], yes: c.kind === "call" ? "Talk" : "Accept", no: "Not now" };
 }
 
 /** Y and N answer the card on screen, unless a permission prompt needs them or the Player is typing. */

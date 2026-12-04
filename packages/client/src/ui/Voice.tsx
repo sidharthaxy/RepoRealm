@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { game } from "../game/Game.ts";
 import { useUi } from "../store/ui.ts";
 import { voice } from "../voice/index.ts";
 import { Btn, Icon, Label } from "./Pixel.tsx";
@@ -30,7 +31,7 @@ export function VoiceButton() {
   const silent = on && (v.muted || sealed);
   // Guests don't see controls they can't use (Requirement 39.4).
   if (!allowed) return null;
-  const label = v.status === "joining" ? "Joining voice…" : !on ? "Join voice (V)" : sealed ? "Sealed Chamber: your microphone is off" : v.muted ? "Unmute microphone (V)" : "Mute microphone (V)";
+  const label = v.status === "joining" ? "Joining voice…" : !on ? "Room voice: everyone near you hears you (V)" : sealed ? "Sealed Chamber: your microphone is off" : v.muted ? "Unmute microphone (V)" : "Mute microphone (V)";
   return (
     <div className="hud-named">
       {on && (
@@ -136,6 +137,7 @@ export function VoiceSettings() {
  */
 export function VoiceBanner() {
   const v = useUi((s) => s.voice);
+  const call = useUi((s) => s.call);
   const [shown, setShown] = useState<"on" | "off" | null>(null);
   const [was, setWas] = useState(v.status);
   useEffect(() => {
@@ -155,30 +157,67 @@ export function VoiceBanner() {
         <Icon name={shown === "on" ? "mic" : "mic-off"} size={30} />
       </span>
       <span>
-        <span className="ink-text block text-[17px] font-bold text-glint">{shown === "on" ? "Voice is on" : "You left voice"}</span>
+        <span className="ink-text block text-[17px] font-bold text-glint">{shown !== "on" ? "You left voice" : call ? `Private call with ${call.name}` : "Room voice is on"}</span>
         <span className="ink-text-sm block text-[13px] text-parch-300">
-          {shown === "on" ? (near ? `${near} ${near === 1 ? "person" : "people"} near you can hear you. V mutes.` : "Walk up to someone, or sit at their Table, to talk. V mutes.") : "Your microphone is off."}
+          {shown !== "on" ? "Your microphone is off." : call ? "Only the two of you hear each other. Nobody else can." : near ? `Everyone near you hears you: ${near} ${near === 1 ? "person" : "people"} now. For just one person, walk up to them and press E.` : "Everyone near you will hear you. For just one person, walk up to them and press E. V mutes."}
         </span>
       </span>
     </div>
   );
 }
 
-/** "Talk" on someone's card: join voice to talk with the people near you; in the demo, say why there is none. */
-export function TalkButton() {
+/**
+ * On someone's card (Requirement 65): "Call privately" asks them for a one-on-one call (they
+ * must say yes, and you must be standing together); "Room voice" speaks to everyone near you.
+ * For a Guest or offline, both say that voice is for signed-in teammates.
+ */
+export function TalkButtons({ personId, isPlayer }: { personId: string; isPlayer: boolean }) {
   const v = useUi((s) => s.voice);
+  const call = useUi((s) => s.call);
   const allowed = useVoiceAllowed();
-  if (allowed && v.status === "on") return <Btn disabled>In voice</Btn>;
+  const no = () => useUi.getState().toast("Voice is for signed-in teammates. In the demo, chat with Enter instead.", "chat");
   return (
-    <Btn
-      tone="spirit"
-      onClick={() => {
-        if (allowed) void voice.join();
-        else useUi.getState().toast("Voice is for signed-in teammates. In the demo, chat with Enter instead.", "chat");
-      }}
-      title="Talk out loud with the people near you"
-    >
-      {v.status === "joining" ? "Joining…" : "Talk (voice)"}
-    </Btn>
+    <>
+      {call?.withId === personId ? (
+        <Btn tone="crimson" onClick={() => game.act({ type: "call:end" })}>
+          Hang up
+        </Btn>
+      ) : (
+        <Btn tone="spirit" onClick={() => (allowed && isPlayer ? game.act({ type: "call", id: personId }) : allowed ? useUi.getState().toast("Only people who are signed in can take calls.", "chat") : no())} title="A one-on-one call: only the two of you hear each other">
+          Call privately
+        </Btn>
+      )}
+      {!call && (
+        <Btn onClick={() => (allowed ? (v.status === "on" ? undefined : void voice.join()) : no())} disabled={allowed && v.status === "on"} title="Everyone near you hears you">
+          {allowed && v.status === "on" ? "In room voice" : "Room voice"}
+        </Btn>
+      )}
+    </>
+  );
+}
+
+/** A private call in progress (Requirement 65): who with, for how long, and Hang up. */
+export function CallBar() {
+  const call = useUi((s) => s.call);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!call) return;
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, [call]);
+  if (!call) return null;
+  const s = Math.max(0, Math.floor((now - call.since) / 1000));
+  return (
+    <div className="pointer-events-auto absolute left-1/2 top-[104px] flex max-w-[94vw] -translate-x-1/2 flex-wrap items-center justify-center gap-3 border-[3px] border-ink bg-ink/85 px-3 py-1.5 shadow-[0_0_0_2px_#1a1220]" role="status">
+      <span className="voice-live inline-flex rounded-full p-0.5">
+        <Icon name="lock" size={20} />
+      </span>
+      <span className="ink-text-sm text-[14px] text-glint">
+        Private call with <b>{call.name}</b> · {Math.floor(s / 60)}:{String(s % 60).padStart(2, "0")}
+      </span>
+      <Btn tone="crimson" onClick={() => game.act({ type: "call:end" })}>
+        Hang up
+      </Btn>
+    </div>
   );
 }

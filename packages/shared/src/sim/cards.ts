@@ -71,7 +71,7 @@ export class CardBoard {
       cls: from.cls,
       appearance: from.appearance,
       // A join request is about where its receiver is, a Meet about its Spot; the others, about the sender.
-      place: c.spot ? this.sim.spotName(to, c.spot) : c.kind === "join" ? this.sim.placeFor(to, to.areaId) : c.kind === "knock" ? `at the ${this.sim.guildOf(c.guildId ?? "")?.name ?? ""} Foyer` : this.sim.placeFor(to, c.at?.areaId ?? from.areaId),
+      place: c.spot ? this.sim.spotName(to, c.spot) : c.kind === "call" ? "right here" : c.kind === "join" ? this.sim.placeFor(to, to.areaId) : c.kind === "knock" ? `at the ${this.sim.guildOf(c.guildId ?? "")?.name ?? ""} Foyer` : this.sim.placeFor(to, c.at?.areaId ?? from.areaId),
       // Only to a Keeper who can still read it.
       ...(c.about && this.sim.canRead(to, c.about.repo) ? { about: c.about } : {}),
     };
@@ -139,6 +139,23 @@ export class CardBoard {
       if (this.send({ kind: "knock", fromId: p.id, toId: q.id, group, guildId, until: this.sim.time + CONFIG.knockTimeoutMs / 1000 })) sent++;
     }
     this.toast(p.id, sent ? `You knock on the ${g.name} Guild's door…` : `You knock on the ${g.name} Guild's door, but nobody from ${g.name} is online.`, "door");
+  }
+
+  /**
+   * "Can we talk privately?" (Requirement 65): only to a signed-in Player standing near, both out
+   * of a Sealed_Chamber, neither in a call. Nothing starts until they say yes.
+   */
+  call(p: SimPlayer, id: string): void {
+    const to = this.sim.players.get(id);
+    if (p.isGuest) return this.toast(p.id, "Private calls are for signed-in teammates.");
+    if (!to || to.id === p.id || to.isGuest) return this.toast(p.id, this.sim.people.has(id) ? "Demo teammates can't take calls. Sign in to call your real team." : "They aren't online.");
+    if (to.sealed) return this.toast(p.id, `${to.name} is in a Sealed Chamber. Try later.`);
+    if (p.call || to.call) return this.toast(p.id, p.call ? "You're already in a private call. Hang up first." : `${to.name} is already in a private call.`);
+    const a = this.sim.entitiesOf(p.areaId).get(p.id);
+    const b = this.sim.entitiesOf(to.areaId).get(to.id);
+    if (!a || !b || p.areaId !== to.areaId || Math.hypot(a.x - b.x, a.y - b.y) > CONFIG.callRange) return this.toast(p.id, `Walk up to ${to.name} first: private calls are for people standing together.`);
+    this.send({ kind: "call", fromId: p.id, toId: to.id, group: this.newGroup(), until: this.sim.time + CONFIG.callAskMs / 1000 });
+    this.toast(p.id, `You asked ${to.name} for a private call.`);
   }
 
   /** Demo_Realm cast members reading a Player's join request (they have no screen for a card). */
@@ -271,6 +288,12 @@ export class CardBoard {
           if (from) this.toast(from.id, `${p.name} can't enter there.`, "door");
         }
         return;
+      case "call": {
+        if (!from) return;
+        if (!accept) return this.toast(from.id, `${p.name} can't talk right now.`);
+        if (!this.sim.startCall(from, p)) return this.toast(p.id, `${from.name} isn't close enough any more.`);
+        return;
+      }
       case "flare":
         // A dismissed flare says nothing to whoever fired it.
         if (accept && c.at && this.sim.placeNear(p, c.at.areaId, c.at.x, c.at.y) && from) this.toast(from.id, `${p.name} answered your Signal Flare.`, "star");
@@ -300,7 +323,7 @@ export class CardBoard {
       if (c.until >= t) continue;
       this.drop(c);
       if (c.kind === "knock") unanswered.set(c.group, c);
-      if (c.kind === "join") this.toast(c.fromId, `${this.sim.players.get(c.toId)?.name ?? "They"} didn't answer.`);
+      if (c.kind === "join" || c.kind === "call") this.toast(c.fromId, `${this.sim.players.get(c.toId)?.name ?? "They"} didn't answer.`);
     }
     for (const c of unanswered.values()) if (this.sim.players.has(c.fromId)) this.toast(c.fromId, `Nobody answered at the ${this.sim.guildOf(c.guildId ?? "")?.name ?? ""} Foyer.`, "door");
   }

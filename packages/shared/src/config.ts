@@ -73,6 +73,10 @@ export const CONFIG = {
   voiceRadius: 10,
   voiceDropRadius: 11.5,
   voiceMaxPeers: 6,
+  /** A private call (Requirement 65): asked within `callRange` tiles, ended beyond `callEndRange`; a request lasts `callAskMs`. */
+  callRange: 3,
+  callEndRange: 8,
+  callAskMs: 30_000,
 
   forestEpochMs: 10 * 60_000,
   forestMaxCreatures: 12,

@@ -228,6 +228,8 @@ interface UiState {
   diffFiles: { repo: string; pr: number; files: DiffFile[] | null } | null;
   /** Proximity voice (Requirement 25): this browser's side only; audio never goes through the store. */
   voice: VoiceUi;
+  /** A private call (Requirement 65): with whom and since when (epoch ms), or null. */
+  call: { withId: string; name: string; since: number } | null;
   set: (p: Partial<UiState>) => void;
   toast: (text: string, icon: Toast["icon"], open?: string) => void;
   say: (m: Omit<ChatMessage, "id">) => void;
@@ -287,6 +289,7 @@ export const useUi = create<UiState>((set) => ({
   diffHidden: "",
   diffFiles: null,
   voice: { status: "off", muted: false, peers: [], message: null, device: "", volume: 1 },
+  call: null,
   calendar: { status: googleClientId() ? "disconnected" : "unconfigured", events: [], source: "demo", lastUpdated: null, message: null },
   hour: 21,
   selfId: "",
