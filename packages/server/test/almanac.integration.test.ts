@@ -1,6 +1,6 @@
 import { CONFIG, type CalendarEvent, type CalendarFeed, type Notify } from "@reporealm/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Harness, type Client } from "./harness.ts";
+import { Harness, type Client, slow } from "./harness.ts";
 
 /**
  * Task 53.4 end to end, on a real database with the fixture organization (Requirement 36.2–36.4
@@ -75,7 +75,7 @@ describe.skipIf(!DB_URL)("The Almanac on the Server (database)", () => {
     await w.open();
     miraId = m.snapshot!.self.id;
     tobiasId = t.snapshot!.self.id;
-  }, 30_000);
+  }, slow(30_000));
 
   afterAll(async () => {
     m?.close();

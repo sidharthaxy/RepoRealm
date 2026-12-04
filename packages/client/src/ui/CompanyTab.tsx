@@ -1,5 +1,5 @@
 import type { CompanyChange, CompanyView, CompanyViewProject, CompanyViewTeam } from "@reporealm/shared";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { game } from "../game/Game.ts";
 import { useUi } from "../store/ui.ts";
 import { addableRepos, companyRole, inviteLink, notIn, timeLeft } from "./companyModel.ts";
@@ -254,9 +254,16 @@ function NewInvite() {
 
 export function CompanyTab() {
   const tick = useUi((s) => s.companyTick);
-  const [v, loading] = useRequest<CompanyView>(() => game.request({ kind: "company" }), [tick]);
+  const [v, loading, again] = useRequest<CompanyView>(() => game.request({ kind: "company" }), [tick]);
   const [showPeople, setShowPeople] = useState(false);
-  if (!v) return <p className="px-2 py-3 text-[15px]">{loading ? "Opening the charter…" : "There's no company to show here."}</p>;
+  // Right after entering, the world may not have answered yet: ask again a few times before giving up.
+  const [tries, setTries] = useState(0);
+  useEffect(() => {
+    if (v || loading || tries >= 5) return;
+    const t = window.setTimeout(() => (setTries((n) => n + 1), again()), 1200);
+    return () => window.clearTimeout(t);
+  }, [v, loading, tries, again]);
+  if (!v) return <p className="px-2 py-3 text-[15px]">{loading || tries < 5 ? "Opening the charter…" : "There's no company to show here."}</p>;
   return (
     <div className="max-h-[62vh] overflow-auto pr-1 scrollbar-pixel">
       <p className="mb-2 mt-0 text-[14px]">{companyRole(v)}</p>

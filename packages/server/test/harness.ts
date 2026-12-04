@@ -14,6 +14,15 @@ import { createApp } from "../src/http/app.ts";
 import { Realms } from "../src/realms/Realms.ts";
 import { attachRealtime } from "../src/realtime.ts";
 
+/**
+ * How much slower than a local database the test database is. A remote one (Neon, a few hundred
+ * milliseconds a query away) stretches every wait and time limit; `DB_TIME_SCALE` overrides it.
+ */
+const dbUrl = process.env.TEST_DATABASE_URL ?? "";
+export const DB_TIME_SCALE = Number(process.env.DB_TIME_SCALE) || (dbUrl && !/@(localhost|127\.0\.0\.1)[:/]/.test(dbUrl) ? 20 : 1);
+/** A time limit, stretched for a remote database. */
+export const slow = (ms: number): number => ms * DB_TIME_SCALE;
+
 /** A whole server on a real database with the fixture GitHub, for integration tests. */
 export class Harness {
   static readonly REALM = "gh-9001";
@@ -134,6 +143,7 @@ export class Client {
     return [...this.notes].reverse().find((n) => n.kind === kind) as Extract<Notify, { kind: K }> | undefined;
   }
   async until(ok: () => boolean, ms: number, what: string): Promise<void> {
+    ms = slow(ms);
     const end = Date.now() + ms;
     while (!ok()) {
       if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);

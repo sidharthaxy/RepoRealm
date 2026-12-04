@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Harness } from "./harness.ts";
+import { Harness, slow } from "./harness.ts";
 
 /** Creature webhooks end to end (Requirement 43), on a real PostgreSQL and the fixture organization. */
 const DB_URL = process.env.TEST_DATABASE_URL;
@@ -24,7 +24,7 @@ describe.skipIf(!DB_URL)("creature webhooks", () => {
     expect((await h.webhook("pull_request", { action: "opened", pull_request: pull(90), repository, installation }, d())).status).toBe(202);
     expect((await h.webhook("pull_request", { action: "opened", pull_request: pull(91, { user: { login: "dependabot[bot]" } }), repository, installation }, d())).status).toBe(202);
     expect((await h.webhook("check_suite", { action: "completed", check_suite: { id: 5, conclusion: "failure", head_branch: "main", head_sha: "c".repeat(40), updated_at: ago(1) }, repository, installation }, d())).status).toBe(202);
-    await expect.poll(async () => (await h.db.repo.findUniqueOrThrow({ where: { id: 7001 } })).creatureFacts, { timeout: 5000 }).toMatchObject({ suite: { failed: true }, pulls: { 90: { open: true }, 91: { author: "dependabot[bot]" } } });
+    await expect.poll(async () => (await h.db.repo.findUniqueOrThrow({ where: { id: 7001 } })).creatureFacts, { timeout: slow(5000) }).toMatchObject({ suite: { failed: true }, pulls: { 90: { open: true }, 91: { author: "dependabot[bot]" } } });
   });
 
   it("reach a loaded Realm: a review, a close, and a green main send them away", async () => {
@@ -36,12 +36,12 @@ describe.skipIf(!DB_URL)("creature webhooks", () => {
     const repo = h.gh.org.repos.find((r) => r.id === 7001)!;
     expect(repo.pulls).toEqual([]);
     expect((await h.webhook("pull_request", { action: "opened", pull_request: pull(95), repository, installation }, d())).status).toBe(202);
-    await expect.poll(async () => (await counts()).horsemen, { timeout: 5000 }).toBeGreaterThan(0);
+    await expect.poll(async () => (await counts()).horsemen, { timeout: slow(5000) }).toBeGreaterThan(0);
     for (const number of [90, 95]) expect((await h.webhook("pull_request_review", { action: "submitted", pull_request: pull(number), review: { submitted_at: ago(0) }, repository, installation }, d())).status).toBe(202);
-    await expect.poll(async () => (await counts()).horsemen, { timeout: 5000 }).toBe(0);
+    await expect.poll(async () => (await counts()).horsemen, { timeout: slow(5000) }).toBe(0);
     expect((await counts()).banshee).toBe(1);
     expect((await h.webhook("check_suite", { action: "completed", check_suite: { id: 6, conclusion: "success", head_branch: "main", head_sha: "c".repeat(40), updated_at: ago(0) }, repository, installation }, d())).status).toBe(202);
-    await expect.poll(async () => (await counts()).banshee, { timeout: 5000 }).toBe(0);
+    await expect.poll(async () => (await counts()).banshee, { timeout: slow(5000) }).toBe(0);
     c.close();
   });
 });

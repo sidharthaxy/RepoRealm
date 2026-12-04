@@ -5,6 +5,7 @@ import { applyDelta, mirrorFromSnapshot, type AreaDelta, type AreaSnapshot, type
 import { pino } from "pino";
 import { io as connect, type Socket } from "socket.io-client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { slow } from "./harness.ts";
 import { DeviceFlow, LoginCodes } from "../src/auth/device.ts";
 import { TokenService } from "../src/auth/tokens.ts";
 import { createDb, type Db } from "../src/db.ts";
@@ -109,6 +110,7 @@ class Client {
     return [...(this.mirror?.entities.values() ?? [])];
   }
   async until(ok: () => boolean, ms: number, what: string): Promise<void> {
+    ms = slow(ms);
     const end = Date.now() + ms;
     while (!ok()) {
       if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
@@ -159,7 +161,7 @@ describe.skipIf(!DB_URL)("Layer 2: GitHub Realms, Ghosts, and the CLI path (data
     env = loadEnv({ NODE_ENV: "test", GITHUB_FIXTURE: "1", GITHUB_WEBHOOK_SECRET: WEBHOOK_SECRET, CLIENT_ORIGIN: "http://client.test", JWT_SECRET: "test-secret-test-secret-test-secret-00" });
     tokens = new TokenService(env.JWT_SECRET);
     await boot();
-  }, 30_000);
+  }, slow(30_000));
 
   afterAll(async () => {
     await shutdown();
@@ -223,7 +225,7 @@ describe.skipIf(!DB_URL)("Layer 2: GitHub Realms, Ghosts, and the CLI path (data
     const res = await post("/api/test-runs", token, testRun("fail"));
     expect(res.status).toBe(202);
     await c.until(() => c.entities().some((e) => e.id === ghostId), 2000, "Ghost");
-    expect(Date.now() - t0).toBeLessThan(2000);
+    expect(Date.now() - t0).toBeLessThan(slow(2000));
     const ghost = c.entities().find((e) => e.id === ghostId) as Entity & { room: string; message: string };
     expect(ghost).toMatchObject({ kind: "ghost", room: "src/lib", message: "AssertionError: expected 120 to be 180" });
     expect(await db.ghost.count()).toBe(1);

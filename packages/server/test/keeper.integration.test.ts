@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Harness } from "./harness.ts";
+import { Harness, slow } from "./harness.ts";
 
 /** Keepers end to end, on a real PostgreSQL and the fixture GitHub organization (Requirement 50). */
 const DB_URL = process.env.TEST_DATABASE_URL;
@@ -33,12 +33,12 @@ describe.skipIf(!DB_URL)("Keepers on a synced Realm", () => {
       expect((await h.webhook("push", { ref: "refs/heads/main", repository: { id: 7001, owner: { id: 9001 } }, installation: { id: 4242 } }, delivery)).status).toBe(202);
     };
     await push("* @mira", "keeper-1");
-    await expect.poll(() => keeper("spellbook-web"), { timeout: 5000 }).toEqual({ login: "mira", by: "codeowners" });
+    await expect.poll(() => keeper("spellbook-web"), { timeout: slow(5000) }).toEqual({ login: "mira", by: "codeowners" });
     const tobias = await h.db.player.findFirstOrThrow({ where: { login: "tobias" } });
     await h.db.repo.update({ where: { id: 7001 }, data: { keeperId: tobias.id, keeperSetBy: "manual" } });
     await push("* @mira # again", "keeper-2");
     const size = web.files.find((x) => x.path === "CODEOWNERS")!.bytes;
-    await expect.poll(async () => ((await h.db.repo.findFirstOrThrow({ where: { id: 7001 } })).tree as { path: string; bytes: number }[]).find((f) => f.path === "CODEOWNERS")?.bytes, { timeout: 5000 }).toBe(size);
+    await expect.poll(async () => ((await h.db.repo.findFirstOrThrow({ where: { id: 7001 } })).tree as { path: string; bytes: number }[]).find((f) => f.path === "CODEOWNERS")?.bytes, { timeout: slow(5000) }).toBe(size);
     expect(await keeper("spellbook-web")).toEqual({ login: "tobias", by: "manual" });
   });
 
@@ -54,10 +54,10 @@ describe.skipIf(!DB_URL)("Keepers on a synced Realm", () => {
     await tobias.until(() => !!tobias.last("keeper:list"), 5000, "candidates");
     expect(tobias.last("keeper:list")!.people.map((p) => p.name).sort()).toEqual(["Mira Vance", "Tobias Hale"]);
     tobias.act({ type: "keeper:set", repo: "spellbook-web", playerId: await id("mira") });
-    await expect.poll(() => keeper("spellbook-web"), { timeout: 5000 }).toEqual({ login: "mira", by: "manual" });
+    await expect.poll(() => keeper("spellbook-web"), { timeout: slow(5000) }).toEqual({ login: "mira", by: "manual" });
     tobias.act({ type: "keeper:set", repo: "shared-runes", playerId: null });
     tobias.act({ type: "keeper:set", repo: "spellbook-web", playerId: null });
-    await expect.poll(() => keeper("spellbook-web"), { timeout: 5000 }).toEqual({ login: "mira", by: "codeowners" });
+    await expect.poll(() => keeper("spellbook-web"), { timeout: slow(5000) }).toEqual({ login: "mira", by: "codeowners" });
     // Not in the Guild that has it, and no admin of what she can't read.
     const wren = h.client(await h.signIn("wren"));
     await wren.open();

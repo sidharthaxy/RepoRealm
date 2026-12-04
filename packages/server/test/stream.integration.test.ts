@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { runStream } from "../../cli/src/stream.ts";
 import type { RealmHost } from "../src/realms/RealmHost.ts";
 import { SKIPPED_NOTE, STREAM_HUB_LIMITS } from "../src/realms/streams.ts";
-import { Harness, type Client } from "./harness.ts";
+import { Harness, type Client, slow } from "./harness.ts";
 
 /**
  * Terminal_Streams end to end (task 46, Requirement 32), on a real database with the fixture
@@ -73,7 +73,7 @@ describe.skipIf(!DB_URL)("Terminal_Stream (database)", () => {
     rooms = host.runtime.sim.layout(WEB).rooms.map((r) => r.id).filter((id) => id !== "");
     expect(rooms.length).toBeGreaterThanOrEqual(2);
     await toRoom(m, rooms[0]!);
-  }, 30_000);
+  }, slow(30_000));
 
   afterEach(async () => {
     for (const s of sockets.splice(0)) s.close();
@@ -207,7 +207,7 @@ describe.skipIf(!DB_URL)("Terminal_Stream (database)", () => {
   it("`rr stream` end to end: the Room sees the redacted output and the exit code; nothing is stored", async () => {
     const dir = mkdtempSync(join(tmpdir(), "rr-stream-e2e-"));
     const script = join(dir, "build.mjs");
-    writeFileSync(script, `console.log("\\u001b[36mvite\\u001b[0m building in " + process.cwd()); setTimeout(() => { console.log("GITHUB_TOKEN=ghp_abcdefghijklmnopqrstuvwx from /etc/secrets/app.env"); process.exit(4); }, 1200);`);
+    writeFileSync(script, `console.log("\\u001b[36mvite\\u001b[0m building in " + process.cwd()); setTimeout(() => { console.log("GITHUB_TOKEN=ghp_abcdefghijklmnopqrstuvwx from /etc/secrets/app.env"); process.exit(4); }, slow(1200));`);
     const logs: string[] = [];
     const sink = { write: () => true } as unknown as NodeJS.WritableStream;
     const done = runStream({ argv: [process.execPath, script], title: "node build.mjs", cwd: dir, root: dir, env: { PATH: process.env.PATH }, server: h.base, token: miraToken, signals: false, stdout: sink, stderr: sink, log: (l) => logs.push(l) });

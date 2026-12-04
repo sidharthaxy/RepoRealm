@@ -192,9 +192,9 @@ export class Game {
         this.starting = null;
         this.entry = null;
         const why: Record<string, string> = {
-          no_access: "You aren't a member of that Realm on GitHub any more.",
+          no_access: "You aren't a member of that Realm any more.",
           no_realm: "That Realm isn't available.",
-          unauthorized: "Your sign-in expired. Sign in with GitHub again.",
+          unauthorized: "Your sign-in expired. Sign in again.",
         };
         ui().set({ screen: "title", notice: why[err.message] ?? "The RepoRealm server isn't reachable right now." });
       },

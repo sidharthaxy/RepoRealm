@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { syncRealm } from "../src/github/sync.ts";
-import { Harness } from "./harness.ts";
+import { Harness, slow } from "./harness.ts";
 
 /** Phase 4b on a real database (Requirements 51–53). Skipped without TEST_DATABASE_URL. */
 
@@ -57,21 +57,21 @@ describe.skipIf(!url)("company on the Server", () => {
     const mira = h.client(await h.signIn("mira"));
     await mira.open();
     tobias.act({ type: "company", change: { t: "project:create", name: "Beacon" } });
-    await expect.poll(async () => h.db.project.count({ where: { name: "Beacon" } }), { timeout: 5000 }).toBe(1);
+    await expect.poll(async () => h.db.project.count({ where: { name: "Beacon" } }), { timeout: slow(5000) }).toBe(1);
     const id = (await company()).id;
     // Mira isn't its manager yet.
     mira.act({ type: "company", change: { t: "team:create", projectId: id, name: "Beacon Crew" } });
     await mira.until(() => mira.notes.some((n) => n.kind === "toast" && /can't change that/.test(n.text)), 5000, "refusal");
     tobias.act({ type: "company", change: { t: "project:manager", projectId: id, playerId: await player("mira"), on: true } });
-    await expect.poll(async () => (await company()).managers.length, { timeout: 5000 }).toBe(1);
+    await expect.poll(async () => (await company()).managers.length, { timeout: slow(5000) }).toBe(1);
     mira.act({ type: "company", change: { t: "team:create", projectId: id, name: "Beacon Crew" } });
-    await expect.poll(async () => (await company()).guilds.map((g) => g.slug), { timeout: 5000 }).toEqual(["beacon-crew"]);
+    await expect.poll(async () => (await company()).guilds.map((g) => g.slug), { timeout: slow(5000) }).toEqual(["beacon-crew"]);
     // "write" isn't enough; "maintain" is.
     mira.act({ type: "company", change: { t: "repo:set", repo: "spellbook-web", projectId: id } });
     await mira.until(() => mira.notes.some((n) => n.kind === "toast" && /maintain or admin/.test(n.text)), 5000, "GitHub refusal");
     h.gh.org.permissions.mira = { "spellbook-web": "maintain" };
     mira.act({ type: "company", change: { t: "repo:set", repo: "spellbook-web", projectId: id } });
-    await expect.poll(async () => (await company()).repos.map((r) => r.name), { timeout: 5000 }).toEqual(["spellbook-web"]);
+    await expect.poll(async () => (await company()).repos.map((r) => r.name), { timeout: slow(5000) }).toEqual(["spellbook-web"]);
     expect((await company()).guilds[0]!.repos.length).toBe(1);
     tobias.close();
     mira.close();

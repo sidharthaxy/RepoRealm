@@ -19,6 +19,9 @@ export const sameEntry = (a: Entry | null, b: Entry | null) =>
  * within 4 seconds (or `?offline=1` is in the URL); signed-in Players have no fallback.
  * Both sources load on demand so neither weighs down the title screen.
  */
+/** How long a signed-in Player waits for their Realm before being told the server isn't reachable. */
+export const PLAYER_CONNECT_MS = 90_000;
+
 export async function connectWorld(h: SourceHandlers, entry: Entry): Promise<WorldSource> {
   const params = new URLSearchParams(location.search);
   const url = serverUrl();
@@ -27,7 +30,9 @@ export async function connectWorld(h: SourceHandlers, entry: Entry): Promise<Wor
     const { ServerSource } = await import("./server.ts");
     const server = new ServerSource(url, entry);
     try {
-      await server.start(h, 8000);
+      // A signed-in Player has no offline copy to fall back on, and a sleeping free-tier server or a
+      // Realm loading from a distant database can take a while: wait, rather than give up.
+      await server.start(h, PLAYER_CONNECT_MS);
       return server;
     } catch (err) {
       server.stop();

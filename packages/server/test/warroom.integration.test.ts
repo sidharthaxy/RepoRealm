@@ -1,6 +1,6 @@
 import type { AllianceProposal, Directory, Notify, PoolItem } from "@reporealm/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Harness, type Client } from "./harness.ts";
+import { Harness, type Client, slow } from "./harness.ts";
 
 /**
  * Manual Alliances and War_Rooms end to end (task 45, Requirement 31), on a real database with
@@ -50,7 +50,7 @@ describe.skipIf(!DB_URL)("War_Rooms: manual Alliances between Guilds (database)"
     o = h.client(oskar);
     for (const c of [m, w, t, o]) await c.open();
     miraId = m.snapshot!.self.id;
-  }, 30_000);
+  }, slow(30_000));
 
   afterAll(async () => {
     for (const c of [m, w, t, o]) c?.close();

@@ -3,7 +3,7 @@ import { io as connect, type Socket } from "socket.io-client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { IDLE_UNLOAD_MS } from "../src/realms/Realms.ts";
 import { MAX_BRIDGES_PER_PLAYER, MAX_SOCKETS_PER_PLAYER } from "../src/realtime.ts";
-import { Harness, type Client } from "./harness.ts";
+import { Harness, type Client, slow } from "./harness.ts";
 
 /**
  * Regression tests for the security review, on a real database with the fixture organization:
@@ -74,7 +74,7 @@ describe.skipIf(!DB_URL)("Security review (database)", () => {
     token = await h.repoToken(mira);
     m = h.client(mira);
     await m.open();
-  }, 30_000);
+  }, slow(30_000));
 
   afterAll(async () => {
     for (const s of sockets) s.close();

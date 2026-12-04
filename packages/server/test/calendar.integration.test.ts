@@ -1,6 +1,6 @@
 import type { Card, Entity } from "@reporealm/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Harness, type Client } from "./harness.ts";
+import { Harness, type Client, slow } from "./harness.ts";
 
 /**
  * Task 53.3 end to end, on a real database with the fixture organization: a Player's shared
@@ -24,7 +24,7 @@ describe.skipIf(!DB_URL)("Busy sharing (database)", () => {
     await m.open();
     await w.open();
     miraId = m.snapshot!.self.id;
-  }, 30_000);
+  }, slow(30_000));
 
   afterAll(async () => {
     m?.close();

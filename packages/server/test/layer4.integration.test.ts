@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import type { Entity, FamiliarEntity } from "@reporealm/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FamiliarBridge } from "../../cli/src/acp/bridge.ts";
-import { Harness, type Client } from "./harness.ts";
+import { Harness, type Client, slow } from "./harness.ts";
 
 /**
  * Layer 4 end to end (task 31): a Familiar_Bridge (`rr familiar`) runs the fake ACP agent
@@ -81,7 +81,7 @@ describe.skipIf(!DB_URL)("Layer 4: Familiars over ACP and the MCP tools (databas
     );
     expect((await h.post("/api/test-runs", token, testRun("fail"))).status).toBe(202);
     await m.until(() => !!m.entity(GHOST), 3000, "Ghost");
-  }, 30_000);
+  }, slow(30_000));
 
   afterAll(async () => {
     for (const b of bridges) await b.stop();

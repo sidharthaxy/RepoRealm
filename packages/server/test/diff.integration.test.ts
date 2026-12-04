@@ -1,7 +1,7 @@
 import type { DiffView, Notify } from "@reporealm/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { RealmHost } from "../src/realms/RealmHost.ts";
-import { Harness, type Client } from "./harness.ts";
+import { Harness, type Client, slow } from "./harness.ts";
 
 /**
  * The shared Diff_View end to end (task 47, Requirement 33), on a real database with the
@@ -54,7 +54,7 @@ describe.skipIf(!DB_URL)("Diff_View (database)", () => {
     rooms = host.runtime.sim.layout(WEB).rooms.map((r) => r.id).filter((id) => id !== "");
     expect(rooms.length).toBeGreaterThanOrEqual(2);
     await toRoom(m, rooms[0]!);
-  }, 30_000);
+  }, slow(30_000));
 
   afterAll(async () => {
     for (const c of [m, t]) c?.close();

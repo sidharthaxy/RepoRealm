@@ -1,6 +1,6 @@
 import type { Entity } from "@reporealm/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Harness, type Client } from "./harness.ts";
+import { Harness, type Client, slow } from "./harness.ts";
 
 /**
  * Layer 3 end to end (task 26), on a real database with the fixture organization:
@@ -66,7 +66,7 @@ describe.skipIf(!DB_URL)("Layer 3: Gremlins, the Merge Lich, XP, and the social 
     m = h.client(mira);
     await m.open();
     await m.goto(WEB, { type: "travel", to: { kind: "crypt", id: "spellbook-web" } });
-  }, 30_000);
+  }, slow(30_000));
 
   afterAll(async () => {
     m?.close();

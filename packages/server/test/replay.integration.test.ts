@@ -1,6 +1,6 @@
 import type { CommitInfo, Notify } from "@reporealm/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Harness, type Client } from "./harness.ts";
+import { Harness, type Client, slow } from "./harness.ts";
 
 /**
  * History_Replay end to end (task 48), on a real database with the fixture organization's
@@ -52,7 +52,7 @@ describe.skipIf(!DB_URL)("History_Replay (database)", () => {
     m = h.client(mira);
     await m.open();
     await m.goto("crypt:spellbook-web", { type: "travel", to: { kind: "crypt", id: "spellbook-web" } });
-  }, 30_000);
+  }, slow(30_000));
 
   afterAll(async () => {
     m?.close();
