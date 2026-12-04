@@ -6,7 +6,7 @@ import { game } from "../game/Game.ts";
 import { useUi } from "../store/ui.ts";
 import { portraitUrl } from "./art.ts";
 import { MuteButton } from "./MuteButton.tsx";
-import { VoiceButton } from "./Voice.tsx";
+import { RoomVoiceSwitch, VoiceButton } from "./Voice.tsx";
 import { Icon, Kbd, Scroll } from "./Pixel.tsx";
 
 const LEVEL_XP = 120;
@@ -92,6 +92,9 @@ export function Counters() {
       <div className="ink-text-sm pr-1 font-pixel text-[10px] text-parch-300">{areaKind === "crypt" ? "IN THIS CRYPT" : "ACROSS YOUR GUILD'S CRYPTS"}</div>
       <div className="pointer-events-auto">
         <Clock />
+      </div>
+      <div className="pointer-events-auto">
+        <RoomVoiceSwitch />
       </div>
     </div>
   );

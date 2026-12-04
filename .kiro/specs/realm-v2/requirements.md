@@ -528,3 +528,15 @@ with Kiro CLI the only thing on anyone's computer.
    or walks more than 8 tiles away; the other is told why. Room voice comes back as before.
 5. The old "Talk" SHALL be called "Room voice" and say that everyone near hears you. Nothing about a call is stored, and
    audio still goes browser to browser; the Server only decides who is paired. This supersedes Requirement 63.1.
+
+### Requirement 66: A Room voice switch
+
+**User Story:** As a signed-in player, I want one clear switch for voice where I can always see it.
+
+#### Acceptance Criteria
+
+1. The top-right corner, under the clock, SHALL show a "Room voice" switch for signed-in Players (Guests have no voice).
+2. On SHALL join voice: the Player hears the people near them and is heard. Off SHALL close voice both ways: no hearing,
+   no speaking, the microphone released, and any private call ended.
+3. It SHALL show On (green, breathing) and Off plainly, and its tooltip SHALL say what each means. Mute (V) stays
+   separate: still hearing, not heard.

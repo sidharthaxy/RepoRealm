@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { game } from "../game/Game.ts";
 import { useUi } from "../store/ui.ts";
 import { voice } from "../voice/index.ts";
+import { roomVoiceHint } from "../voice/logic.ts";
 import { Btn, Icon, Label } from "./Pixel.tsx";
 
 /**
@@ -219,5 +220,37 @@ export function CallBar() {
         Hang up
       </Btn>
     </div>
+  );
+}
+
+/**
+ * The Room voice switch in the top-right corner (Requirement 66): On, you hear the people near
+ * you and they hear you; Off, voice is closed both ways and the microphone is released. A private
+ * call needs voice, so turning it off ends one. Mute (V) stays separate: still hearing, not heard.
+ */
+export function RoomVoiceSwitch() {
+  const v = useUi((s) => s.voice);
+  const call = useUi((s) => s.call);
+  const allowed = useVoiceAllowed();
+  // Guests don't see controls they can't use (Requirement 39.4).
+  if (!allowed) return null;
+  const on = v.status === "on";
+  const joining = v.status === "joining";
+  const flip = () => (on ? voice.leave() : joining ? undefined : void voice.join());
+  const hint = roomVoiceHint(on, call?.name);
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label="Room voice"
+      title={hint}
+      onClick={flip}
+      className={`btn ${on ? "btn-spirit voice-live" : "btn-wood"} flex items-center gap-2 !px-2 !py-1`}
+    >
+      <Icon name={on ? "mic" : "mic-off"} size={18} />
+      <span className="ink-text-sm font-pixel text-[10px] text-parch-100">ROOM VOICE</span>
+      <span className={`border-2 border-ink px-1.5 font-pixel text-[10px] ${on ? "bg-[#7dff95] text-ink" : joining ? "bg-gold-300 text-ink" : "bg-ink/60 text-parch-300"}`}>{on ? "ON" : joining ? "…" : "OFF"}</span>
+    </button>
   );
 }

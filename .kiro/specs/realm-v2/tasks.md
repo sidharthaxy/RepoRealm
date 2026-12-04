@@ -178,6 +178,8 @@ boards over doors. Before the owner adds the GitHub and Google keys.
   - _Requirements: 59.4, 62.1–62.3_
 - [x] 4.28 `[Claude]` E next to a teammate starts voice; Talk on cards; "Voice is on" banner and breathing microphone [P1]
   - _Requirements: 63.1–63.4_
+- [x] 4.33 `[Claude]` Room voice On/Off switch in the top-right corner [P1]
+  - _Requirements: 66.1–66.3_
 - [x] 4.32 `[Claude]` Private calls with consent; Room voice renamed; call bar and lock [P1]
   - _Requirements: 65.1–65.5_
 - [x] 4.31 `[Claude]` A picked-up character glows green in a pulsing green ring while dragged [P1]

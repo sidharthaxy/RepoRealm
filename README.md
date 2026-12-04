@@ -224,7 +224,7 @@ The Demo Realm runs the **same simulation and the same event paths** as a real R
 | C | Your Adventurer Card |
 | K | The Almanac (**N** inside it: new event) |
 | H | History Replay (in a Crypt; **,** / **.** step through commits) |
-| V | Room voice (everyone near you): join, then mute and unmute |
+| V, or the **Room voice** switch under the clock | Room voice (everyone near you): On hears and speaks, Off neither; V also mutes |
 | E next to a teammate | Ask for a private one-on-one call |
 | Y / N | Allow or deny a Familiar's permission request |
 | Enter | Chat |
