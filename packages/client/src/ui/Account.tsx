@@ -101,7 +101,7 @@ export function AccountPanel() {
         <div className="ink-text-sm text-center text-[13px] text-parch-300">You aren't in a company yet. Ask your company admin or project manager to add your email, or to send you an invite link.</div>
       ) : me.realms.length === 0 ? (
         <div className="flex flex-col gap-2 text-center">
-          <div className="ink-text-sm text-[13px] text-parch-300">None of your organizations has RepoRealm yet. Install the GitHub App on an organization (or your own account) to build its Realm.</div>
+          <div className="ink-text-sm text-[13px] text-parch-300">You aren't in a company here yet. If yours uses RepoRealm, ask your admin or project manager for an invite link. To start one, install the GitHub App on your organization (or your own account) and choose its repositories.</div>
           <a className="btn btn-moss inline-flex justify-center" href={me.installUrl} target="_blank" rel="noreferrer">
             Install RepoRealm on GitHub
           </a>

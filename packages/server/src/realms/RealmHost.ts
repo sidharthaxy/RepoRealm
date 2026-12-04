@@ -1004,7 +1004,7 @@ export class RealmHost {
   private async setKeeper(playerId: string, repoName: string, keeperId: string | null): Promise<void> {
     const { db } = this.deps;
     const repo = await this.keeperAuthority(playerId, repoName);
-    const realm = repo && (await db.realm.findUnique({ where: { id: this.realmId }, select: { installationId: true } }));
+    const realm = repo && (await db.realm.findUnique({ where: { id: this.realmId }, select: { installationId: true, accessMode: true } }));
     if (!repo || !realm?.installationId) return;
     if (keeperId === null) {
       await db.repo.update({ where: { id: repo.id }, data: { keeperSetBy: null } });
@@ -1013,7 +1013,7 @@ export class RealmHost {
     } else {
       const member = await db.orgMember.findUnique({ where: { realmId_playerId: { realmId: this.realmId, playerId: keeperId } }, include: { player: true } });
       // Asked of GitHub now, not of the cache.
-      const reads = !!member && READ_LEVELS.has(await readPermission(db, this.gh, realm.installationId, repo, member.player, this.now())) && (await inProjectOf(db, this.realmId, repo.id, keeperId));
+      const reads = !!member && READ_LEVELS.has(await readPermission(db, this.gh, realm, repo, member.player, this.now())) && (await inProjectOf(db, this.realmId, repo.id, keeperId));
       if (!member || !canEnter(this.factsOf([], reads ? [repo.name] : []), { kind: "crypt", id: repo.name })) return this.toast(playerId, "A Keeper must be a member of this Realm who can read the repository.");
       await db.repo.update({ where: { id: repo.id }, data: { keeperId, keeperSetBy: "manual" } });
       this.toast(playerId, `${member.player.name || member.player.login} is now the Keeper of ${repo.name}.`);
@@ -1044,9 +1044,10 @@ export class RealmHost {
     if (change.t === "repo:set" && change.projectId !== null) {
       // Their own GitHub permission, asked of GitHub now (Requirement 51.3).
       const repo = this.repos.get(change.repo);
-      const realm = await db.realm.findUnique({ where: { id: this.realmId }, select: { installationId: true } });
+      const realm = await db.realm.findUnique({ where: { id: this.realmId }, select: { installationId: true, accessMode: true } });
       const me = await db.player.findUnique({ where: { id: playerId }, select: { id: true, login: true } });
-      if (repo && me && realm?.installationId) githubLevel = await readPermission(db, this.gh, realm.installationId, repo, me, this.now());
+      // In company mode the Project decides, not the manager's own GitHub access (Requirement 60.2).
+      if (repo && me && realm?.installationId && realm.accessMode !== "company") githubLevel = await readPermission(db, this.gh, realm, repo, me, this.now());
     }
     const invite = change.t === "invite:create" ? newInviteCode() : null;
     const r = applyCompany(before, playerId, change, { now: this.now(), newId: randomUUID(), githubLevel });

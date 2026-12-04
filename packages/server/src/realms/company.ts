@@ -15,8 +15,9 @@ export function newInviteCode(): { code: string; codeHash: string } {
 export const inviteHash = (code: string): string => createHash("sha256").update(code).digest("hex");
 
 /** The company as the reducer takes it. */
-export async function loadCompany(db: Pick<Db, "orgMember" | "project" | "guild" | "repo" | "invite" | "player" | "roleChange" | "allowedEmail">, realmId: string): Promise<CompanyState> {
-  const [members, projects, guilds, repos, invites, log, allowed] = await Promise.all([
+export async function loadCompany(db: Pick<Db, "orgMember" | "project" | "guild" | "repo" | "invite" | "player" | "roleChange" | "allowedEmail" | "realm">, realmId: string): Promise<CompanyState> {
+  const [realm, members, projects, guilds, repos, invites, log, allowed] = await Promise.all([
+    db.realm.findUnique({ where: { id: realmId }, select: { accessMode: true } }),
     db.orgMember.findMany({ where: { realmId }, include: { player: { select: { name: true, login: true } } } }),
     db.project.findMany({ where: { realmId }, include: { managers: { select: { playerId: true } } } }),
     db.guild.findMany({ where: { realmId }, include: { members: { select: { playerId: true, role: true } } } }),
@@ -29,6 +30,7 @@ export async function loadCompany(db: Pick<Db, "orgMember" | "project" | "guild"
   const nameOf = new Map(waiting.map((p) => [p.id, p.name || p.login]));
   const byId = <T extends { id: string }>(xs: T[]) => Object.fromEntries(xs.map((x) => [x.id, x]));
   return {
+    mode: realm?.accessMode === "company" ? "company" : "github",
     people: byId(members.map((m) => ({ id: m.playerId, name: m.player.name || m.player.login, login: m.player.login, admin: m.admin || m.adminGrant, owner: m.admin }))),
     projects: byId(projects.map((p) => ({ id: p.id, name: p.name, archived: !!p.archivedAt, managers: p.managers.map((m) => m.playerId) }))),
     teams: byId(guilds.map((g): CompanyTeam => ({ id: g.slug, name: g.name, source: g.source === "realm" ? "realm" : "github", projectId: g.projectId, archived: !!g.archivedAt, secret: g.privacy === "secret", members: g.members.map((m) => ({ id: m.playerId, lead: m.role === "maintainer" })) }))),

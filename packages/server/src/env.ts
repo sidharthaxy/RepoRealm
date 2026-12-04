@@ -39,6 +39,11 @@ const EnvSchema = z.object({
   /** "1" for a pretend Google account in local tests. */
   GOOGLE_FIXTURE: optional,
   /**
+   * How a new Realm decides who enters a Crypt (Requirement 60): "company" (default: the App reads
+   * the code and Projects decide) or "github" (GitHub teams and each person's GitHub access).
+   */
+  ACCESS_MODE: z.enum(["company", "github"]).optional(),
+  /**
    * Proximity voice relay (Requirement 25.2): comma-separated `turn:`/`turns:` URLs and the
    * shared secret for time-limited TURN REST credentials. Without both, voice uses STUN only.
    */

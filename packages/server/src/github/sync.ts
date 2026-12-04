@@ -12,6 +12,11 @@ import type { GhRepo, GhUser, GitHubApi } from "./api.ts";
 
 export const realmIdFor = (accountId: number) => `gh-${accountId}`;
 
+export type AccessMode = "company" | "github";
+
+/** How a new Realm decides who enters a Crypt (Requirement 60): `ACCESS_MODE`, company by default. */
+export const defaultAccessMode = (): AccessMode => (process.env.ACCESS_MODE === "github" ? "github" : "company");
+
 export interface SyncResult {
   realmId: string;
   /** Repositories whose default-branch tree was (re)read. */
@@ -35,9 +40,12 @@ export async function syncRealm(db: Db, gh: GitHubApi, installationId: number): 
   const realmId = realmIdFor(account.id);
   await db.realm.upsert({
     where: { id: realmId },
-    create: { id: realmId, kind: account.type === "User" ? "user" : "org", githubAccountId: account.id, login: account.login, name: account.name || account.login, installationId },
+    create: { id: realmId, kind: account.type === "User" ? "user" : "org", githubAccountId: account.id, login: account.login, name: account.name || account.login, installationId, accessMode: defaultAccessMode() },
     update: { kind: account.type === "User" ? "user" : "org", login: account.login, name: account.name || account.login, installationId },
   });
+  // Company mode (Requirement 60): only the owners come from GitHub (they are the first admins);
+  // everyone else comes through the Portal, and there are no GitHub-team Guilds.
+  const company = (await db.realm.findUniqueOrThrow({ where: { id: realmId }, select: { accessMode: true } })).accessMode === "company";
 
   // Repositories the installation can read.
   const repos = await gh.installationRepos(installationId);
@@ -54,7 +62,7 @@ export async function syncRealm(db: Db, gh: GitHubApi, installationId: number): 
   // Members.
   // Someone an admin removed from the Realm stays out until an admin lets them back in (Requirement 52.4).
   const gone = new Set((await db.removedMember.findMany({ where: { realmId }, include: { player: { select: { githubId: true } } } })).flatMap((r) => (r.player.githubId === null ? [] : [r.player.githubId])));
-  const members = (await gh.members(installationId, account)).filter((u) => !gone.has(u.id));
+  const members = (await gh.members(installationId, account)).filter((u) => !gone.has(u.id) && (!company || u.admin || account.type === "User"));
   const playerIds = new Map<number, string>();
   for (const u of members) playerIds.set(u.id, await upsertPlayer(db, u));
   const admins = members.flatMap((m) => (m.admin ? [playerIds.get(m.id)!] : []));
@@ -70,7 +78,9 @@ export async function syncRealm(db: Db, gh: GitHubApi, installationId: number): 
   // Guilds.
   type GuildIn = { slug: string; name: string; teamId: number | null; privacy: "closed" | "secret"; members: { id: number; role: "member" | "maintainer" }[]; repos: GhRepo[] };
   const guilds: GuildIn[] = [];
-  if (account.type === "User") {
+  if (company) {
+    // Guilds are made in Projects, in the Portal.
+  } else if (account.type === "User") {
     guilds.push({ slug: slugify(account.login), name: account.name || account.login, teamId: null, privacy: "closed", members: members.map((m) => ({ id: m.id, role: "maintainer" as const })), repos });
   } else {
     for (const t of await gh.teams(installationId, account.login)) {

@@ -26,6 +26,7 @@ function setup(gh = new FixtureGitHub()) {
       update: async ({ where, data }: { where: { id: number }; data: Partial<Row> }) => Object.assign(rows.find((r) => r.id === where.id)!, data),
     },
     repoAccess: { upsert: async () => ({}) },
+    realm: { findUnique: async () => ({ accessMode: "github" }) },
   } as unknown as Db;
   const row = (name: string) => rows.find((r) => r.name === name)!;
   return { gh, db, row, refresh: (ids?: number[]) => refreshKeepers(db, timedGitHub(gh), "gh-9001", org.installationId, ids) };

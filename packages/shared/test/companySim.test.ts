@@ -77,6 +77,14 @@ describe("in a GitHub Realm", () => {
     expect(s.request("a", { kind: "company" })!.repos.map((r) => r.name)).toEqual(["altar"]);
   });
 
+  it("in company mode passes placing an unread repository to the host, which decides (Requirement 60.2)", () => {
+    const s = real();
+    (s as unknown as { world: { company: { mode: string } } }).world.company.mode = "company";
+    s.act("a", { type: "company", change: { t: "repo:set", repo: "hush", projectId: "p" } });
+    expect(s.drain()).toEqual([{ to: "host", event: { kind: "company", playerId: "a", change: { t: "repo:set", repo: "hush", projectId: "p" } } }]);
+    expect(s.request("a", { kind: "company" })!.repos.map((r) => r.name)).toEqual(["altar", "hush"]);
+  });
+
   it("tells open panels when the company changed, and only then", () => {
     const s = real();
     s.setWorld({ ...s.world });

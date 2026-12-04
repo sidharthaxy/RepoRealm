@@ -121,6 +121,19 @@ export function readableIn(githubReadable: Iterable<string>, projectOf: (repo: s
   });
 }
 
+/**
+ * Company mode (Requirement 60): the company's GitHub App reads the code, so no one's own GitHub
+ * access is asked and the Project alone decides. A repository is for the people of its Project
+ * and for admins; one in no Project is for nobody until an admin or manager places it. Never more
+ * than the Realm's repositories (Property 23).
+ */
+export function readableInCompany(repos: Iterable<string>, projectOf: (repo: string) => string | null | undefined, inProjects: ReadonlySet<string>, admin: boolean): string[] {
+  return [...repos].filter((r) => {
+    const project = projectOf(r);
+    return !!project && (admin || inProjects.has(project));
+  });
+}
+
 /** The Projects someone belongs to: those they manage, and those of their Guilds. */
 export function projectsOf(r: Pick<CompanyRoles, "managerOf" | "memberOf">, guilds: readonly CompanyGuild[]): Set<string> {
   const out = new Set(r.managerOf);
@@ -175,6 +188,14 @@ export const canSetAdmin = (by: CompanyRoles, target: CompanyRoles, self: boolea
 
 /** Remove someone from the Realm. An organization owner is removed on GitHub. */
 export const canRemoveFromRealm = (by: CompanyRoles, target: CompanyRoles, self: boolean): boolean => by.admin && !self && !target.owner;
+
+/**
+ * Company mode (Requirement 60.2): an admin or the Project's manager places any repository the
+ * company's App can read; moving one out of another Project needs a say there too.
+ */
+export function canPlaceRepo(by: CompanyRoles, projectId: string, currentProject: string | null): boolean {
+  return canManageProject(by, projectId) && (!currentProject || canManageProject(by, currentProject));
+}
 
 /**
  * Put a repository in a Project (Requirement 51.3): its manager, or an admin, whose own GitHub

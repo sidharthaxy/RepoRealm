@@ -4,7 +4,7 @@ export * from "./hash.ts";
 export { CONFIG } from "./config.ts";
 export * from "./protocol.ts";
 export * from "./calendar.ts";
-export { canEnter, canSeeGuild, canPostNotice, canSetKeeper, canSeeLeaderboard, warRoomsOf, canSeeCalendarEvent, canAddCalendarEvent, canEditCalendarEvent, readableIn, projectsOf, rankIn, canManageCompany, canManageProject, canManageGuild, canManageMembers, canRemoveFromGuild, canSetLead, canSetManager, canSetAdmin, canRemoveFromRealm, canAddRepo, canAllowSignIn, type AccessFacts, type CompanyGuild, type CompanyRoles, type AccessTarget, type CalendarAccessTarget, type FoyerSetting } from "./access.ts";
+export { canEnter, canSeeGuild, canPostNotice, canSetKeeper, canSeeLeaderboard, warRoomsOf, canSeeCalendarEvent, canAddCalendarEvent, canEditCalendarEvent, readableIn, projectsOf, rankIn, canManageCompany, canManageProject, canManageGuild, canManageMembers, canRemoveFromGuild, canSetLead, canSetManager, canSetAdmin, canRemoveFromRealm, canAddRepo, canAllowSignIn, canPlaceRepo, readableInCompany, type AccessFacts, type CompanyGuild, type CompanyRoles, type AccessTarget, type CalendarAccessTarget, type FoyerSetting } from "./access.ts";
 export { LayoutBuilder } from "./layout/builder.ts";
 export { generateTavernLayout, TAVERN_TOPICS } from "./layout/tavern.ts";
 export { generateHallLayout, lockPortals, portalOrder, PRIVATE_REPO, privateCryptId, warDoorOrder, type HallInput } from "./layout/hall.ts";

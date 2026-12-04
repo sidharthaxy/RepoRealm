@@ -14,6 +14,9 @@ import { createApp } from "../src/http/app.ts";
 import { Realms } from "../src/realms/Realms.ts";
 import { attachRealtime } from "../src/realtime.ts";
 
+// The v1 tests were written for GitHub-team Realms; company mode (Requirement 60) has its own tests that switch a Realm over.
+process.env.ACCESS_MODE ??= "github";
+
 /**
  * How much slower than a local database the test database is. A remote one (Neon, a few hundred
  * milliseconds a query away) stretches every wait and time limit; `DB_TIME_SCALE` overrides it.
@@ -44,7 +47,7 @@ export class Harness {
   }
 
   async boot(): Promise<void> {
-    const log = pino({ level: "silent" });
+    const log = pino({ level: (process.env.TEST_LOG as "info" | undefined) ?? "silent" });
     this.realms = new Realms({ db: this.db, gh: this.gh, log, allowDebug: true });
     this.http = createServer(createApp({ env: this.env, tokens: this.tokens, realms: this.realms, log, db: this.db, gh: this.gh, device: new DeviceFlow(), loginCodes: new LoginCodes() }));
     const io = attachRealtime(this.http, { env: this.env, tokens: this.tokens, realms: this.realms, db: this.db, log });

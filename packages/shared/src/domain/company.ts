@@ -1,4 +1,4 @@
-import { canAddRepo, canAllowSignIn, canManageCompany, canManageGuild, canManageMembers, canManageProject, canRemoveFromGuild, canRemoveFromRealm, canSetAdmin, canSetLead, canSetManager, type CompanyGuild, type CompanyRoles } from "../access.ts";
+import { canAddRepo, canAllowSignIn, canPlaceRepo, canManageCompany, canManageGuild, canManageMembers, canManageProject, canRemoveFromGuild, canRemoveFromRealm, canSetAdmin, canSetLead, canSetManager, type CompanyGuild, type CompanyRoles } from "../access.ts";
 
 /**
  * The company behind a Realm (Requirements 51–53): Projects with their managers, the Guilds made
@@ -66,6 +66,11 @@ export interface CompanyAllow {
 }
 
 export interface CompanyState {
+  /**
+   * "company" (Requirement 60): Projects decide who enters a Crypt and managers place any repository
+   * the company's App reads. "github" (or unset): GitHub decides, as before.
+   */
+  mode?: "company" | "github";
   people: Record<string, CompanyPerson>;
   projects: Record<string, CompanyProject>;
   teams: Record<string, CompanyTeam>;
@@ -286,7 +291,7 @@ export function applyCompany(s: CompanyState, byId: string, c: CompanyChange, ct
       }
       const p = project(c.projectId);
       if (!p || p.archived) return no();
-      if (!canAddRepo(by, p.id, ctx.githubLevel ?? "none", r.projectId)) return no("You need to manage the project, and have maintain or admin access to that repository on GitHub.");
+      if (s.mode === "company" ? !canPlaceRepo(by, p.id, r.projectId) : !canAddRepo(by, p.id, ctx.githubLevel ?? "none", r.projectId)) return no(s.mode === "company" ? NOT_ALLOWED : "You need to manage the project, and have maintain or admin access to that repository on GitHub.");
       return done({ ...s, repos: { ...s.repos, [r.name]: { ...r, projectId: p.id } } }, `added a repository to ${p.name}`, p.id);
     }
     case "admin:set": {
@@ -451,6 +456,8 @@ export interface CompanyView {
   allowTo: { id: string; name: string }[];
   /** A Guest's own copy to try out (Demo_Realm). */
   sandbox?: boolean;
+  /** Company mode: repositories are placed in Projects here, and Projects open Crypts (Requirement 60). */
+  companyMode?: boolean;
 }
 
 /** The company as one Player may see it: everything for an admin, their own Projects and Guilds for others. */
@@ -477,18 +484,20 @@ export function companyView(s: CompanyState, viewerId: string, readable: Readonl
     .map((p): CompanyViewProject => {
       const manage = canManageProject(me, p.id) && (!p.archived || me.admin);
       const teams = Object.values(s.teams).filter((t) => t.projectId === p.id && (manage || (!t.archived && me.memberOf.has(t.id))));
-      return { id: p.id, name: p.name, archived: p.archived, managers: p.managers.flatMap((m) => (s.people[m] ? [{ id: m, name: s.people[m]!.name }] : [])), teams: teams.map(teamView).sort(byName), repos: Object.values(s.repos).filter((r) => r.projectId === p.id && readable.has(r.name)).map((r) => r.name).sort(), can: { edit: canManageCompany(me), manage: manage && !p.archived } };
+      return { id: p.id, name: p.name, archived: p.archived, managers: p.managers.flatMap((m) => (s.people[m] ? [{ id: m, name: s.people[m]!.name }] : [])), teams: teams.map(teamView).sort(byName), repos: Object.values(s.repos).filter((r) => r.projectId === p.id && (readable.has(r.name) || (s.mode === "company" && manage))).map((r) => r.name).sort(), can: { edit: canManageCompany(me), manage: manage && !p.archived } };
     })
     .filter((p) => p.can.edit || p.can.manage || p.teams.length > 0)
     .sort((a, b) => Number(a.archived) - Number(b.archived) || byName(a, b));
   return {
     you: viewerId,
+    ...(s.mode === "company" ? { companyMode: true } : {}),
     admin: me.admin,
     manages,
     projects,
     github: Object.values(s.teams).filter((t) => t.source === "github" && me.memberOf.has(t.id)).map(teamView).sort(byName),
     people: manages ? Object.values(s.people).map((p) => ({ id: p.id, name: p.name, admin: me.admin && p.admin, can: { admin: canSetAdmin(me, companyRoles(s, p.id), p.id === viewerId), remove: canRemoveFromRealm(me, companyRoles(s, p.id), p.id === viewerId) } })).sort(byName) : [],
-    repos: me.admin || me.managerOf.size > 0 ? Object.values(s.repos).filter((r) => readable.has(r.name)).map((r) => ({ name: r.name, projectId: r.projectId && canManageProject(me, r.projectId) ? r.projectId : null })).sort(byName) : [],
+    // In company mode a manager may place any repository the App reads (Requirement 60.2).
+    repos: me.admin || me.managerOf.size > 0 ? Object.values(s.repos).filter((r) => s.mode === "company" || readable.has(r.name)).map((r) => ({ name: r.name, projectId: r.projectId && canManageProject(me, r.projectId) ? r.projectId : null })).sort(byName) : [],
     invites: Object.values(s.invites)
       .filter((i) => inviteLive(i, now) && s.teams[i.guildId] && canManageMembers(me, asGuild(s.teams[i.guildId]!)))
       .map((i) => ({ id: i.id, guildName: s.teams[i.guildId]!.name, login: i.login, status: i.status as "open" | "waiting", ...(i.status === "waiting" ? { who: i.usedByName ?? "Someone" } : {}), expiresAt: i.expiresAt }))

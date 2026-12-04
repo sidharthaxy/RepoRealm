@@ -203,7 +203,7 @@ function Project({ v, p }: { v: CompanyView; p: CompanyViewProject }) {
       {open && (
         <div className="mb-2 border-t-[3px] border-ink/20 pt-1">
           {p.can.edit && <PickForm label="Choose a manager…" button="Make manager" options={notIn(v, [...p.managers.map((m) => m.id), v.you])} onSend={(playerId) => send({ t: "project:manager", projectId: p.id, playerId, on: true })} />}
-          {p.can.manage && <PickForm label="Add a repository you maintain…" button="Add" options={addableRepos(v, p.id).map((n) => ({ id: n, name: n }))} onSend={(repo) => send({ t: "repo:set", repo, projectId: p.id })} />}
+          {p.can.manage && <PickForm label={v.companyMode ? "Add a repository…" : "Add a repository you maintain…"} button="Add" options={addableRepos(v, p.id).map((n) => ({ id: n, name: n }))} onSend={(repo) => send({ t: "repo:set", repo, projectId: p.id })} />}
           {p.can.manage && <NameForm label="New team's name" button="Found a team" onSend={(name) => send({ t: "team:create", projectId: p.id, name })} />}
           {p.can.edit && <NameForm label="Project name" button="Rename" initial={p.name} onSend={(name) => send({ t: "project:edit", projectId: p.id, name })} />}
           {p.can.edit && (
@@ -400,14 +400,26 @@ function Log({ v }: { v: CompanyView }) {
   );
 }
 
+/** Company mode: repositories the App reads that no Project has yet, so nobody can enter them (Requirement 60.3). */
+function Unplaced({ v }: { v: CompanyView }) {
+  const loose = v.repos.filter((r) => r.projectId === null).map((r) => r.name);
+  if (!loose.length) return <p className="mb-2 mt-0 text-[13px]">Every repository RepoRealm can read is in a project.</p>;
+  return (
+    <p className="mb-2 mt-0 bg-gold-300/60 px-2 py-1 text-[13px]">
+      <b>Not in a project yet</b> (nobody can enter these until you or a manager add them to one): {loose.join(", ")}. Choose which repositories RepoRealm reads in the GitHub App's settings.
+    </p>
+  );
+}
+
 function AdminTab({ v }: { v: CompanyView }) {
   return (
     <>
-      <p className="mb-2 mt-0 text-[14px]">{v.sandbox ? companyRole(v) : "You're a company admin: you set up projects, choose their managers and admins, and decide who may sign in."}</p>
+      <p className="mb-2 mt-0 text-[14px]">{v.sandbox ? companyRole(v) : v.companyMode ? "You're a company admin: you set up projects, put repositories in them, choose managers and admins, and decide who may sign in. Being in a project is what opens its Crypts." : "You're a company admin: you set up projects, choose their managers and admins, and decide who may sign in."}</p>
       <NewInvite />
       <Invites v={v} />
       <AllowList v={v} tab="admin" />
       <Label>Projects</Label>
+      {v.companyMode && <Unplaced v={v} />}
       {v.projects.map((p) => (
         <Project key={p.id} v={v} p={p} />
       ))}
@@ -525,7 +537,7 @@ export function CompanyTab() {
       </div>
       <div role="tabpanel" id="portal-panel" aria-labelledby={`portal-tab-${tab}`} className="max-h-[58vh] overflow-auto pr-1 scrollbar-pixel">
         {tab === "admin" ? <AdminTab v={v} /> : tab === "projects" ? <ProjectsTab v={v} /> : tab === "team" ? <TeamTab v={v} /> : <MeTab v={v} />}
-        <p className="mt-2 text-[12px] text-parch-700">Roles here organize people. They never open a repository: a Crypt always needs read access on GitHub too.</p>
+        <p className="mt-2 text-[12px] text-parch-700">{v.companyMode ? "Your company's GitHub App reads the code. A project's Crypts open to its teams, managers, and admins, and to nobody else." : "Roles here organize people. They never open a repository: a Crypt always needs read access on GitHub too."}</p>
       </div>
     </div>
   );

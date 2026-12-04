@@ -49,9 +49,13 @@ describe("a Google account and GitHub", () => {
     const gh = { permission: async () => (asked++, "admin") } as unknown as GitHubApi;
     const db = { repoAccess: { upsert: async () => ({}) } } as unknown as Db;
     const repo = { id: 1, name: "altar", fullName: "o/altar", defaultBranch: "main", private: true };
-    expect(await readPermission(db, gh, 42, repo, { id: "p", login: "google:1234567890" })).toBe("none");
+    expect(await readPermission(db, gh, { installationId: 42, accessMode: "github" }, repo, { id: "p", login: "google:1234567890" })).toBe("none");
     expect(asked).toBe(0);
-    expect(await readPermission(db, gh, 42, repo, { id: "p", login: "mira" })).toBe("admin");
+    expect(await readPermission(db, gh, { installationId: 42, accessMode: "github" }, repo, { id: "p", login: "mira" })).toBe("admin");
+    // Company mode (Requirement 60): nobody's own GitHub access is asked; the Project decides.
+    const before = asked;
+    expect(await readPermission(db, gh, { installationId: 42, accessMode: "company" }, repo, { id: "p", login: "google:1234567890" })).toBe("read");
+    expect(asked).toBe(before);
     // A GitHub username can't contain a colon, so no GitHub account looks like a Google one.
     expect([isGoogleLogin("google:1"), isGoogleLogin("google-fan"), isGoogleLogin("googleuser")]).toEqual([true, false, false]);
   });

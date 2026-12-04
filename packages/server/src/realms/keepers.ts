@@ -11,6 +11,7 @@ import { inProjectOf, readPermission } from "./world.ts";
  */
 export async function refreshKeepers(db: Db, gh: GitHubApi, realmId: string, installationId: number, repoIds?: readonly number[]): Promise<string[]> {
   const members = (await db.orgMember.findMany({ where: { realmId }, include: { player: { select: { id: true, login: true } } } })).map((m) => m.player);
+  const realm = { installationId, accessMode: (await db.realm.findUnique({ where: { id: realmId }, select: { accessMode: true } }))?.accessMode ?? "github" };
   const byId = new Map(members.map((m) => [m.id, m]));
   const repos = await db.repo.findMany({
     where: { realmId, guilds: { some: {} }, ...(repoIds ? { id: { in: [...repoIds] } } : {}) },
@@ -22,7 +23,7 @@ export async function refreshKeepers(db: Db, gh: GitHubApi, realmId: string, ins
     try {
       const reads = async (playerId: string): Promise<boolean> => {
         const p = byId.get(playerId);
-        return !!p && READ_LEVELS.has(await readPermission(db, gh, installationId, r, p)) && (await inProjectOf(db, realmId, r.id, playerId));
+        return !!p && READ_LEVELS.has(await readPermission(db, gh, realm, r, p)) && (await inProjectOf(db, realmId, r.id, playerId));
       };
       if (r.keeperSetBy === "manual" && r.keeperId && (await reads(r.keeperId))) continue;
       // One tree at a time: they can be large.

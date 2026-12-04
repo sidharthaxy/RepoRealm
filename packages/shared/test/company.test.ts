@@ -366,3 +366,27 @@ describe("allowed sign-ins (Requirement 57)", () => {
     no(s, "ann", { t: "allow:add", pattern: "one@more.io" });
   });
 });
+
+describe("company mode (Requirement 60)", () => {
+  const company = (): CompanyState => ({ ...state(), mode: "company" });
+
+  it("lets a manager place any repository the App reads, without asking GitHub", () => {
+    let s = ok(company(), "pam", { t: "repo:set", repo: "hush", projectId: "atlas" }, { githubLevel: undefined });
+    expect(s.repos.hush!.projectId).toBe("atlas");
+    no(company(), "pam", { t: "repo:set", repo: "hush", projectId: "comet" });
+    for (const who of ["lee", "max", "zed"]) no(company(), who, { t: "repo:set", repo: "hush", projectId: "atlas" });
+    s = ok(s, "ann", { t: "repo:set", repo: "hush", projectId: "comet" }, { githubLevel: "none" });
+    expect(s.repos.hush!.projectId).toBe("comet");
+    // Outside company mode GitHub's word is still needed.
+    no(state(), "pam", { t: "repo:set", repo: "hush", projectId: "atlas" }, { githubLevel: "read" });
+  });
+
+  it("offers managers every repository to place, readable or not", () => {
+    const v = companyView(company(), "pam", new Set(), NOW);
+    expect(v.companyMode).toBe(true);
+    expect(v.repos.map((r) => r.name)).toEqual(["altar", "hush"]);
+    expect(v.projects.find((p) => p.id === "atlas")!.repos).toEqual(["altar"]);
+    expect(companyView(state(), "pam", new Set(), NOW).repos).toEqual([]);
+    expect(companyView(company(), "max", new Set(), NOW).repos).toEqual([]);
+  });
+});

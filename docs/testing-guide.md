@@ -79,34 +79,36 @@ pnpm dev:server
 pnpm dev
 ```
 
-**Sign in with GitHub** signs you in as `mira`. Add `GOOGLE_FIXTURE=1` to `.env` and **Sign in with Google** appears; it signs
-you in as Rosa Vale (`rosa@hollowmere.test`), a Google account that isn't on GitHub. She is turned away until someone lets her in:
-an admin or a project manager adds her email in the **Portal**, or she opens an invite link. To be someone else, set `GITHUB_FIXTURE_LOGIN` in `.env`, restart the server, and
-sign in from another browser profile: `tobias` (organization owner), `wren`, `oskar`, `pip`, or `nia` (not in the organization).
+New Realms are in **company mode** (Requirement 60): RepoRealm's GitHub App reads the code, and the Portal decides who is in
+which project. Only the organization's owners come from GitHub; everyone else is let in from the Portal. (`ACCESS_MODE=github`
+in `.env` brings back the v1 behaviour, where GitHub teams and each person's GitHub access decide.)
+
+**Sign in with GitHub** signs you in as whoever `GITHUB_FIXTURE_LOGIN` names (default `mira`). Set it to `tobias` first (the
+organization owner, so the first admin), restart the server, and sign in. To be someone else, change it, restart, and sign in
+from another browser profile: `mira`, `wren`, `oskar`, `pip`, or `nia` (not in the organization). Add `GOOGLE_FIXTURE=1` and
+**Sign in with Google** appears; it signs you in as Rosa Vale (`rosa@hollowmere.test`), who is turned away until someone lets
+her in.
 
 | Check | Expected |
 |---|---|
-| As `mira`, open the map | Her Guild and Crypts; unreadable ones say "Private repository" |
-| Open the **Portal** (HUD button, or the Realm Map's Portal tab) as each person | `tobias`: Admin and Me; `mira` after the next step: Projects and Me; a Guildmaster: Team and Me; everyone else: Me only |
-| As `tobias`, Portal → Admin: create project **Beacon**, make Mira its manager | Mira sees it without reloading |
-| As `mira`, found a team and send a Raven for `nia` | A link, shown once |
-| Open that link in a new profile with `GITHUB_FIXTURE_LOGIN=nia`, sign in | "Welcome! You joined…", and Nia lands in the team's Hall |
-| As Nia, walk into a Crypt | Refused: being in a project doesn't open code |
-| Open the same link again | "This invite isn't valid any more" |
-| Send a Raven with no username; open it as `pip` | Mira is told, and must press **Let in** |
-| As `tobias`, remove Nia from the company while she is online | She is out at once, and can't come back with the old link or a new one from Mira |
-| As `mira`, try to make herself manager of another project, or change the GitHub team "Web" | Not offered |
-| Sign in with Google (Rosa) before anyone has added her | "That Google account isn't on your company's list…"; no Player is made |
-| As `tobias`, Portal → Admin → Who may sign in: add `@gmail.com` | Refused: anyone can get an address there |
-| As `mira`, Portal → Projects: add `@hollowmere.test` | Refused: only an admin can allow a whole domain |
-| As `mira`, add `rosa@hollowmere.test` for her Beacon team; sign in with Google as Rosa | Rosa lands in Mira's team's Hall; the entry says "let in 1"; every Crypt says "Private repository" |
-| As `mira`, take Rosa out of the team; Rosa signs in again | She stays in the company but isn't put back in the team (an entry works once per person) |
-| As Rosa (Google), open a Raven Mira sent with no username | Mira confirms her; Rosa gets the Hall, Tavern, and chat |
-| Restart the server | Projects, teams, and members are still there |
+| As `tobias`, open the **Portal** (HUD button, or the Realm Map's Portal tab) | Admin and Me tabs; Admin says which repositories are in no project yet |
+| As `mira` (before anyone adds her) | Signed in, but "You aren't in a company here yet" |
+| As `tobias`, Admin: create project **Beacon**, found a team **Beacon Crew**, add `spellbook-web` to Beacon | No GitHub permission asked; the repository leaves the "not in a project" list |
+| As `tobias`, send a Raven for `mira` to Beacon Crew; open it as `mira` | She joins at once and lands in the Beacon Crew Hall; she can enter `spellbook-web` and no other Crypt |
+| As `tobias`, make Mira Beacon's manager | Mira's Portal now has Projects and Me; she can add any repository to Beacon |
+| As `tobias`, Admin → Who may sign in: add `@gmail.com` | Refused: anyone can get an address there |
+| As `mira`, Projects: add `@hollowmere.test` | Refused: only an admin can allow a whole domain |
+| Sign in with Google (Rosa) before she is on the list | "That Google account isn't on your company's list…"; no Player is made |
+| As `mira`, add `rosa@hollowmere.test` for Beacon Crew; sign in as Rosa | Rosa lands in the Beacon Crew Hall and can enter `spellbook-web` (in company mode the project decides); the entry says "let in 1" |
+| As `mira`, take Rosa out of Beacon Crew | Rosa's Crypt door closes at once; her next sign-in doesn't put her back in the team |
+| As `tobias`, remove Mira from the company while she is online | She is out at once, and can't come back with an old link or one from a manager |
+| Make someone a Guildmaster of Beacon Crew | Their Portal has Team and Me; they can invite and remove members |
+| Restart the server | Projects, teams, members, and the sign-in list are still there |
 
 ## 4. Real GitHub (60 minutes)
 
-1. A free GitHub organization with 3 teams, 3 repositories (one shared by two teams), and a CODEOWNERS file with `* @someone`.
+1. A free GitHub organization with 2 or 3 repositories and a CODEOWNERS file with `* @someone`. Teams on GitHub aren't needed
+   any more: teams are made in the Portal.
 2. Remove `GITHUB_FIXTURE=1` and create the read-only App:
 
 ```bash
@@ -115,12 +117,14 @@ pnpm --filter @reporealm/server setup:github-app --org <your-org>
 
 3. Install the App on the organization, then run `pnpm --filter @reporealm/server webhooks` in a third terminal.
 
-- [ ] Sign in; your teams are Guilds, and the CODEOWNERS user is the Keeper.
+When you install the App, choose **Only select repositories** and pick the ones RepoRealm may read.
+
+- [ ] Sign in as an organization owner: you are the admin. Your repositories are listed as "not in a project yet".
+- [ ] Create a project and a team, add a repository: its Crypt appears, and the CODEOWNERS user (once in the project) is its Keeper.
+- [ ] Invite a GitHub account (in the organization or not) and a Google account (by email): both land in the team and can
+      enter only that project's Crypts.
 - [ ] Open an issue: a Gremlin. Open a pull request with a failing check: the Merge Lich.
-- [ ] Remove someone from a team on GitHub: within about 10 seconds they leave its Hall.
-- [ ] Invite a GitHub account that isn't in the organization. They join the team, and can't enter a private Crypt until you
-      give them read access **on GitHub**.
-- [ ] Add a repository to a project: only people with **maintain** or **admin** on GitHub may.
+- [ ] Add a repository to the App on GitHub (App settings → Repository access): it shows up in the Portal within seconds.
 - [ ] `pnpm rr login`, then `pnpm rr test` with a failing test: a Ghost rises. Fix it: the Ghost goes.
 
 The App must only ask for **read** permissions. If GitHub shows any write permission, stop and tell us.

@@ -18,17 +18,19 @@
 | 4 | Town Crier, `post_notice`, Crew job | P1 | ✅ Built: 4.1, 4.3 (4.2, 4.4 are in the Kiro queue) | 4 Dec, 2 PM |
 | 4b | Company, projects, teams (Req 51–53) | P1 | ✅ Built and unit tested; database parts wait for the teammate | 4 Dec, 11 AM |
 | 4c | Themed surroundings, creatures in their Crypt, Google sign-in (Req 54–56) | P1 | ✅ Built; Google sign-in needs a real client to test | 4 Dec, 1 PM |
-| 4d | Allowed sign-ins, role portals, name boards (Req 57–59) | P1 | ✅ Built; allowed sign-in DB test runs on Neon | 4 Dec, 3 PM |
-| 5 | Keys, live checks, push, deploy, recording, write-up, video, submit | P0 | 🟨 Neon connected; migrations applied; database tests running (5.2) | 4 Dec, 10 PM |
+| 4d | Allowed sign-ins, role portals, name boards, company mode (Req 57–60) | P1 | ✅ Built and tested on Neon | 4 Dec, 3 PM |
+| 5 | Keys, live checks, push, deploy, recording, write-up, video, submit | P0 | 🟨 5.1, 5.2 done: every database test passes on Neon; owner's keys, push, deploy next | 4 Dec, 10 PM |
 
 Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked · ✂️ cut
 
 ## Now
 
 - **Next `[Claude]` task:** none to build: fix what the teammate reports (5.2)
-- **Working on:** —
+- **Working on:** — (waiting for the owner's keys and the teammate's report)
 - **Owner's decisions, 3 Dec 23:30:** Claude Code builds everything, including the `[Kiro]` tasks; the teammate brings the keys and tests on their laptop; Phase 4b (company, projects, teams) is approved.
-- **Blocked by:** nothing to build. The teammate needs the pushed branch and follows `docs/testing-guide.md`; Claude Code fixes what they report.
+- **Owner's decision, 4 Dec, 1 PM (Requirement 60):** company mode by default: connect GitHub once with the App; admins and managers place repositories in Projects; Projects open Crypts.
+- **Owner's request, 4 Dec noon (done in Phase 4d):** admins and project managers choose who may sign in with Google; a Portal for every role; names on boards above doors.
+- **Blocked by:** nothing to build. Next: the owner adds the GitHub App and Google OAuth keys to `packages/server/.env`; the teammate follows `docs/testing-guide.md`.
 
 ## Kiro queue (closed: Claude Code builds these from 3 Dec, 23:30)
 
@@ -233,3 +235,7 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 4 Dec, 12:36 | 4.19 | Names of doors, Portals, Halls, and War Rooms on wooden boards above the lintel, two lines at most; tests: no two boards overlap in any built-in layout; checked offline | (this commit) |
 | 4 Dec, 13:20 | 4.20 | Allowed sign-ins: `allow:add`/`allow:remove` (admin: emails and company domains, never public ones; manager: emails for their own teams), `AllowedEmail` table and `Player.email` (migration v2_allowed_email), Google sign-in lets in only members, allowed verified emails, or invite holders; matching entries admit once per person; 12 unit tests, DB test written | (this commit) |
 | 4 Dec, 13:25 | 4.21 | The Portal (Realm Map tab and HUD button): Admin, Projects, Team, Me tabs by role; who may sign in with Google; demo Guest has all four; README and testing guide; checked offline | (this commit) |
+| 4 Dec, 14:10 | 4.22 | Requirement 60 (company mode), Property 23, tasks; owner's decision: connect GitHub once, Projects decide | (this commit) |
+| 4 Dec, 14:10 | 4.23 | Company mode: `Realm.accessMode` (migration v2_access_mode; new Realms company, `ACCESS_MODE=github` for v1), sync of owners only and no GitHub-team Guilds, `readableInCompany`, `canPlaceRepo`, Portal lists repositories in no project; Property 23, unit tests, DB test; testing guide rewritten | (this commit) |
+| 4 Dec, 14:40 | 5.2 | Every database test passes on Neon: time limits stretch for a far database (webhook re-check, hellos, stream grace and acks), `rr stream` test waits for a signal file instead of a timer, Player `email` field | (this commit) |
+| 4 Dec, 14:45 | 4.24 | Roomier rooms: Crypt Lobby 16, rooms 9–14 a side; Hall at least 22×19, Tavern 25×20, War Room 18×15; backdrop snapshot accepted after a look | (this commit) |

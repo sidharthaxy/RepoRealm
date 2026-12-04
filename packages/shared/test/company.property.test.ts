@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { canAddRepo, canEnter, canManageGuild, canManageMembers, canManageProject, canRemoveFromGuild, canRemoveFromRealm, canSetAdmin, canSetLead, canSetManager, projectsOf, rankIn, readableIn, type CompanyGuild, type CompanyRoles } from "../src/access.ts";
+import { canAddRepo, canEnter, canManageGuild, canPlaceRepo, readableInCompany, canManageMembers, canManageProject, canRemoveFromGuild, canRemoveFromRealm, canSetAdmin, canSetLead, canSetManager, projectsOf, rankIn, readableIn, type CompanyGuild, type CompanyRoles } from "../src/access.ts";
 
 /**
  * Property 22: Two keys.
@@ -84,6 +84,47 @@ describe("Property 22: two keys", () => {
         if (ok) expect(canManageProject(by, p)).toBe(true);
       }),
       { numRuns: 300 },
+    );
+  });
+});
+
+/**
+ * Property 23: Company mode.
+ * Validates: Requirements 60.2, 60.3
+ */
+describe("Property 23: in company mode the Project is the key", () => {
+  const readsCompany = (r: CompanyRoles, gs: CompanyGuild[], all: string[], of: Record<string, string | null>) => readableInCompany(all, (x) => of[x], projectsOf(r, gs), r.admin);
+
+  it("a Player reads exactly the repositories of their Projects (all placed ones as an admin), and never one in no Project", () => {
+    fc.assert(
+      fc.property(roles, guilds, fc.subarray(REPOS), projectOfRepo, (r, gs, all, of) => {
+        const out = readsCompany(r, gs, all, of);
+        for (const x of all) {
+          const p = of[x];
+          const inside = !!p && (r.admin || r.managerOf.has(p) || gs.some((g) => g.projectId === p && r.memberOf.has(g.id)));
+          expect(out.includes(x)).toBe(inside);
+        }
+        for (const x of out) expect(all).toContain(x);
+      }),
+      { numRuns: 500 },
+    );
+  });
+
+  it("being in no Project and not an admin opens nothing", () => {
+    fc.assert(
+      fc.property(fc.subarray(REPOS), projectOfRepo, (all, of) => {
+        const nobody: CompanyRoles = { admin: false, managerOf: new Set(), leadOf: new Set(), memberOf: new Set() };
+        expect(readsCompany(nobody, [], all, of)).toEqual([]);
+      }),
+    );
+  });
+
+  it("only an admin or the Project's manager places a repository, with a say in the Project it leaves", () => {
+    fc.assert(
+      fc.property(roles, fc.constantFrom(...PROJECTS), fc.option(fc.constantFrom(...PROJECTS)), (r, to, from) => {
+        expect(canPlaceRepo(r, to, from)).toBe(canManageProject(r, to) && (!from || canManageProject(r, from)));
+        if (!r.admin && r.managerOf.size === 0) expect(canPlaceRepo(r, to, from)).toBe(false);
+      }),
     );
   });
 });

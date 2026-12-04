@@ -1745,8 +1745,9 @@ export class RealmSim {
 
   private changeCompany(p: SimPlayer, change: CompanyChange): void {
     if (p.isGuest && !this.world.isDemo) return;
-    // A repository the Player can't read gets the same answer as one that doesn't exist.
-    if (change.t === "repo:set" && change.projectId !== null && !this.canRead(p, change.repo)) return this.notify(p.id, { kind: "toast", text: "You can't change that.", icon: "door" });
+    // A repository the Player can't read gets the same answer as one that doesn't exist. In company mode
+    // a repository in no Project is nobody's yet, and placing it is how it opens (Requirement 60.2).
+    if (change.t === "repo:set" && change.projectId !== null && this.world.company?.mode !== "company" && !this.canRead(p, change.repo)) return this.notify(p.id, { kind: "toast", text: "You can't change that.", icon: "door" });
     if (!this.world.isDemo) {
       this.outbox.push({ to: "host", event: { kind: "company", playerId: p.id, change } });
       return;

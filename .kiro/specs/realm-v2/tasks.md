@@ -167,13 +167,17 @@ boards over doors. Before the owner adds the GitHub and Google keys.
   - _Requirements: 57.1–57.6_
 - [x] 4.21 `[Claude]` Portal panel with Admin, Projects, Team, and Me; docs [P1]
   - _Requirements: 58.1–58.3, 57.1, 57.2_
+- [x] 4.22 `[Claude]` Requirement 60 and these tasks (owner's decision, 4 Dec, 1 PM: connect GitHub once; Projects decide) [P1]
+- [x] 4.23 `[Claude]` Company mode: `Realm.accessMode`, sync of owners only, Projects open Crypts, managers place any repository; Property 23; DB test [P1]
+  - _Requirements: 60.1–60.5_
+- [x] 4.24 `[Claude]` Roomier rooms: Crypt rooms about 25% larger, Halls, Tavern, and War Rooms too (owner's request) [P1]
 
 ### Phase 5: Keys and launch [P0]
 
 Starts when development is done, and no later than 4 Dec, 2 PM IST. The env checklist is in `progress/PROGRESS.md`.
 
 - [x] 5.1 `[You]` Neon project with branches `dev`, `test`, `main`; fill `packages/server/.env` and `TEST_DATABASE_URL` [P0]
-- [ ] 5.2 `[Claude]` Apply migrations to `dev` and `test`; run the database integration tests; fix what fails [P0]
+- [x] 5.2 `[Claude]` Apply migrations to `dev` and `test`; run the database integration tests; fix what fails [P0]
 - [ ] 5.3 `[You]` GitHub test organization (3 teams, 3 repos, one shared, a CODEOWNERS file); dev GitHub App with `setup:github-app --org <org>`; live check of sign-in, sync, webhooks, `rr login`, `rr test`, `rr lint` with `GITHUB_FIXTURE` off [P0]
 - [ ] 5.4 `[You]` Push `feat/realm-map` (`ALLOW_PUSH=1 git push -u origin feat/realm-map`) and merge to `main` after review [P0]
 - [ ] 5.5 `[You]` Deploy: Render Blueprint (Neon `main`, production GitHub App), Vercel (`VITE_SERVER_URL`), repository variable `SERVER_URL`; `RR_SERVER_URL` and `RR_TOKEN` secrets in the test-org repos [P0]

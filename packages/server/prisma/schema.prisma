@@ -47,6 +47,9 @@ model Realm {
   login           String
   name            String
   installationId  Int?
+  /// "company": the App reads the code and Projects decide who enters a Crypt (Requirement 60);
+  /// "github": GitHub teams and each person's GitHub access decide, as in v1.
+  accessMode      String    @default("github")
   syncedAt        DateTime?
   createdAt       DateTime  @default(now())
 
