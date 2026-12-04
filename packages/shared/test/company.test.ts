@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { applyCompany, cleanName, COMPANY_LIMITS, companyRoles, companyView, openInvite, teamSlug, type CompanyChange, type CompanyState } from "../src/domain/company.ts";
+import { admitBySignIn, applyCompany, cleanName, cleanSignIn, COMPANY_LIMITS, companyRoles, companyView, openInvite, teamSlug, type CompanyChange, type CompanyState } from "../src/domain/company.ts";
 
 /** Tasks 4.9 and 4.10: the company's rules (Requirements 51 and 52). */
 
@@ -21,6 +21,7 @@ function state(): CompanyState {
     },
     repos: { altar: { name: "altar", projectId: "atlas" }, hush: { name: "hush", projectId: null } },
     invites: {},
+    allowed: {},
     log: [],
   };
 }
@@ -261,5 +262,107 @@ describe("the view", () => {
 
   it("cleans names", () => {
     expect([cleanName("  a  b\n c "), cleanName("x"), cleanName("y".repeat(41)), cleanName("ok‮evil")]).toEqual(["a b c", null, null, "ok evil"]);
+  });
+});
+
+describe("allowed sign-ins (Requirement 57)", () => {
+  const rosa = { id: "rosa", name: "Rosa", login: "google:rosa" };
+  const admit = (s: CompanyState, email: string, removedAt: number | null = null) => admitBySignIn(s, rosa, email, { now: NOW + 1, removedAt });
+
+  it("checks what is typed", () => {
+    expect(cleanSignIn("  Rosa@Beacon.DEV ")).toEqual({ pattern: "rosa@beacon.dev", domain: false });
+    expect(cleanSignIn("@beacon.dev")).toEqual({ pattern: "@beacon.dev", domain: true });
+    for (const bad of ["", "rosa", "rosa@", "@", "@localhost", "a..b@x.io", ".a@x.io", "rosa@-x.io", "rosa beacon@x.io", "x".repeat(300)]) expect(cleanSignIn(bad), bad).toBeNull();
+  });
+
+  it("lets admins add anything but a public domain, and managers only emails for their own Guilds", () => {
+    let s = ok(state(), "ann", { t: "allow:add", pattern: "@beacon.dev" });
+    s = ok(s, "ann", { t: "allow:add", pattern: "zoe@else.io" });
+    no(s, "ann", { t: "allow:add", pattern: "@gmail.com" });
+    no(s, "ann", { t: "allow:add", pattern: "@beacon.dev" });
+    no(s, "ann", { t: "allow:add", pattern: "kai@x.io", guildId: "web" });
+    s = ok(s, "pam", { t: "allow:add", pattern: "kai@x.io", guildId: "crew" });
+    no(s, "pam", { t: "allow:add", pattern: "@x.io", guildId: "crew" });
+    no(s, "pam", { t: "allow:add", pattern: "kai@x.io" });
+    no(s, "pam", { t: "allow:add", pattern: "kai@x.io", guildId: "pilots" });
+    for (const who of ["lee", "max", "zed", "nobody"]) no(s, who, { t: "allow:add", pattern: "kai@y.io", guildId: "crew" });
+    const domain = Object.values(s.allowed).find((a) => a.pattern === "@beacon.dev")!;
+    const kai = Object.values(s.allowed).find((a) => a.pattern === "kai@x.io")!;
+    no(s, "pam", { t: "allow:remove", allowId: domain.id });
+    no(s, "lee", { t: "allow:remove", allowId: kai.id });
+    s = ok(s, "pam", { t: "allow:remove", allowId: kai.id });
+    expect(s.allowed[kai.id]).toBeUndefined();
+  });
+
+  it("shows entries to who may change them, and only those", () => {
+    let s = ok(state(), "ann", { t: "allow:add", pattern: "@beacon.dev" });
+    s = ok(s, "pam", { t: "allow:add", pattern: "kai@x.io", guildId: "crew" });
+    const view = (who: string) => companyView(s, who, new Set(), NOW);
+    expect(view("ann").allowed.map((a) => a.pattern)).toEqual(["kai@x.io", "@beacon.dev"]);
+    expect(view("pam").allowed.map((a) => a.pattern)).toEqual(["kai@x.io"]);
+    expect(view("pam").allowTo.map((t) => t.id)).toEqual(["crew"]);
+    for (const who of ["lee", "max", "zed"]) expect(view(who).allowed).toEqual([]);
+    expect(view("ann").allowTo.map((t) => t.id)).toEqual(["crew", "pilots"]);
+  });
+
+  it("lets a matching email in once, into the entry's Guild", () => {
+    let s = ok(state(), "pam", { t: "allow:add", pattern: "rosa@beacon.dev", guildId: "crew" });
+    expect(admit(s, "other@beacon.dev").ok).toBe(false);
+    const r = admit(s, "ROSA@beacon.dev");
+    if (!r.ok) throw new Error("not let in");
+    expect(r.joined).toBe(true);
+    expect(r.guilds).toEqual(["Crew"]);
+    expect(members(r.state, "crew")).toContain("rosa");
+    expect(r.state.log[0]!.text).toMatch(/joined Crew/);
+    // Taken out of the Guild later, the same entry doesn't put her back.
+    s = ok(r.state, "lee", { t: "team:remove", guildId: "crew", playerId: "rosa" });
+    expect(admit(s, "rosa@beacon.dev").ok).toBe(false);
+    expect(members(s, "crew")).not.toContain("rosa");
+  });
+
+  it("lets a whole domain in, to the Realm alone", () => {
+    const s = ok(state(), "ann", { t: "allow:add", pattern: "@beacon.dev" });
+    const r = admit(s, "rosa@beacon.dev");
+    if (!r.ok) throw new Error("not let in");
+    expect(r.state.people.rosa).toBeDefined();
+    expect(r.guilds).toEqual([]);
+    expect(admit(s, "rosa@beacon.dev.evil.io").ok).toBe(false);
+    expect(admit(s, "rosa@sub.beacon.dev").ok).toBe(false);
+  });
+
+  it("stops working when its maker can't add it any more, or its Guild is archived", () => {
+    let s = ok(state(), "pam", { t: "allow:add", pattern: "rosa@beacon.dev", guildId: "crew" });
+    expect(companyView(s, "ann", new Set(), NOW).allowed[0]!.live).toBe(true);
+    const demoted = ok(s, "ann", { t: "project:manager", projectId: "atlas", playerId: "pam", on: false });
+    expect(admit(demoted, "rosa@beacon.dev").ok).toBe(false);
+    expect(companyView(demoted, "ann", new Set(), NOW).allowed[0]!.live).toBe(false);
+    s = ok(s, "ann", { t: "team:edit", guildId: "crew", archived: true });
+    expect(admit(s, "rosa@beacon.dev").ok).toBe(false);
+  });
+
+  it("brings back someone removed from the Realm only with an entry made after the removal", () => {
+    const s = ok(state(), "ann", { t: "allow:add", pattern: "@beacon.dev" });
+    expect(admit(s, "rosa@beacon.dev", NOW + 10).ok).toBe(false);
+    const later = applyCompany(s, "ann", { t: "allow:add", pattern: "rosa@beacon.dev" }, ctx({ now: NOW + 20 }));
+    if (!later.ok) throw new Error(later.why);
+    expect(admit(later.state, "rosa@beacon.dev", NOW + 10).ok).toBe(true);
+  });
+
+  it("never gives anyone a role, and never more than its Guild (property)", () => {
+    fc.assert(
+      fc.property(fc.constantFrom("crew", "pilots", null), fc.boolean(), (guildId, domain) => {
+        const s = ok(state(), "ann", { t: "allow:add", pattern: domain ? "@beacon.dev" : "rosa@beacon.dev", ...(guildId ? { guildId } : {}) });
+        const r = admit(s, "rosa@beacon.dev");
+        if (!r.ok) return false;
+        const roles = companyRoles(r.state, "rosa");
+        return !roles.admin && roles.managerOf.size === 0 && roles.leadOf.size === 0 && [...roles.memberOf].every((g) => g === guildId);
+      }),
+    );
+  });
+
+  it("refuses more than the limit", () => {
+    let s = state();
+    s = { ...s, allowed: Object.fromEntries(Array.from({ length: COMPANY_LIMITS.allowed }, (_, k) => [`a${k}`, { id: `a${k}`, pattern: `p${k}@x.io`, guildId: null, addedById: "ann", at: NOW, usedBy: [] }])) };
+    no(s, "ann", { t: "allow:add", pattern: "one@more.io" });
   });
 });

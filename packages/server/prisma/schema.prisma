@@ -20,6 +20,8 @@ model Player {
   githubId  Int?     @unique
   /// Google's account id (`sub`) for a Google sign-in (Requirement 56).
   googleSub String?  @unique
+  /// The verified email of a Google account, lowercased, to match allowed sign-ins (Requirement 57.6).
+  email     String?
   login     String
   name      String?
   avatarUrl String?
@@ -61,6 +63,7 @@ model Realm {
   projects  Project[]
   invites   Invite[]
   removed   RemovedMember[]
+  allowed   AllowedEmail[]
   roleLog   RoleChange[]
 }
 
@@ -106,6 +109,7 @@ model Guild {
   members GuildMember[]
   repos   GuildRepo[]
   invites Invite[]
+  allowed AllowedEmail[]
 
   @@unique([realmId, slug])
 }
@@ -206,6 +210,25 @@ model Invite {
   guild       Guild     @relation(fields: [guildId], references: [id], onDelete: Cascade)
 
   @@index([realmId, status])
+}
+
+/// Who may sign in with Google (Requirement 57): one address, or "@domain" for a whole domain (admins only).
+model AllowedEmail {
+  id        String   @id @default(cuid())
+  realmId   String
+  /// Lowercase: "someone@company.com" or "@company.com".
+  pattern   String
+  /// The Guild they land in (one made in a Project), or null for the Realm alone.
+  guildId   String?
+  addedById String
+  createdAt DateTime @default(now())
+  /// Players let in through it, each once.
+  usedBy    String[] @default([])
+  realm     Realm    @relation(fields: [realmId], references: [id], onDelete: Cascade)
+  guild     Guild?   @relation(fields: [guildId], references: [id], onDelete: Cascade)
+
+  @@index([pattern])
+  @@index([realmId])
 }
 
 /// Someone an admin removed from the Realm: a sync doesn't add them back (Requirement 52.4).

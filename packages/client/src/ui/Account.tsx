@@ -23,7 +23,7 @@ export async function refreshMe(): Promise<Me | null> {
 
 /** Go to GitHub, coming back to `returnTo` (a path on this site) afterwards. */
 export function startSignIn(returnTo?: string, via: "github" | "google" = "github"): void {
-  const url = signInUrl(via);
+  const url = signInUrl(via, sessionStorage.getItem(INVITE));
   if (!url) {
     useUi.getState().set({ notice: LOGIN_ERRORS.not_configured! });
     return;
@@ -98,7 +98,7 @@ export function AccountPanel() {
         {me.player.login ? ` (@${me.player.login})` : " with Google"}
       </div>
       {me.realms.length === 0 && me.player.via === "google" ? (
-        <div className="ink-text-sm text-center text-[13px] text-parch-300">You aren't in a company yet. Ask a project manager or team lead for an invite link, then open it here.</div>
+        <div className="ink-text-sm text-center text-[13px] text-parch-300">You aren't in a company yet. Ask your company admin or project manager to add your email, or to send you an invite link.</div>
       ) : me.realms.length === 0 ? (
         <div className="flex flex-col gap-2 text-center">
           <div className="ink-text-sm text-[13px] text-parch-300">None of your organizations has RepoRealm yet. Install the GitHub App on an organization (or your own account) to build its Realm.</div>

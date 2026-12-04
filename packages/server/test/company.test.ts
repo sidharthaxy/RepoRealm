@@ -1,6 +1,6 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { applyCompany, openInvite, type CompanyChange, type CompanyState } from "@reporealm/shared";
+import { admitBySignIn, applyCompany, openInvite, type CompanyChange, type CompanyState } from "@reporealm/shared";
 import express from "express";
 import { pino } from "pino";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -25,6 +25,7 @@ const state = (): CompanyState => ({
   },
   repos: { altar: { name: "altar", projectId: "atlas" }, hush: { name: "hush", projectId: null } },
   invites: {},
+  allowed: {},
   log: [],
 });
 function writes(by: string, c: CompanyChange, s = state()) {
@@ -78,6 +79,19 @@ describe("what a change writes", () => {
       { w: "invite", create: false, id: "i1", teamId: "crew", login: "nia", createdById: "pam", expiresAt: expect.any(Number) as number, status: "accepted", usedById: "nia" },
     ]);
     expect(inviteStates("waiting")).toEqual(["open"]);
+  });
+
+  it("an allowed sign-in is written when made, when it lets someone in, and when removed (Requirement 57)", () => {
+    const s = state();
+    expect(writes("pam", { t: "allow:add", pattern: "Nia@Beacon.dev", guildId: "crew" }, s)).toEqual([{ w: "allow", create: true, id: "new1", pattern: "nia@beacon.dev", teamId: "crew", addedById: "pam", at: NOW, usedBy: [] }]);
+    const made = applyCompany(s, "pam", { t: "allow:add", pattern: "nia@beacon.dev", guildId: "crew" }, { now: NOW, newId: "a1" }) as { state: CompanyState };
+    const let_in = admitBySignIn(made.state, { id: "nia", name: "Nia", login: "google:9" }, "nia@beacon.dev", { now: NOW, removedAt: null }) as { state: CompanyState };
+    expect(companyWrites(made.state, let_in.state).filter((w) => w.w !== "log")).toEqual([
+      { w: "joined", playerId: "nia" },
+      { w: "member", teamId: "crew", playerId: "nia", on: true, lead: false },
+      { w: "allow", create: false, id: "a1", pattern: "nia@beacon.dev", teamId: "crew", addedById: "pam", at: NOW, usedBy: ["nia"] },
+    ]);
+    expect(writes("ann", { t: "allow:remove", allowId: "a1" }, let_in.state)).toEqual([{ w: "allowGone", id: "a1" }]);
   });
 });
 

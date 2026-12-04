@@ -58,7 +58,7 @@ describe("in a GitHub Realm", () => {
         realmId: "gh-1", name: "R", isDemo: false, people: [],
         guilds: [{ id: "web", name: "Web", color: "#fff", emblem: 0, foyer: "open", repos: ["altar", "hush"], motto: "", trophies: [], slack: "" }],
         repos: Object.fromEntries(["altar", "hush"].map((name) => [name, { name, fullName: `o/${name}`, color: "#fff", files: [{ path: "a.ts", bytes: 1, lastModified: NOW }], at: NOW }])),
-        company: { people: { a: { id: "a", name: "Ada", login: "ada", admin: true, owner: true } }, projects: {}, teams: {}, repos: { altar: { name: "altar", projectId: null }, hush: { name: "hush", projectId: null } }, invites: {}, log: [] },
+        company: { people: { a: { id: "a", name: "Ada", login: "ada", admin: true, owner: true } }, projects: {}, teams: {}, repos: { altar: { name: "altar", projectId: null }, hush: { name: "hush", projectId: null } }, invites: {}, allowed: {}, log: [] },
       },
     });
     s.join({ id: "a", name: "Ada", guild: "web", isGuest: false, readable: ["altar"] });

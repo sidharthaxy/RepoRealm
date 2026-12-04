@@ -12,6 +12,8 @@ import type { GoogleApi } from "../auth/google.ts";
 import type { GitHubApi } from "../github/api.ts";
 import { GOOGLE_LOGIN_PREFIX, isGoogleLogin } from "../realms/world.ts";
 import { realmIdFor, upsertPlayer } from "../github/sync.ts";
+import { InviteCodeSchema } from "@reporealm/shared/schemas";
+import { inviteHash } from "../realms/company.ts";
 import type { Realms } from "../realms/Realms.ts";
 import { bearer, cookie, handleError, parseBody, requireSession, sendError, type SessionRequest } from "./util.ts";
 
@@ -91,17 +93,23 @@ export function authRoutes(deps: AuthDeps): Router {
 
   const googleCallback = `${env.SERVER_URL.replace(/\/$/, "")}/auth/google/callback`;
   const GOOGLE_NONCE = "rr_google";
+  /** The hash of an invite code brought to a Google sign-in: such an account may sign in (Requirement 57.3). */
+  const GOOGLE_INVITE = "rr_google_invite";
+  const cookieOpts = { httpOnly: true, sameSite: "lax" as const, secure: env.NODE_ENV === "production", maxAge: 10 * 60_000, path: "/auth/google" };
 
   /** Which sign-ins this Server offers, for the title screen. */
   r.get("/auth/providers", (_req, res) => {
     res.json({ github: true, google: !!google });
   });
 
-  r.get("/auth/google/login", authLimit, async (_req, res) => {
+  r.get("/auth/google/login", authLimit, async (req, res) => {
     if (!google) return res.redirect(302, back({ login_error: "not_configured" }));
     const nonce = randomBytes(18).toString("base64url");
     const state = await tokens.issueState(nonce);
-    res.cookie(GOOGLE_NONCE, nonce, { httpOnly: true, sameSite: "lax", secure: env.NODE_ENV === "production", maxAge: 10 * 60_000, path: "/auth/google" });
+    res.cookie(GOOGLE_NONCE, nonce, cookieOpts);
+    const invite = typeof req.query.invite === "string" ? InviteCodeSchema.safeParse({ code: req.query.invite }) : null;
+    if (invite?.success) res.cookie(GOOGLE_INVITE, inviteHash(invite.data.code), cookieOpts);
+    else res.clearCookie(GOOGLE_INVITE, { path: "/auth/google" });
     res.redirect(302, google.authorizeUrl(state, googleCallback));
   });
 
@@ -109,16 +117,31 @@ export function authRoutes(deps: AuthDeps): Router {
     const code = typeof req.query.code === "string" ? req.query.code : "";
     const state = typeof req.query.state === "string" ? req.query.state : "";
     const nonce = cookie(req, GOOGLE_NONCE) ?? "";
+    const inviteCode = cookie(req, GOOGLE_INVITE) ?? "";
     res.clearCookie(GOOGLE_NONCE, { path: "/auth/google" });
+    res.clearCookie(GOOGLE_INVITE, { path: "/auth/google" });
     if (!google || !code || !(await tokens.verifyState(state, nonce))) return res.redirect(302, back({ login_error: "state" }));
     try {
       const u = await google.exchangeCode(code, googleCallback);
-      // A Google account joins Realms only by invite, and is never a GitHub account (Requirement 56.2).
+      // Who may come in (Requirement 57.3): a member already, an allowed email, or someone holding an open invite.
+      const existing = await db.player.findUnique({ where: { googleSub: u.sub }, select: { id: true } });
+      const member = !!existing && (await db.orgMember.count({ where: { playerId: existing.id } })) > 0;
+      const entries = u.email ? await db.allowedEmail.findMany({ where: { pattern: { in: [u.email, u.email.slice(u.email.lastIndexOf("@"))] } }, select: { realmId: true }, take: 100 }) : [];
+      const invited = /^[0-9a-f]{64}$/.test(inviteCode) && !!(await db.invite.findFirst({ where: { codeHash: inviteCode, status: { in: ["open", "waiting"] }, expiresAt: { gt: new Date() } }, select: { id: true } }));
+      if (!member && entries.length === 0 && !invited) {
+        log.info("Google sign-in refused: not a member, not allowed, no invite");
+        return res.redirect(302, back({ login_error: "not_allowed" }));
+      }
+      // A Google account is never a GitHub account (Requirement 56.2).
       const p = await db.player.upsert({
         where: { googleSub: u.sub },
-        create: { googleSub: u.sub, login: `${GOOGLE_LOGIN_PREFIX}${u.sub}`, name: u.name, avatarUrl: u.picture },
-        update: { name: u.name, avatarUrl: u.picture },
+        create: { googleSub: u.sub, login: `${GOOGLE_LOGIN_PREFIX}${u.sub}`, name: u.name, avatarUrl: u.picture, email: u.email },
+        update: { name: u.name, avatarUrl: u.picture, email: u.email },
       });
+      for (const realmId of new Set(entries.map((e) => e.realmId))) {
+        const host = await realms.host(realmId).catch(() => null);
+        await host?.admitSignIn({ id: p.id, name: p.name || u.name, login: p.login }, u.email!).catch((err: unknown) => log.warn({ err, realmId }, "letting an allowed email in failed"));
+      }
       const token = await tokens.issueSession({ id: p.id, login: p.login, name: p.name || u.name });
       res.redirect(302, back({ login: loginCodes.issue(token) }));
     } catch (err) {

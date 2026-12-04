@@ -18,6 +18,9 @@ export type CompanyWrite =
   /** Removed from the Realm. */
   | { w: "removed"; playerId: string }
   | { w: "invite"; create: boolean; id: string; teamId: string; login: string | null; createdById: string; expiresAt: number; status: InviteStatus; usedById: string | null }
+  /** An allowed sign-in, new or with someone more let in through it. */
+  | { w: "allow"; create: boolean; id: string; pattern: string; teamId: string | null; addedById: string; at: number; usedBy: string[] }
+  | { w: "allowGone"; id: string }
   | { w: "log"; by: string; text: string; projectId: string | null; at: number };
 
 /** The states an invite may be in for it to become `to`. */
@@ -63,6 +66,11 @@ export function companyWrites(before: CompanyState, after: CompanyState): Compan
     const old = before.invites[i.id];
     if (!old || old.status !== i.status || old.usedById !== i.usedById) out.push({ w: "invite", create: !old, id: i.id, teamId: i.guildId, login: i.login, createdById: i.createdById, expiresAt: i.expiresAt, status: i.status, usedById: i.usedById });
   }
+  for (const a of Object.values(after.allowed)) {
+    const old = before.allowed[a.id];
+    if (!old || old.usedBy.length !== a.usedBy.length) out.push({ w: "allow", create: !old, id: a.id, pattern: a.pattern, teamId: a.guildId, addedById: a.addedById, at: a.at, usedBy: a.usedBy });
+  }
+  for (const id of Object.keys(before.allowed)) if (!after.allowed[id]) out.push({ w: "allowGone", id });
   for (const id of Object.keys(before.people)) if (!after.people[id]) out.push({ w: "removed", playerId: id });
   const newest = after.log[0];
   if (newest && newest !== before.log[0]) out.push({ w: "log", ...newest });

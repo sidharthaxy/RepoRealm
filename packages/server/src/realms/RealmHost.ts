@@ -76,6 +76,7 @@ import {
   type RepoFile,
   type SpikeState,
   type XpAward,
+  admitBySignIn,
   applyCompany,
   canManageGuild,
   companyRoles,
@@ -1061,7 +1062,40 @@ export class RealmHost {
       const made = Object.values(r.state.invites).find((i) => !before.invites[i.id])!;
       this.runtime.command((sim) => sim.notify(playerId, { kind: "invite", code: invite.code, guildName: r.state.teams[made.guildId]!.name, login: made.login }));
     }
+    // Someone already in the Realm whose email the new entry matches lands in its Guild now (Requirement 57.4).
+    if (change.t === "allow:add") {
+      const entry = Object.values(r.state.allowed).find((a) => !before.allowed[a.id]);
+      if (entry) await this.admitMembers(entry.pattern);
+    }
     await this.companyChanged(change.t === "member:remove" ? { removed: change.playerId } : {});
+  }
+
+  /** Realm members whose verified email matches a new entry: let in through it like at sign-in. */
+  private async admitMembers(pattern: string): Promise<void> {
+    const { db } = this.deps;
+    const people = await db.player.findMany({ where: { email: pattern.startsWith("@") ? { endsWith: pattern } : pattern, memberships: { some: { realmId: this.realmId } } }, select: { id: true, name: true, login: true, email: true }, take: 300 });
+    for (const p of people) {
+      const before = await loadCompany(db, this.realmId);
+      const r = admitBySignIn(before, { id: p.id, name: p.name || p.login, login: p.login }, p.email!, { now: this.now(), removedAt: null });
+      if (r.ok) await storeCompany(db, this.realmId, before, r.state);
+    }
+  }
+
+  /**
+   * Someone signed in with Google and a verified email (Requirement 57.4): entries of this Realm that
+   * match let them in, each once. Null when none does.
+   */
+  admitSignIn(who: { id: string; name: string; login: string }, email: string): Promise<{ guilds: string[]; joined: boolean } | null> {
+    return this.queue.run(async () => {
+      const { db } = this.deps;
+      const before = await loadCompany(db, this.realmId);
+      const removed = await db.removedMember.findUnique({ where: { realmId_playerId: { realmId: this.realmId, playerId: who.id } }, select: { removedAt: true } });
+      const r = admitBySignIn(before, who, email, { now: this.now(), removedAt: removed?.removedAt.getTime() ?? null });
+      if (!r.ok) return null;
+      await storeCompany(db, this.realmId, before, r.state);
+      if (r.joined || r.guilds.length) await this.companyChanged();
+      return { guilds: r.guilds, joined: r.joined };
+    });
   }
 
   /** Show the world as it is now: Guilds, access, Keepers, and Claims of people who lost a Crypt (Requirement 52.4). */

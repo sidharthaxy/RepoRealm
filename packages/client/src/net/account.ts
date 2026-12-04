@@ -34,9 +34,11 @@ export function signOut(): void {
   localStorage.removeItem(SESSION_KEY);
 }
 
-export function signInUrl(via: "github" | "google" = "github"): string | null {
+/** Where sign-in starts. A Google sign-in carries an open invite's code, so the Server lets that account in (Requirement 57.3). */
+export function signInUrl(via: "github" | "google" = "github", invite?: string | null): string | null {
   const url = serverUrl();
-  return url ? `${url}/auth/${via}/login` : null;
+  if (!url) return null;
+  return via === "google" && invite ? `${url}/auth/google/login?invite=${encodeURIComponent(invite)}` : `${url}/auth/${via}/login`;
 }
 
 /** Which sign-ins the Server offers (Requirement 56.3): Google only when it is set up. */
@@ -109,5 +111,6 @@ export const LOGIN_ERRORS: Record<string, string> = {
   state: "Sign-in took too long or came from another tab. Try again.",
   github: "GitHub didn't complete the sign-in. Try again.",
   google: "Google didn't complete the sign-in. Try again.",
+  not_allowed: "That Google account isn't on your company's list. Ask your company admin or project manager to add your email, or open the invite link they sent you.",
   not_configured: "This RepoRealm server isn't connected to a GitHub App yet. Guest mode still works.",
 };

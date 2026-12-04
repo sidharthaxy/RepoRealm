@@ -163,7 +163,7 @@ boards over doors. Before the owner adds the GitHub and Google keys.
 - [x] 4.18 `[Claude]` Requirements 57–59 and these tasks [P1]
 - [x] 4.19 `[Claude]` Name boards over doors and Portals [P1]
   - _Requirements: 59.1–59.3_
-- [ ] 4.20 `[Claude]` Allowed sign-ins: reducer, table, Google gate, admission at sign-in [P1]
+- [x] 4.20 `[Claude]` Allowed sign-ins: reducer, table, Google gate, admission at sign-in [P1]
   - _Requirements: 57.1–57.6_
 - [ ] 4.21 `[Claude]` Portal panel with Admin, Projects, Team, and Me; docs [P1]
   - _Requirements: 58.1–58.3, 57.1, 57.2_

@@ -156,6 +156,17 @@ export function canSetLead(by: CompanyRoles, target: CompanyRoles, g: CompanyGui
   return !self && canManageGuild(by, g) && target.memberOf.has(g.id) && (by.admin || rankIn(target, g) < 2);
 }
 
+/**
+ * Add or remove an allowed sign-in (Requirement 57): a whole domain, or an email for the Realm
+ * alone, only as an admin; an email for a Guild made in a Project as that Project's manager.
+ * Letting someone sign in never opens a repository: GitHub still decides that (Property 22).
+ */
+export function canAllowSignIn(by: CompanyRoles, entry: { domain: boolean; guild: CompanyGuild | null }): boolean {
+  if (by.admin) return true;
+  const g = entry.guild;
+  return !entry.domain && !!g && g.source === "realm" && !!g.projectId && by.managerOf.has(g.projectId);
+}
+
 /** Choose a Project's managers. */
 export const canSetManager = (by: CompanyRoles, self: boolean): boolean => by.admin && !self;
 

@@ -4,7 +4,8 @@ import { decodeJwt } from "jose";
  * Sign in with Google (Requirement 56): OpenID Connect's code flow on the Server, with the
  * `openid email profile` scopes only. The ID token comes straight from Google's token endpoint
  * over TLS, so its issuer, audience, and expiry are checked and its signature need not be
- * (OpenID Connect Core 3.1.3.7). No Google token is kept; only the account id, name, and picture.
+ * (OpenID Connect Core 3.1.3.7). No Google token is kept; only the account id, name, picture, and
+ * verified email (to match allowed sign-ins, Requirement 57).
  */
 
 export interface GoogleUser {
@@ -12,6 +13,8 @@ export interface GoogleUser {
   sub: string;
   name: string;
   picture: string | null;
+  /** The account's email, lowercased, only when Google says it is verified. */
+  email: string | null;
 }
 
 export interface GoogleApi {
@@ -32,7 +35,8 @@ export function userFromIdToken(idToken: string, clientId: string, nowS = Math.f
   if (!ISSUERS.has(String(p.iss)) || !aud.includes(clientId) || typeof p.exp !== "number" || p.exp < nowS - 60 || typeof p.sub !== "string" || !p.sub) throw new Error("bad id token");
   const str = (v: unknown, n: number) => (typeof v === "string" ? v.slice(0, n) : "");
   const picture = str(p.picture, 500);
-  return { sub: p.sub.slice(0, 255), name: str(p.name, 80) || str(p.given_name, 80) || "Adventurer", picture: picture.startsWith("https://") ? picture : null };
+  const email = p.email_verified === true || p.email_verified === "true" ? str(p.email, 254).trim().toLowerCase() : "";
+  return { sub: p.sub.slice(0, 255), name: str(p.name, 80) || str(p.given_name, 80) || "Adventurer", picture: picture.startsWith("https://") ? picture : null, email: /^[^@\s]+@[^@\s]+$/.test(email) ? email : null };
 }
 
 export class RealGoogle implements GoogleApi {
@@ -60,7 +64,7 @@ export class RealGoogle implements GoogleApi {
 /** A pretend Google for local tests (`GOOGLE_FIXTURE=1`): one account, no network. */
 export class FixtureGoogle implements GoogleApi {
   readonly kind = "fixture" as const;
-  user: GoogleUser = { sub: "fixture-rosa", name: "Rosa Vale", picture: null };
+  user: GoogleUser = { sub: "fixture-rosa", name: "Rosa Vale", picture: null, email: "rosa@hollowmere.test" };
 
   constructor(private serverUrl = "http://localhost:8787") {}
 

@@ -130,4 +130,23 @@ describe.skipIf(!url)("company on the Server", () => {
     tobias.close();
     mira.close();
   });
+  it("a manager lets an email sign in to their Guild; a Google account with it lands there once (Requirement 57)", async () => {
+    const mira = h.client(await h.signIn("mira"));
+    await mira.open();
+    mira.act({ type: "company", change: { t: "allow:add", pattern: "@hollowmere.test" } });
+    await mira.until(() => mira.notes.some((n) => n.kind === "toast" && /Only a company admin/.test(n.text)), 5000, "domain refused");
+    mira.act({ type: "company", change: { t: "allow:add", pattern: "Rosa@Hollowmere.test", guildId: "beacon-crew" } });
+    await expect.poll(async () => h.db.allowedEmail.count({ where: { realmId: Harness.REALM, pattern: "rosa@hollowmere.test" } }), { timeout: slow(5000) }).toBe(1);
+    const rosa = await h.db.player.create({ data: { googleSub: "it-rosa", login: "google:it-rosa", name: "Rosa Vale", email: "rosa@hollowmere.test" } });
+    const host = (await h.realms.host(Harness.REALM))!;
+    expect(await host.admitSignIn({ id: rosa.id, name: "Rosa Vale", login: rosa.login }, "rosa@hollowmere.test")).toEqual({ guilds: ["Beacon Crew"], joined: true });
+    expect(await h.db.orgMember.count({ where: { realmId: Harness.REALM, playerId: rosa.id, source: "realm" } })).toBe(1);
+    expect(await h.db.guildMember.count({ where: { playerId: rosa.id, guild: { slug: "beacon-crew" } } })).toBe(1);
+    expect((await h.db.allowedEmail.findFirstOrThrow({ where: { pattern: "rosa@hollowmere.test" } })).usedBy).toEqual([rosa.id]);
+    // Once per entry: taken out of the Guild, the next sign-in doesn't put her back.
+    await h.db.guildMember.deleteMany({ where: { playerId: rosa.id } });
+    expect(await host.admitSignIn({ id: rosa.id, name: "Rosa Vale", login: rosa.login }, "rosa@hollowmere.test")).toBeNull();
+    expect(await h.db.guildMember.count({ where: { playerId: rosa.id } })).toBe(0);
+    mira.close();
+  });
 });

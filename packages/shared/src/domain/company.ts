@@ -1,4 +1,4 @@
-import { canAddRepo, canManageCompany, canManageGuild, canManageMembers, canManageProject, canRemoveFromGuild, canRemoveFromRealm, canSetAdmin, canSetLead, canSetManager, type CompanyGuild, type CompanyRoles } from "../access.ts";
+import { canAddRepo, canAllowSignIn, canManageCompany, canManageGuild, canManageMembers, canManageProject, canRemoveFromGuild, canRemoveFromRealm, canSetAdmin, canSetLead, canSetManager, type CompanyGuild, type CompanyRoles } from "../access.ts";
 
 /**
  * The company behind a Realm (Requirements 51–53): Projects with their managers, the Guilds made
@@ -52,6 +52,19 @@ export interface CompanyInvite {
   usedByName?: string;
 }
 
+/** Someone who may sign in with Google (Requirement 57): one address, or a whole domain. */
+export interface CompanyAllow {
+  id: string;
+  /** "someone@company.com", or "@company.com" for a whole domain (lowercase). */
+  pattern: string;
+  /** The Guild they land in, or null for the Realm alone. */
+  guildId: string | null;
+  addedById: string;
+  at: number;
+  /** Players let in through it, each once (Requirement 57.4). */
+  usedBy: string[];
+}
+
 export interface CompanyState {
   people: Record<string, CompanyPerson>;
   projects: Record<string, CompanyProject>;
@@ -59,11 +72,13 @@ export interface CompanyState {
   /** Every repository of the Realm and its Project. */
   repos: Record<string, { name: string; projectId: string | null }>;
   invites: Record<string, CompanyInvite>;
+  /** Who may sign in with Google. */
+  allowed: Record<string, CompanyAllow>;
   /** The latest role changes, newest first. */
   log: { by: string; text: string; projectId: string | null; at: number }[];
 }
 
-export const EMPTY_COMPANY: CompanyState = { people: {}, projects: {}, teams: {}, repos: {}, invites: {}, log: [] };
+export const EMPTY_COMPANY: CompanyState = { people: {}, projects: {}, teams: {}, repos: {}, invites: {}, allowed: {}, log: [] };
 
 export type CompanyChange =
   | { t: "project:create"; name: string }
@@ -79,7 +94,9 @@ export type CompanyChange =
   | { t: "member:remove"; playerId: string }
   | { t: "invite:create"; guildId: string; login?: string }
   | { t: "invite:revoke"; inviteId: string }
-  | { t: "invite:answer"; inviteId: string; accept: boolean };
+  | { t: "invite:answer"; inviteId: string; accept: boolean }
+  | { t: "allow:add"; pattern: string; guildId?: string | null }
+  | { t: "allow:remove"; allowId: string };
 
 /** What a change needs from outside: the time, a fresh id, and GitHub's answer for `repo:set`. */
 export interface CompanyContext {
@@ -92,7 +109,30 @@ export interface CompanyContext {
 
 export type CompanyResult = { ok: true; state: CompanyState } | { ok: false; why: string };
 
-export const COMPANY_LIMITS = { projects: 50, teams: 100, openInvites: 50, log: 50, inviteTtlMs: 7 * 24 * 3_600_000 } as const;
+export const COMPANY_LIMITS = { projects: 50, teams: 100, openInvites: 50, allowed: 300, log: 50, inviteTtlMs: 7 * 24 * 3_600_000 } as const;
+
+/** Domains anyone can get an address at: never allowed whole (Requirement 57.1). */
+export const PUBLIC_MAIL_DOMAINS: ReadonlySet<string> = new Set(["gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "msn.com", "yahoo.com", "ymail.com", "icloud.com", "me.com", "mac.com", "aol.com", "proton.me", "protonmail.com", "pm.me", "gmx.com", "gmx.net", "mail.com", "zoho.com", "yandex.com", "yandex.ru", "qq.com", "163.com", "rediffmail.com", "hey.com", "fastmail.com", "tutanota.com", "duck.com"]);
+
+/** An allowed sign-in as typed: "someone@company.com" or "@company.com", lowercased, or null. */
+export function cleanSignIn(raw: string): { pattern: string; domain: boolean } | null {
+  const s = raw.trim().toLowerCase();
+  if (s.length > 254) return null;
+  const domain = /^@?((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63})$/.exec(s);
+  if (domain && s.startsWith("@")) return { pattern: `@${domain[1]}`, domain: true };
+  const email = /^([a-z0-9!#$%&'*+/=?^_`{|}~.-]{1,64})@((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63})$/.exec(s);
+  if (!email || email[1]!.startsWith(".") || email[1]!.endsWith(".") || email[1]!.includes("..")) return null;
+  return { pattern: `${email[1]}@${email[2]}`, domain: false };
+}
+
+/** Entries that match a verified email: the address itself, or its domain. */
+export function signInMatches(s: CompanyState, email: string): CompanyAllow[] {
+  const e = email.trim().toLowerCase();
+  const at = e.lastIndexOf("@");
+  if (at < 1) return [];
+  const domain = e.slice(at);
+  return Object.values(s.allowed).filter((a) => a.pattern === e || a.pattern === domain);
+}
 
 const NOT_ALLOWED = "You can't change that.";
 const no = (why: string = NOT_ALLOWED): CompanyResult => ({ ok: false, why });
@@ -281,7 +321,58 @@ export function applyCompany(s: CompanyState, byId: string, c: CompanyChange, ct
       const joined = join(s, t, { id: i.usedById, name: i.usedByName ?? "New adventurer", login: "" });
       return done({ ...joined, invites: { ...joined.invites, [i.id]: { ...i, status: "accepted" } } }, `let ${i.usedByName ?? "someone"} into ${t.name}`, t.projectId);
     }
+    case "allow:add": {
+      const clean = cleanSignIn(c.pattern);
+      if (!clean) return no("Enter an email address, or @ and your company's domain.");
+      if (clean.domain && PUBLIC_MAIL_DOMAINS.has(clean.pattern.slice(1))) return no("Anyone can get an address there. Add people one by one, or use your company's own domain.");
+      const t = c.guildId ? team(c.guildId) : undefined;
+      if (c.guildId && (!t || t.archived)) return no();
+      if (t && t.source !== "realm") return no("People join a GitHub team on GitHub. Pick a team made in a project.");
+      if (!canAllowSignIn(by, { domain: clean.domain, guild: t ? asGuild(t) : null })) return no(clean.domain && !by.admin ? "Only a company admin can allow a whole domain." : NOT_ALLOWED);
+      const guildId = t?.id ?? null;
+      if (Object.values(s.allowed).some((a) => a.pattern === clean.pattern && a.guildId === guildId)) return no("That's already on the list.");
+      if (Object.keys(s.allowed).length >= COMPANY_LIMITS.allowed) return no("The list is full. Remove some first.");
+      const entry: CompanyAllow = { id: ctx.newId, pattern: clean.pattern, guildId, addedById: byId, at: ctx.now, usedBy: [] };
+      return done({ ...s, allowed: { ...s.allowed, [entry.id]: entry } }, `let ${clean.pattern} sign in${t ? ` to ${t.name}` : ""}`, t?.projectId ?? null);
+    }
+    case "allow:remove": {
+      const a = Object.hasOwn(s.allowed, c.allowId) ? s.allowed[c.allowId]! : undefined;
+      const t = a?.guildId ? team(a.guildId) : undefined;
+      if (!a || !canAllowSignIn(by, { domain: a.pattern.startsWith("@"), guild: t ? asGuild(t) : null })) return no();
+      return done({ ...s, allowed: without(s.allowed, a.id) }, `stopped ${a.pattern} signing in${t ? ` to ${t.name}` : ""}`, t?.projectId ?? null);
+    }
   }
+}
+
+/** Whether an entry still lets people in: its Guild is open and its maker may still add it (Requirement 57.3). */
+export function allowLive(s: CompanyState, a: CompanyAllow): boolean {
+  const t = a.guildId ? s.teams[a.guildId] : undefined;
+  if (a.guildId && (!t || t.archived)) return false;
+  return canAllowSignIn(companyRoles(s, a.addedById), { domain: a.pattern.startsWith("@"), guild: t ? asGuild(t) : null });
+}
+
+/**
+ * Someone signed in with a verified email (Requirement 57.4): every good entry that matches and
+ * hasn't let them in before makes them a member and puts them in its Guild. Someone removed from
+ * the Realm needs an entry made after the removal. `ok: false` when no entry lets them in.
+ */
+export function admitBySignIn(s: CompanyState, who: { id: string; name: string; login: string }, email: string, ctx: { now: number; removedAt: number | null }): { ok: true; state: CompanyState; guilds: string[]; joined: boolean } | { ok: false } {
+  const good = signInMatches(s, email).filter((a) => !a.usedBy.includes(who.id) && allowLive(s, a) && (ctx.removedAt === null || a.at > ctx.removedAt));
+  if (!good.length) return { ok: false };
+  const joined = !s.people[who.id];
+  let next: CompanyState = joined ? { ...s, people: { ...s.people, [who.id]: { id: who.id, name: who.name, login: who.login, admin: false, owner: false } } } : s;
+  const guilds: string[] = [];
+  let projectId: string | null = null;
+  for (const a of good) {
+    const t = a.guildId ? next.teams[a.guildId] : undefined;
+    if (!t || t.members.some((m) => m.id === who.id)) continue;
+    next = join(next, t, who);
+    guilds.push(t.name);
+    projectId ??= t.projectId;
+  }
+  next = { ...next, allowed: { ...next.allowed, ...Object.fromEntries(good.map((a) => [a.id, { ...a, usedBy: [...a.usedBy, who.id] }])) } };
+  if (joined || guilds.length) next = { ...next, log: [{ by: who.name, text: `joined ${guilds.length ? guilds.join(", ") : "the company"} with an allowed email`, projectId, at: ctx.now }, ...s.log].slice(0, COMPANY_LIMITS.log) };
+  return { ok: true, state: next, guilds, joined };
 }
 
 /** Make someone a member of the Realm (if they aren't one) and of a Guild. */
@@ -354,6 +445,10 @@ export interface CompanyView {
   repos: { name: string; projectId: string | null }[];
   invites: { id: string; guildName: string; login: string | null; status: "open" | "waiting"; who?: string; expiresAt: number }[];
   log: { by: string; text: string; at: number }[];
+  /** Allowed sign-ins the viewer may see and remove (Requirement 57.6). */
+  allowed: { id: string; pattern: string; guildId: string | null; guildName: string | null; by: string; live: boolean; used: number }[];
+  /** Guilds the viewer may let people sign in to; an admin may also allow the Realm alone and whole domains. */
+  allowTo: { id: string; name: string }[];
   /** A Guest's own copy to try out (Demo_Realm). */
   sandbox?: boolean;
 }
@@ -399,5 +494,16 @@ export function companyView(s: CompanyState, viewerId: string, readable: Readonl
       .map((i) => ({ id: i.id, guildName: s.teams[i.guildId]!.name, login: i.login, status: i.status as "open" | "waiting", ...(i.status === "waiting" ? { who: i.usedByName ?? "Someone" } : {}), expiresAt: i.expiresAt }))
       .sort((a, b) => Number(b.status === "waiting") - Number(a.status === "waiting") || a.expiresAt - b.expiresAt),
     log: s.log.filter((l) => me.admin || (l.projectId !== null && me.managerOf.has(l.projectId))).map(({ by, text, at }) => ({ by, text, at })),
+    allowed: Object.values(s.allowed)
+      .filter((a) => {
+        const t = a.guildId ? s.teams[a.guildId] : undefined;
+        return canAllowSignIn(me, { domain: a.pattern.startsWith("@"), guild: t ? asGuild(t) : null });
+      })
+      .map((a) => ({ id: a.id, pattern: a.pattern, guildId: a.guildId, guildName: a.guildId ? (s.teams[a.guildId]?.name ?? null) : null, by: s.people[a.addedById]?.name ?? "someone who left", live: allowLive(s, a), used: a.usedBy.length }))
+      .sort((a, b) => Number(a.pattern.startsWith("@")) - Number(b.pattern.startsWith("@")) || a.pattern.localeCompare(b.pattern)),
+    allowTo: Object.values(s.teams)
+      .filter((t) => !t.archived && canAllowSignIn(me, { domain: false, guild: asGuild(t) }) && t.source === "realm")
+      .map((t) => ({ id: t.id, name: t.name }))
+      .sort(byName),
   };
 }

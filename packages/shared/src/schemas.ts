@@ -79,6 +79,8 @@ export const CompanyChangeSchema = z.discriminatedUnion("t", [
   z.object({ t: z.literal("invite:create"), guildId: id, login: z.string().max(60).optional() }),
   z.object({ t: z.literal("invite:revoke"), inviteId: id }),
   z.object({ t: z.literal("invite:answer"), inviteId: id, accept: z.boolean() }),
+  z.object({ t: z.literal("allow:add"), pattern: z.string().max(260), guildId: id.nullable().optional() }),
+  z.object({ t: z.literal("allow:remove"), allowId: id }),
 ]) satisfies z.ZodType<CompanyChange>;
 
 /** An invite link's code, as the browser sends it back (Requirement 52.1). */

@@ -12,6 +12,7 @@ import { loadEnv } from "../src/env.ts";
 import type { GitHubApi } from "../src/github/api.ts";
 import { authRoutes } from "../src/http/auth.ts";
 import type { Realms } from "../src/realms/Realms.ts";
+import { inviteHash } from "../src/realms/company.ts";
 import { isGoogleLogin, readPermission } from "../src/realms/world.ts";
 
 /** Task 4.16: Sign in with Google (Requirement 56), without a database or Google. */
@@ -22,7 +23,10 @@ const idToken = (claims: Record<string, unknown>) => new SignJWT({ iss: "https:/
 
 describe("the ID token", () => {
   it("gives the account id, name, and picture, and nothing else", async () => {
-    expect(userFromIdToken(await idToken({ email: "rosa@example.com" }), CLIENT, NOW)).toEqual({ sub: "1234567890", name: "Rosa Vale", picture: "https://lh3.example/p.png" });
+    expect(userFromIdToken(await idToken({ email: "Rosa@Example.com", email_verified: true }), CLIENT, NOW)).toEqual({ sub: "1234567890", name: "Rosa Vale", picture: "https://lh3.example/p.png", email: "rosa@example.com" });
+    // An email Google hasn't verified is never used to match an allowed sign-in (Requirement 57.6).
+    expect(userFromIdToken(await idToken({ email: "rosa@example.com" }), CLIENT, NOW).email).toBeNull();
+    expect(userFromIdToken(await idToken({ email: "rosa@example.com", email_verified: false }), CLIENT, NOW).email).toBeNull();
     expect(userFromIdToken(await idToken({ name: undefined, given_name: "Rosa", picture: "http://insecure/p.png" }), CLIENT, NOW)).toMatchObject({ name: "Rosa", picture: null });
   });
 
@@ -56,9 +60,13 @@ describe("a Google account and GitHub", () => {
 describe("the sign-in routes", () => {
   const env = loadEnv({ NODE_ENV: "test", GITHUB_FIXTURE: "1", CLIENT_ORIGIN: "http://client.test", SERVER_URL: "http://api.test", JWT_SECRET: "test-secret-test-secret-test-secret-00" });
   const tokens = new TokenService(env.JWT_SECRET);
-  const rows = new Map<string, { id: string; login: string; name: string }>();
+  const rows = new Map<string, { id: string; login: string; name: string; email?: string | null }>();
+  /** What the pretend database holds: members, allowed sign-ins, open invites (by code hash). */
+  const data = { members: new Set<string>(), allowed: [] as { realmId: string; pattern: string }[], invites: new Set<string>() };
+  const admitted: { realmId: string; email: string }[] = [];
   const db = {
     player: {
+      findUnique: async ({ where }: { where: { googleSub: string } }) => rows.get(where.googleSub) ?? null,
       upsert: async ({ where, create, update }: { where: { googleSub: string }; create: { login: string; name: string }; update: { name: string } }) => {
         const old = rows.get(where.googleSub);
         const row = old ? { ...old, ...update } : { id: `p${rows.size + 1}`, ...create };
@@ -66,14 +74,18 @@ describe("the sign-in routes", () => {
         return row;
       },
     },
+    orgMember: { count: async ({ where }: { where: { playerId: string } }) => (data.members.has(where.playerId) ? 1 : 0) },
+    allowedEmail: { findMany: async ({ where }: { where: { pattern: { in: string[] } } }) => data.allowed.filter((a) => where.pattern.in.includes(a.pattern)) },
+    invite: { findFirst: async ({ where }: { where: { codeHash: string } }) => (data.invites.has(where.codeHash) ? { id: "i1" } : null) },
   } as unknown as Db;
+  const realms = { host: async (realmId: string) => ({ admitSignIn: async (_who: unknown, email: string) => (admitted.push({ realmId, email }), { guilds: [], joined: true }) }) } as unknown as Realms;
   const codes = new LoginCodes();
   let base = "";
   let http: Server;
   const start = async (google: FixtureGoogle | null) => {
     const app = express();
     app.use(express.json());
-    app.use(authRoutes({ env, tokens, db, gh: {} as GitHubApi, google, realms: {} as Realms, device: new DeviceFlow(), loginCodes: codes, log: pino({ level: "silent" }) }));
+    app.use(authRoutes({ env, tokens, db, gh: {} as GitHubApi, google, realms, device: new DeviceFlow(), loginCodes: codes, log: pino({ level: "silent" }) }));
     http = createServer(app);
     await new Promise<void>((r) => http.listen(0, "127.0.0.1", r));
     base = `http://127.0.0.1:${(http.address() as AddressInfo).port}`;
@@ -82,17 +94,49 @@ describe("the sign-in routes", () => {
   beforeAll(() => start(new FixtureGoogle("http://api.test")));
   afterAll(stop);
 
-  it("say Google is offered, and sign in a pretend account as a Player who isn't a GitHub user", async () => {
-    expect(await (await fetch(`${base}/auth/providers`)).json()).toEqual({ github: true, google: true });
-    const go = await fetch(`${base}/auth/google/login`, { redirect: "manual" });
-    const cookie = go.headers.get("set-cookie")!.split(";")[0]!;
+  /** Go through Google's pretend sign-in; the redirect back to the client. */
+  const signIn = async (query = "") => {
+    const go = await fetch(`${base}/auth/google/login${query}`, { redirect: "manual" });
+    const cookie = go.headers.getSetCookie().map((c) => c.split(";")[0]!).filter((c) => !c.endsWith("=")).join("; ");
     const back = new URL(go.headers.get("location")!);
     const cb = await fetch(`${base}/auth/google/callback${back.search}`, { redirect: "manual", headers: { cookie } });
-    const code = new URL(cb.headers.get("location")!).searchParams.get("login")!;
-    const claims = await tokens.verify(codes.redeem(code)!);
+    return new URL(cb.headers.get("location")!).searchParams;
+  };
+
+  it("refuse a Google account that isn't a member, allowed, or invited, and make no Player", async () => {
+    expect((await signIn()).get("login_error")).toBe("not_allowed");
+    expect(rows.size).toBe(0);
+    // A domain that only looks like an allowed one isn't enough.
+    data.allowed.push({ realmId: "gh-1", pattern: "@hollowmere.testing" });
+    expect((await signIn()).get("login_error")).toBe("not_allowed");
+  });
+
+  it("let in a Google account whose email is allowed, and admit it in that Realm", async () => {
+    data.allowed.push({ realmId: "gh-1", pattern: "@hollowmere.test" });
+    const back = await signIn();
+    const claims = await tokens.verify(codes.redeem(back.get("login")!)!);
     expect(claims).toMatchObject({ role: "player", login: "google:fixture-rosa", name: "Rosa Vale" });
+    expect(admitted).toEqual([{ realmId: "gh-1", email: "rosa@hollowmere.test" }]);
+    expect(rows.get("fixture-rosa")!.email).toBe("rosa@hollowmere.test");
+    data.allowed.length = 0;
+  });
+
+  it("let in a member, and someone holding an open invite", async () => {
+    data.members.add(rows.get("fixture-rosa")!.id);
+    expect((await signIn()).get("login")).toBeTruthy();
+    data.members.clear();
+    expect((await signIn()).get("login_error")).toBe("not_allowed");
+    const code = "c".repeat(43);
+    data.invites.add(inviteHash(code));
+    expect((await signIn(`?invite=${code}`)).get("login")).toBeTruthy();
+    // A made-up code is no way in.
+    expect((await signIn(`?invite=${"d".repeat(43)}`)).get("login_error")).toBe("not_allowed");
     // Signing in again is the same Player.
     expect(rows.size).toBe(1);
+  });
+
+  it("say Google is offered", async () => {
+    expect(await (await fetch(`${base}/auth/providers`)).json()).toEqual({ github: true, google: true });
   });
 
   it("refuse a callback that didn't start here, and a wrong code", async () => {
