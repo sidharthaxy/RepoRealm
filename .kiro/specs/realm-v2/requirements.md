@@ -458,7 +458,7 @@ accident.
    view back to the player; the view goes at most about 12 tiles from them.
 4. The world SHALL fill its window whenever the window or the space around it changes size, with no empty band.
 5. Pressing on one's own character and dragging SHALL walk it to the world spot under the pointer (a hand cursor shows
-   over it); pressing anywhere else and dragging moves the view. Zooming or resizing SHALL never cut the rooms or move
+   over it, and while it is held the character glows green in a pulsing green ring); pressing anywhere else and dragging moves the view. Zooming or resizing SHALL never cut the rooms or move
    the name boards off their doors.
 
 ### Requirement 62: A guided tour

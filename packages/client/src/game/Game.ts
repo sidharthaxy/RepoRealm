@@ -1036,6 +1036,7 @@ export class Game {
     const w = r.screenToWorld(cx, cy);
     const t = this.state.time;
     this.walk.hold = { cx, cy, x: w.x, y: w.y, since: t, aimedAt: t, drag: w };
+    r.selfGrabbed = true;
   }
 
   /** The mouse button moved while held (canvas pixels). */
@@ -1049,6 +1050,7 @@ export class Game {
   /** The mouse button came up: the walk in progress finishes; steering stops. */
   release(): void {
     this.walk.hold = null;
+    if (this.renderer) this.renderer.selfGrabbed = false;
   }
 
   /** Walk up to someone or something, then open its card or panel; at once if already close. */

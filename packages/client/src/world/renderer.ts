@@ -47,6 +47,8 @@ interface EntityView {
   voice?: Sprite;
   voiceKind?: string;
   ring?: Sprite;
+  /** Your character is being dragged: a green ring at its feet. */
+  grab?: Sprite;
   seed: number;
   /** The frame this view was last drawn in (views not drawn this frame are removed). */
   stamp: number;
@@ -278,6 +280,8 @@ export class IsoRenderer {
   private panY = 0;
   /** A drag is in progress: the view stays where the hand puts it. */
   dragging = false;
+  /** Your character is picked up and being dragged (Requirement 61.5). */
+  selfGrabbed = false;
   private lastSelf: { x: number; y: number } | null = null;
 
   /** Move the view by a screen distance (a drag or a two-finger scroll). */
@@ -743,6 +747,19 @@ export class IsoRenderer {
               v.badge.pivot.set(arrowArt.ax, arrowArt.ay);
               this.labelLayer.addChild(v.badge);
             }
+            // Picked up to be dragged (Requirement 61.5): a pulsing green ring and a green glow.
+            const grabbed = this.selfGrabbed && e.id === state.selfId;
+            if (grabbed && !v.grab) {
+              v.grab = new Sprite(this.forge.grabRing(0).tex);
+              v.root.addChildAt(v.grab, 0);
+            }
+            if (v.grab) {
+              v.grab.visible = grabbed;
+              const g = this.forge.grabRing(Math.floor(t * 4));
+              v.grab.texture = g.tex;
+              v.grab.position.set(-g.ax, -g.ay);
+            }
+            v.body.tint = grabbed ? 0x7dff95 : 0xffffff;
             const marker = v.badge as Sprite & { wx?: number; wy?: number };
             marker.wx = px;
             marker.wy = py - 38 - (e.pose === "sit" ? -4 : 0) + Math.round(Math.sin(t * 4) * 1.5);

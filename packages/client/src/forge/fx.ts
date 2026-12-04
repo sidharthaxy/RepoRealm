@@ -223,6 +223,22 @@ export function heroArrow(): Art {
   return { buf: b, ax: 5, ay: 8 };
 }
 
+/**
+ * The ring under your character while you drag it (Requirement 61.5): wide and bright green,
+ * two frames so it pulses.
+ */
+export function grabRing(frame: number): Art {
+  const b = new PixelBuffer(44, 22);
+  b.ring(0, 0, 44, 22, P.green[4]!);
+  b.ring(1, 1, 42, 20, P.green[4]!);
+  b.ring(2, 2, 40, 18, P.green[3]!);
+  if (frame % 2) {
+    b.ring(6, 3, 32, 16, P.green[3]!);
+    b.ring(7, 4, 30, 14, P.green[2]!);
+  }
+  return { buf: b, ax: 22, ay: 11 };
+}
+
 /** The ring painted on the floor under the player. */
 export function heroRing(): Art {
   const b = new PixelBuffer(22, 11);
