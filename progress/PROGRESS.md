@@ -251,3 +251,4 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 4 Dec, 15:45 | 4.33 | Room voice switch under the clock (signed-in only): On joins voice (hear and speak), Off closes it both ways, releases the microphone, and ends a private call; checked signed in on the local server | (this commit) |
 | 4 Dec, 15:46 | 5.11 | Stop tracking local-only `CLAUDE.md`; its ignored copy remains on this machine and won't appear in the branch's latest snapshot | (this commit) |
 | 4 Dec, 15:52 | 5.12 | Stop tracking local-only `.claude/`; its ignored copy remains on this machine and won't appear in the branch's latest snapshot | (this commit) |
+| 4 Dec, 18:25 | 5.13 | Merged the teammate's "Message box expand option" from main (fast-forward, checks pass); the GitHub App made by `/setup` is now public so any organization can install it; deploy guide says how to make an older App public | (this commit) |

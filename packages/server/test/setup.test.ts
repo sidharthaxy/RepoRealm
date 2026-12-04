@@ -37,6 +37,10 @@ describe("the GitHub App the setup makes", () => {
     expect(m.default_events).toContain("check_suite");
   });
 
+  it("is public, so any organization can install it (still read-only)", () => {
+    expect(appManifest("https://api.example", "https://realm.example", "RepoRealm").public).toBe(true);
+  });
+
   it("turns GitHub's answer into the variables the Server reads, the key on one line", () => {
     const vars = Object.fromEntries(envFromApp({ id: 7, slug: "rr", client_id: "Iv1", client_secret: "s", webhook_secret: "w", pem: "-----BEGIN-----\nabc\n-----END-----\n" }));
     expect(vars).toEqual({ GITHUB_APP_ID: "7", GITHUB_APP_SLUG: "rr", GITHUB_APP_CLIENT_ID: "Iv1", GITHUB_APP_CLIENT_SECRET: "s", GITHUB_WEBHOOK_SECRET: "w", GITHUB_APP_PRIVATE_KEY: "-----BEGIN-----\\nabc\\n-----END-----" });

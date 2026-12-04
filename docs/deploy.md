@@ -47,6 +47,11 @@ The guest Demo Realm already works: open the Vercel link and click **Enter as Gu
 4. Open `SERVER_URL/setup` again and click **Install it on your organization**. Choose
    **Only select repositories** and tick the ones RepoRealm may read.
 
+You create the App **once** for the whole deployment. It is public and read-only, so any other
+company (or a reviewer) connects their own organization from the Portal with **Install it**: no
+keys, no Render changes. (An App made by an earlier version of `/setup` is private: on GitHub, open the App →
+**Advanced** → **Make public**.)
+
 ## 5. Sign in and set up the company, 10 minutes
 
 1. Open the Vercel link and **Sign in with GitHub** as an organization owner: you are the first admin.

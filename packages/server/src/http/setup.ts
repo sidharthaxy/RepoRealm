@@ -28,7 +28,8 @@ export function appManifest(serverUrl: string, clientUrl: string, name: string) 
     redirect_url: `${base}/setup/done`,
     callback_urls: [`${base}/auth/github/callback`],
     setup_url: clientUrl,
-    public: false,
+    // Public, so any company (and any reviewer) can install it on their own organization. It stays read-only.
+    public: true,
     request_oauth_on_install: false,
     default_permissions: appPermissions,
     default_events: [...appEvents],
