@@ -707,3 +707,19 @@ exports[`Sprite Forge props > waystone 1`] = `
   "default": "38x74@19,55 3a77a58332aae319ca55121f8186537ad608c4753bed82261dfb31c12a30e3ba",
 }
 `;
+
+exports[`Sprite Forge surroundings (Requirement 54) > a ground tile per theme, and lava only around a Crypt 1`] = `
+{
+  "crypt": "384x192@0,0 73c9cdb99ab3d67c7ff0851adae9a0e52471acfe5f15d75a71fc10902c2c33a7",
+  "forest": "384x192@0,0 47266121af0260e2e950e7024093ef8614f54a5487136764a56d5c932a107e16",
+  "hall": "384x192@0,0 6df33cc6d1c37bc17db394e75a2f8ac35cbc2626d74011c18c0861af6d642582",
+  "tavern": "384x192@0,0 1c277e18903655dffa06b1916a8a85e670c7e3f1d25f596d8a3029049473ad64",
+  "warroom": "384x192@0,0 15945230a4ffaaba31b342dd66a188e67dfb9bfda3aef83404bb42429e2b434e",
+}
+`;
+
+exports[`Sprite Forge surroundings (Requirement 54) > a ground tile per theme, and lava only around a Crypt 2`] = `
+{
+  "crypt": "384x192@0,0 0272f9570800f7ccf763d1f0932b67e7b67bddef0226e71bf47022ec34077c27",
+}
+`;

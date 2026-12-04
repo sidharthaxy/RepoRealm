@@ -146,7 +146,7 @@ Owner approved 3 Dec, 23:30. Offline and unit-tested here; the teammate runs the
 Owner's decisions, 4 Dec, 1:50 AM IST: visuals first, then sign-in; Google only, no passwords; creatures inside their own Crypt.
 
 - [x] 4.13 `[Claude]` Requirements 54–56 and these tasks [P1]
-- [ ] 4.14 `[Claude]` Themed surroundings for every Area, lava glow by Spookiness [P1]
+- [x] 4.14 `[Claude]` Themed surroundings for every Area, lava glow by Spookiness [P1]
   - _Requirements: 54.1–54.3_
 - [ ] 4.15 `[Claude]` Creatures only in their own Crypt with signs; Portal markers in Halls [P1]
   - _Requirements: 55.1–55.3_

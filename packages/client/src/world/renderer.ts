@@ -1,7 +1,8 @@
 import type { Appearance, AreaLayout, DayPhase, KeeperInfo, PortalHealth, Prop } from "@reporealm/shared";
 import { daylightAt, hashString, JACK_VARIANTS, lightIsBurning, skyAlphas } from "@reporealm/shared";
 import type { SkyKind } from "../forge/decals.ts";
-import { Application, ColorMatrixFilter, Container, Graphics, Rectangle, RenderTexture, Sprite, Texture } from "pixi.js";
+import { Application, ColorMatrixFilter, Container, Graphics, Rectangle, RenderTexture, Sprite, Texture, TilingSprite } from "pixi.js";
+import { surroundTile } from "../forge/surroundings.ts";
 import { bakeBackdrop, BAKED_PROPS, wallBlock } from "../forge/ground.ts";
 import { Forge, fogTexture, lightTexture, propArt, toTexture, type SpriteArt } from "../forge/index.ts";
 import { HH, HW, isoX, isoY } from "../forge/iso.ts";
@@ -55,6 +56,9 @@ const byDepth = (a: Tag, b: Tag) => b.wy! - a.wy!;
 /** Clear colour of the scene pass outside the forest. */
 const SCENE_CLEAR: [number, number, number, number] = [0.043, 0.039, 0.063, 1];
 const LIGHT_CLEAR: [number, number, number, number] = [0, 0, 0, 1];
+/** A colour moved part of the way to white. */
+const towardWhite = (c: number, k: number): number => [16, 8, 0].reduce((out, sh) => out | (Math.round(((c >> sh) & 255) + (255 - ((c >> sh) & 255)) * k) << sh), 0);
+const SURROUND_CLEAR: [number, number, number, number] = [0, 0, 0, 0];
 
 interface Particle {
   s: Sprite;
@@ -103,6 +107,9 @@ export class IsoRenderer {
   private lightRT!: RenderTexture;
   private view = new Container();
   private sceneSprite!: Sprite;
+  private surroundRT!: RenderTexture;
+  private surroundSprite!: Sprite;
+  private lightMask!: Sprite;
   private lightSprite!: Sprite;
   private glowLayer = new Container();
   private fogLayer = new Container();
@@ -110,6 +117,13 @@ export class IsoRenderer {
 
   private world = new Container();
   private backdrop = new Container();
+  /** The ground around the Area (Requirement 54), tiled under everything and moving with the world. */
+  private surround: TilingSprite | null = null;
+  /** A Crypt's lava, glowing on its own. */
+  private lavaGlow: TilingSprite | null = null;
+  private surroundLayer = new Container();
+  /** Ground tiles by theme, made once. */
+  private surroundTex = new Map<string, { ground: Texture; lava: Texture | null }>();
   private backFx = new Container();
   private objects = new Container();
   private lightLayer = new Container();
@@ -220,11 +234,16 @@ export class IsoRenderer {
 
     this.sceneRT = RenderTexture.create({ width: NATIVE_W + 2, height: NATIVE_H + 2, scaleMode: "nearest" });
     this.lightRT = RenderTexture.create({ width: NATIVE_W + 2, height: NATIVE_H + 2, scaleMode: "nearest" });
+    this.surroundRT = RenderTexture.create({ width: NATIVE_W + 2, height: NATIVE_H + 2, scaleMode: "nearest" });
+    this.surroundSprite = new Sprite(this.surroundRT);
     this.sceneSprite = new Sprite(this.sceneRT);
     this.lightSprite = new Sprite(this.lightRT);
     this.lightSprite.blendMode = "multiply";
+    // Lights darken the rooms, not the ground around them: they are masked by where the world drew.
+    this.lightMask = new Sprite(this.sceneRT);
+    this.lightSprite.mask = this.lightMask;
     this.glowLayer.blendMode = "add";
-    this.view.addChild(this.sceneSprite, this.lightSprite, this.glowLayer, this.fogLayer, this.flyLayer, this.labelLayer);
+    this.view.addChild(this.surroundSprite, this.sceneSprite, this.lightMask, this.lightSprite, this.glowLayer, this.fogLayer, this.flyLayer, this.labelLayer);
     this.app.stage.addChild(this.view);
     this.resize();
     window.addEventListener("resize", () => this.resize());
@@ -239,6 +258,7 @@ export class IsoRenderer {
     this.viewW = Math.ceil(w / zoom) + 1;
     this.viewH = Math.ceil(h / zoom) + 1;
     this.sceneRT.resize(this.viewW + 2, this.viewH + 2);
+    this.surroundRT.resize(this.viewW + 2, this.viewH + 2);
     this.lightRT.resize(this.viewW + 2, this.viewH + 2);
     this.view.scale.set(zoom);
   }
@@ -287,6 +307,20 @@ export class IsoRenderer {
     this.vaultOpen = state.vaultOpen;
     this.daylit = hasDaylight(layout);
     this.sun = this.daylit ? daylightAt(state.hour).sun : 0;
+
+    // The ground around it.
+    let tiles = this.surroundTex.get(layout.theme);
+    if (!tiles) {
+      const t = surroundTile(layout.theme);
+      tiles = { ground: toTexture(t.ground), lava: t.lava ? toTexture(t.lava) : null };
+      this.surroundTex.set(layout.theme, tiles);
+    }
+    this.surroundLayer.removeChildren().forEach((c) => c.destroy());
+    this.surround = new TilingSprite({ texture: tiles.ground, width: this.viewW + 2, height: this.viewH + 2 });
+    // The lava breathes on top of the ground, under the world, so it never shows through a floor.
+    this.lavaGlow = tiles.lava ? new TilingSprite({ texture: tiles.lava, width: this.viewW + 2, height: this.viewH + 2 }) : null;
+    if (this.lavaGlow) this.lavaGlow.blendMode = "add";
+    this.surroundLayer.addChild(this.surround, ...(this.lavaGlow ? [this.lavaGlow] : []));
 
     // Backdrop.
     const bd = bakeBackdrop(layout);
@@ -1173,7 +1207,28 @@ export class IsoRenderer {
     this.ambient.height = this.viewH + 2;
     this.ambient.tint = this.bloodMoon && layout.theme === "forest" ? 0x9a2a3a : ambientFor(layout.theme, this.daylit, dl.weights);
     const clearColor = layout.theme === "forest" ? forestVoid(dl.weights) : SCENE_CLEAR;
-    this.app.renderer.render({ container: this.world, target: this.sceneRT, clear: true, clearColor });
+    if (this.surround) {
+      // Drawn first, as the world moves, so the ground reads as going on past the room.
+      this.surround.width = this.viewW + 2;
+      this.surround.height = this.viewH + 2;
+      this.surround.tilePosition.set(Math.round(this.world.x), Math.round(this.world.y));
+    }
+    if (this.lavaGlow) {
+      this.lavaGlow.width = this.viewW + 2;
+      this.lavaGlow.height = this.viewH + 2;
+      this.lavaGlow.tilePosition.set(Math.round(this.world.x), Math.round(this.world.y));
+      // A slow breath; still at Low Spookiness.
+      this.lavaGlow.alpha = (0.3 + 0.25 * Math.sin(t * 0.9)) * this.spook;
+      this.lavaGlow.visible = this.lavaGlow.alpha > 0.01;
+    }
+    // The ground: its own soft light, half way between the Area's ambient and daylight, so it never goes black.
+    this.surroundSprite.visible = !!this.surround;
+    if (this.surround) {
+      this.app.renderer.render({ container: this.surroundLayer, target: this.surroundRT, clear: true, clearColor });
+      this.surroundSprite.tint = towardWhite(this.ambient.tint as number, 0.45);
+    }
+    // The world on a clear background (outside it, the ground shows through).
+    this.app.renderer.render({ container: this.world, target: this.sceneRT, clear: true, clearColor: this.surround ? SURROUND_CLEAR : clearColor });
     this.app.renderer.render({ container: this.lightLayer, target: this.lightRT, clear: true, clearColor: LIGHT_CLEAR });
   }
 

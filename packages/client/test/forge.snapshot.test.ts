@@ -3,6 +3,7 @@ import { generateHallLayout, generateTavernLayout, type AreaLayout, type ClassNa
 import { describe, expect, it } from "vitest";
 import { drawCharacter, lookFor, POSE_FRAMES } from "../src/forge/characters.ts";
 import { moonShaft, spikeTrap, wisp } from "../src/forge/fx.ts";
+import { surroundTile } from "../src/forge/surroundings.ts";
 import { bakeBackdrop, BAKED_PROPS } from "../src/forge/ground.ts";
 import { propArt } from "../src/forge/index.ts";
 import { banshee, horseman, HORSEMAN_FRAMES, mummy } from "../src/forge/haunts.ts";
@@ -209,4 +210,30 @@ describe("Sprite Forge monsters", () => {
   it("witch", () => expect(hashAll(frames(2, witchFlying))).toMatchSnapshot());
   it("bat", () => expect(hashAll(frames(2, bat))).toMatchSnapshot());
   it("spike trap", () => expect(hashAll(frames(3, spikeTrap))).toMatchSnapshot());
+});
+
+describe("Sprite Forge surroundings (Requirement 54)", () => {
+  const THEMES = ["tavern", "hall", "crypt", "forest", "warroom"] as const;
+
+  it("a ground tile per theme, and lava only around a Crypt", () => {
+    expect(hashAll(Object.fromEntries(THEMES.map((t) => [t, () => hashBuf(surroundTile(t).ground)])))).toMatchSnapshot();
+    expect(hashAll({ crypt: () => hashBuf(surroundTile("crypt").lava!) })).toMatchSnapshot();
+    for (const t of THEMES) if (t !== "crypt") expect(surroundTile(t).lava).toBeNull();
+  });
+
+  it("is opaque everywhere and wraps without a seam", () => {
+    for (const t of THEMES) {
+      const { ground } = surroundTile(t);
+      expect(ground.data.every((c) => c >>> 24 === 255), t).toBe(true);
+      // Neighbouring pixels across the wrap differ about as often as anywhere else.
+      const differ = (a: number, b: number) => (a === b ? 0 : 1);
+      let across = 0;
+      let inside = 0;
+      for (let y = 0; y < ground.h; y++) {
+        across += differ(ground.get(ground.w - 1, y), ground.get(0, y));
+        inside += differ(ground.get(ground.w / 2 - 1, y), ground.get(ground.w / 2, y));
+      }
+      expect(across, t).toBeLessThanOrEqual(inside * 1.6 + 8);
+    }
+  });
 });

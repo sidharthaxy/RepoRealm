@@ -9,7 +9,7 @@ const frac = (v: number) => v - Math.floor(v);
 /* ---------------- Floors ---------------- */
 
 /** Warm or cold flagstones laid in staggered rows of half-tile stones. */
-function flagstones(i: number, j: number, px: number, py: number, r: Ramp, base: number, seed: number, opts: { moss?: boolean; cracks?: boolean } = {}): C {
+export function flagstones(i: number, j: number, px: number, py: number, r: Ramp, base: number, seed: number, opts: { moss?: boolean; cracks?: boolean } = {}): C {
   const S = 0.5;
   const row = Math.floor(j / S);
   const off = row & 1 ? S * 0.5 : 0;
@@ -61,7 +61,7 @@ function planks(i: number, j: number, px: number, py: number, r: Ramp, base: num
   return pick(r, idx);
 }
 
-function grass(i: number, j: number, px: number, py: number, seed: number): C {
+export function grass(i: number, j: number, px: number, py: number, seed: number): C {
   const n = fbm(i * 0.7, j * 0.7, seed);
   let idx = 2 + n * 2.4;
   if (vnoise(i * 3.1, j * 3.1, seed + 3) > 0.74) idx -= 1;
@@ -71,7 +71,7 @@ function grass(i: number, j: number, px: number, py: number, seed: number): C {
   return pick(P.grass, idx);
 }
 
-function dirt(i: number, j: number, px: number, py: number, seed: number): C {
+export function dirt(i: number, j: number, px: number, py: number, seed: number): C {
   const n = fbm(i * 1.6, j * 1.6, seed + 40);
   let idx = 2.2 + n * 1.6;
   const h = hash3(px, py, seed + 41);
