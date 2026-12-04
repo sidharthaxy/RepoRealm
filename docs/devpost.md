@@ -110,7 +110,7 @@ TypeScript, Node.js, Express, Socket.io, Prisma, PostgreSQL, Neon, Zod, pino, Oc
 
 ## Judges' quick tour
 
-Open `[APP URL]` and click **Enter as Guest**. Move with **WASD** or by clicking, and press **E** to interact. Each step is also a button in the **Demo guide** panel.
+Open `[APP URL]` and click **Enter as Guest**. Move with **WASD** or by clicking, and press **E** to interact. A guided tour starts by itself: an arrow points at each thing, and **Show me** plays each moment below. Click any door's name board to go straight there.
 
 1. **Save a broken test.** In the `hollowmere-web` Crypt, a Ghost rises and its Room goes dark.
 2. **Claim and fix it.** Press **E** on the Ghost. When the fix lands, the torches light up.

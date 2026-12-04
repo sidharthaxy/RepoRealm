@@ -174,6 +174,8 @@ boards over doors. Before the owner adds the GitHub and Google keys.
   - _Requirements: 61.1–61.4_
 - [x] 4.26 `[Claude]` Rooms lit as before the themed ground: the ground is laid around the lit scene instead of masking the lights (a masked multiply layer had dimmed every room, more or less by zoom) [P1]
   - _Requirements: 54.2_
+- [x] 4.27 `[Claude]` Guided tour with ring and arrow replaces the Demo guide panel; click a name board to go through its door [P1]
+  - _Requirements: 59.4, 62.1–62.3_
 - [x] 4.24 `[Claude]` Roomier rooms: Crypt rooms about 25% larger, Halls, Tavern, and War Rooms too (owner's request) [P1]
 
 ### Phase 5: Keys and launch [P0]

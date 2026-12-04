@@ -225,3 +225,27 @@ describe("roomWalkTarget", () => {
     expect(roomWalkTarget({ w: 3, h: 3, solid: solid.map(() => 1) }, room)).toBeNull();
   });
 });
+
+describe("a click on a door's name board (Requirement 59.4)", () => {
+  it("goes through that door by the same rules as walking into it", () => {
+    const s = sim();
+    expect(s.players.get("a")!.areaId).toBe("hall:web");
+    const layout = (s as unknown as { area: (id: string) => { layout: { zones: { id: string; target?: { kind: string; id: string } }[] } } }).area("hall:web").layout;
+    const tavern = layout.zones.find((z) => z.target?.kind === "tavern")!;
+    s.act("a", { type: "door", zoneId: tavern.id });
+    expect(s.players.get("a")!.areaId.startsWith("tavern")).toBe(true);
+  });
+
+  it("keeps a locked Portal locked, and ignores a door that isn't here", () => {
+    const s = sim({ readable: ["spellbook"] });
+    const layout = (s as unknown as { area: (id: string) => { layout: { zones: { id: string; target?: { kind: string; id: string } }[] } } }).area("hall:web").layout;
+    const locked = layout.zones.find((z) => z.target?.kind === "crypt" && z.target.id !== "spellbook")!;
+    s.act("a", { type: "door", zoneId: locked.id });
+    expect(s.players.get("a")!.areaId).toBe("hall:web");
+    s.act("a", { type: "door", zoneId: "no-such-door" });
+    expect(s.players.get("a")!.areaId).toBe("hall:web");
+    const open = layout.zones.find((z) => z.target?.kind === "crypt" && z.target.id === "spellbook")!;
+    s.act("a", { type: "door", zoneId: open.id });
+    expect(s.players.get("a")!.areaId).toBe("crypt:spellbook");
+  });
+});

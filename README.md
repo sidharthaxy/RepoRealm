@@ -88,7 +88,7 @@ It all runs as one game, with one serial event queue per Realm keeping the parts
 
 ### The demo, in order
 
-The **Demo guide** panel plays these moments in the guest Demo Realm, one button per step.
+A **guided tour** starts the first time you enter: a gold ring and an arrow show one thing at a time, and in the guest Demo Realm its **Show me** buttons play these moments. Take it again from Settings. Click any door's name board to go straight there.
 
 1. **Save a broken test.** A Kiro hook runs `rr test --changed`, a Ghost rises, and the Room goes dark.
 2. **Claim it and fix it.** Press **E** on the Ghost. When a passing run lands, the Ghost is banished and the torches light up.

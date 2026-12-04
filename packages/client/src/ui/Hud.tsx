@@ -30,8 +30,9 @@ export function TopLeft() {
   const hearts = 6;
   const per = 100 / hearts;
   return (
-    <div className="pointer-events-auto absolute left-4 top-4 flex items-start gap-3">
-      <button onClick={openMap} className="btn btn-wood mt-1 flex h-auto flex-col items-center !px-1.5 py-1" aria-label="Map (Tab)" title="The Realm Map: go anywhere you can enter (Tab)">
+    // Only the Map button takes clicks; the rest lies over the world (name boards).
+    <div className="pointer-events-none absolute left-4 top-4 flex items-start gap-3">
+      <button onClick={openMap} data-tour="map" className="pointer-events-auto btn btn-wood mt-1 flex h-auto flex-col items-center !px-1.5 py-1" aria-label="Map (Tab)" title="The Realm Map: go anywhere you can enter (Tab)">
         <span>
           <span className="flex flex-col items-center gap-0.5">
             <Icon name="map" size={30} />
@@ -78,8 +79,9 @@ export function Counters() {
     { icon: "xp", value: xp, label: "Your XP" },
   ];
   return (
-    <div className="pointer-events-auto absolute right-4 top-4 flex flex-col items-end gap-1">
-      <div className="flex items-center gap-4 rounded-none bg-ink/55 px-3 py-1.5 shadow-[0_0_0_2px_#1a1220,inset_0_2px_0_rgb(255_246_216/0.08)]">
+    // Only the counters and the clock take clicks: the box around them lies over the world (name boards).
+    <div className="pointer-events-none absolute right-4 top-4 flex flex-col items-end gap-1">
+      <div className="pointer-events-auto flex items-center gap-4 rounded-none bg-ink/55 px-3 py-1.5 shadow-[0_0_0_2px_#1a1220,inset_0_2px_0_rgb(255_246_216/0.08)]">
         {items.map((it) => (
           <div key={it.icon} className="flex items-center gap-1.5" title={it.label} aria-label={`${it.label}: ${it.value}`}>
             <Icon name={it.icon} size={22} />
@@ -88,7 +90,9 @@ export function Counters() {
         ))}
       </div>
       <div className="ink-text-sm pr-1 font-pixel text-[10px] text-parch-300">{areaKind === "crypt" ? "IN THIS CRYPT" : "ACROSS YOUR GUILD'S CRYPTS"}</div>
-      <Clock />
+      <div className="pointer-events-auto">
+        <Clock />
+      </div>
     </div>
   );
 }
@@ -226,7 +230,7 @@ const HISTORY_ACTION: (typeof ACTIONS)[number] = {
 function HudButton({ a }: { a: (typeof ACTIONS)[number] }) {
   return (
     <div className="hud-named">
-      <button onClick={a.run} className={`btn btn-${a.tone ?? "wood"} flex h-auto flex-col items-center !px-1 py-1`} style={{ width: "calc(22 * var(--px))" }} aria-label={a.key === "Meet" || a.key === "Portal" ? a.label : `${a.label} (${a.key})`}>
+      <button onClick={a.run} data-tour={a.key} className={`btn btn-${a.tone ?? "wood"} flex h-auto flex-col items-center !px-1 py-1`} style={{ width: "calc(22 * var(--px))" }} aria-label={a.key === "Meet" || a.key === "Portal" ? a.label : `${a.label} (${a.key})`}>
         <span className="flex flex-col items-center gap-1">
           <Icon name={a.icon} size={26} />
           <span className="ink-text-sm font-pixel text-[9px] text-parch-100">{a.key}</span>

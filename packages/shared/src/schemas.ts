@@ -88,6 +88,7 @@ export const InviteCodeSchema = z.object({ code: z.string().regex(/^[A-Za-z0-9_-
 
 export const ClientActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("travel"), to: AreaRefSchema, visitor: z.boolean().optional() }),
+  z.object({ type: z.literal("door"), zoneId: id }),
   z.object({ type: z.literal("claim"), id }),
   z.object({ type: z.literal("release"), id }),
   z.object({ type: z.literal("emote"), kind: z.enum(["wave", "cheer", "dance", "highfive"]) }),

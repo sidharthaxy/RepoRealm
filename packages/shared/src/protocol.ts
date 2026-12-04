@@ -364,6 +364,8 @@ export type EmoteKind = "wave" | "cheer" | "dance" | "highfive";
 
 export type ClientAction =
   | { type: "travel"; to: AreaRef; visitor?: boolean }
+  /** Go through a door or Portal of the current Area, as if walking into it (a click on its name board, Requirement 59.4). */
+  | { type: "door"; zoneId: string }
   | { type: "claim"; id: string }
   | { type: "release"; id: string }
   | { type: "emote"; kind: EmoteKind }

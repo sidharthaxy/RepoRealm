@@ -295,3 +295,25 @@ img,
     animation-duration: 0.01ms;
   }
 }
+
+/* The guided tour's ring (Requirement 62): a slow gold pulse, still when motion is reduced. */
+@keyframes tour-ring {
+  0%,
+  100% {
+    outline: 3px solid rgb(255 212 92 / 0.9);
+    outline-offset: 0;
+  }
+  50% {
+    outline: 3px solid rgb(255 212 92 / 0);
+    outline-offset: 6px;
+  }
+}
+.tour-ring {
+  animation: tour-ring 1.6s steps(8) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tour-ring,
+  .bob {
+    animation: none;
+  }
+}

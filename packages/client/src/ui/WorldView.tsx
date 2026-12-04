@@ -13,10 +13,11 @@ import { answerCard, JoinCards } from "./JoinCard.tsx";
 import { cardKey } from "./joinCards.ts";
 import { tabKey } from "./mapModel.ts";
 import { isDrag, wheelAction } from "./viewControls.ts";
+import { Tour } from "./Tour.tsx";
 import { StreamOffer, StreamWindow } from "./Stream.tsx";
 import { voiceKey } from "./Voice.tsx";
 import { DiffWindow, FilePanel } from "./Diff.tsx";
-import { BountyPanel, CardPanel, ChatPanel, DemoGuide, EmotePanel, EncounterPrompt, InspectPanel, PermissionPrompt, SettingsPanel } from "./Panels.tsx";
+import { BountyPanel, CardPanel, ChatPanel, EmotePanel, EncounterPrompt, InspectPanel, PermissionPrompt, SettingsPanel } from "./Panels.tsx";
 
 // The Realm_Map loads when it is first opened (and is fetched ahead once the world is running).
 const loadMap = () => import("./RealmMap.tsx");
@@ -254,7 +255,16 @@ export function WorldView() {
 
   return (
     <div className="relative h-full w-full select-none">
-      <div ref={host} className="absolute inset-0 touch-none" onPointerDown={onPointer} />
+      <div
+        ref={host}
+        className="absolute inset-0 touch-none"
+        onPointerDown={onPointer}
+        onPointerMove={(e) => {
+          if (e.buttons || !renderer) return;
+          const r = e.currentTarget.getBoundingClientRect();
+          e.currentTarget.style.cursor = renderer.overBoard(e.clientX - r.left, e.clientY - r.top) ? "pointer" : "";
+        }}
+      />
       <div className="pointer-events-none absolute inset-0" style={{ boxShadow: "inset 0 0 160px 40px rgb(5 4 10 / 0.75)" }} />
       {ready && (
         <div className="pointer-events-none absolute inset-0">
@@ -262,7 +272,6 @@ export function WorldView() {
           <Counters />
           <RoomLabel />
           <Toasts />
-          <DemoGuide />
           <Prompt />
           <EncounterPrompt />
           <PermissionPrompt />
@@ -274,6 +283,7 @@ export function WorldView() {
           <SeatBar />
           <ChatPanel />
           <ActionBar />
+          <Tour />
           <AreaBanner />
           <HistoryPanel />
           {panel?.kind === "inspect" && <InspectPanel id={panel.id} />}

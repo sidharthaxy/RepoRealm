@@ -91,7 +91,6 @@ export interface Settings {
   encounters: boolean;
   shareLocation: boolean;
   names: boolean;
-  guide: boolean;
   /** local: follow this device's clock; cycle: a whole day every 4 minutes; fixed: `fixedHour`. */
   clock: ClockMode;
   fixedHour: number;
@@ -171,6 +170,8 @@ interface UiState {
   dice: DiceResult | null;
   claimed: string[];
   demoStep: number;
+  /** The guided tour's step, or null when it isn't showing (Requirement 62). */
+  tour: number | null;
   /** Time of day shown on the HUD clock. */
   hour: number;
   selfId: string;
@@ -277,7 +278,7 @@ export const useUi = create<UiState>((set) => ({
   chat: [],
   channel: "",
   chatFocus: false,
-  settings: { spookiness: loadSpookiness(), encounters: true, shareLocation: true, names: true, guide: true, clock: "local", fixedHour: 21, ...loadAudioPrefs(), ...loadCalendarPrefs() },
+  settings: { spookiness: loadSpookiness(), encounters: true, shareLocation: true, names: true, clock: "local", fixedHour: 21, ...loadAudioPrefs(), ...loadCalendarPrefs() },
   replaying: false,
   history: null,
   stream: null,
@@ -296,6 +297,7 @@ export const useUi = create<UiState>((set) => ({
   dice: null,
   claimed: [],
   demoStep: 0,
+  tour: null,
   set: (p) => set(p),
   toast: (text, icon, open) =>
     set((s) => ({ toasts: [...s.toasts.slice(-3), { id: toastId++, text, icon, at: performance.now(), ...(open ? { open } : {}) }] })),

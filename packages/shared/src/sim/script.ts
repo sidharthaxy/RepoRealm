@@ -2,7 +2,7 @@ import { SCRIPTED_GHOST } from "../demo/data.ts";
 import type { CharacterEntity } from "../entities.ts";
 import type { RealmSim, SimPlayer } from "./realm.ts";
 
-/** The judges' demo guide, one entry per step. */
+/** The Demo_Realm's scripted moments, played by the guided tour's "Show me" buttons (Requirement 62). */
 export const DEMO_STEPS = [
   { title: "Save a broken test", hint: "A Ghost rises and its Room goes dark" },
   { title: "Claim it and push the fix", hint: "The Ghost is banished, torches light up" },

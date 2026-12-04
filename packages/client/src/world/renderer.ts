@@ -148,7 +148,7 @@ export class IsoRenderer {
   private flames: FlameView[] = [];
   private shafts: Sprite[] = [];
   private overlays: { s: Sprite; frames: Texture[]; fps: number; sky?: SkyKind; portal?: { place: string; frames: (h: PortalHealth) => Texture[] } }[] = [];
-  private staticLabels: { s: Sprite; x: number; y: number; near?: { x: number; y: number; r: number }; board?: boolean }[] = [];
+  private staticLabels: { s: Sprite; x: number; y: number; near?: { x: number; y: number; r: number }; board?: boolean; zone?: string }[] = [];
   private fog: { s: Sprite; x: number; y: number; room?: string; drift: number; base: number }[] = [];
   private entities = new Map<string, EntityView>();
   private particles: Particle[] = [];
@@ -454,7 +454,7 @@ export class IsoRenderer {
           // The name on a board above its door or Portal, where neighbouring names can't run into each other.
           const zone = layout.zones.find((z) => z.id === p.signpost);
           const board = zone ? boardAt(zone) : { x, y: y - 6 };
-          this.addBoard(p.label, board.x, board.y);
+          this.addBoard(p.label, board.x, board.y, zone?.target ? zone.id : undefined);
           // What waits inside this Portal's Crypt (Requirement 55.2).
           const inside = state.portalHaunts?.[layout.zones.find((z) => z.id === p.signpost)?.target?.id ?? ""];
           // Shown as you come near, so neighbouring Portals don't talk over each other.
@@ -504,11 +504,48 @@ export class IsoRenderer {
   }
 
   /** A name board, always shown and always readable. */
-  private addBoard(text: string, x: number, y: number): void {
+  private addBoard(text: string, x: number, y: number, zone?: string): void {
     const s = new Sprite(this.forge.board(text).tex);
     s.anchor.set(0.5, 0.5);
     this.labelLayer.addChild(s);
-    this.staticLabels.push({ s, x, y, board: true });
+    this.staticLabels.push({ s, x, y, board: true, ...(zone ? { zone } : {}) });
+  }
+
+  /** The door or Portal whose name board is under a pointer position, if any (Requirement 59.4). */
+  pickBoard(cx: number, cy: number): string | null {
+    const zoom = this.zoom;
+    const nx = (cx - this.view.x) / zoom;
+    const ny = (cy - this.view.y) / zoom;
+    for (const l of this.staticLabels) {
+      if (!l.zone || !l.s.visible) continue;
+      const { width: w, height: h } = l.s.texture;
+      if (Math.abs(nx - l.s.x) <= w / 2 + 1 && Math.abs(ny - l.s.y) <= h / 2 + 1) return l.zone;
+    }
+    return null;
+  }
+
+  /** The name board nearest the middle of the screen, in canvas pixels (the tour points at it). */
+  nearestBoardRect(): { x: number; y: number; w: number; h: number } | null {
+    const zoom = this.zoom;
+    const cx = this.app.canvas.clientWidth / 2;
+    const cy = this.app.canvas.clientHeight / 2;
+    let best: { x: number; y: number; w: number; h: number; d: number } | null = null;
+    for (const l of this.staticLabels) {
+      if (!l.zone || !l.s.visible) continue;
+      const w = l.s.texture.width * zoom;
+      const h = l.s.texture.height * zoom;
+      const x = this.view.x + l.s.x * zoom - w / 2;
+      const y = this.view.y + l.s.y * zoom - h / 2;
+      const d = Math.hypot(x + w / 2 - cx, y + h / 2 - cy);
+      if (x < 0 || y < 0 || x + w > cx * 2 || y + h > cy * 2) continue;
+      if (!best || d < best.d) best = { x, y, w, h, d };
+    }
+    return best && { x: best.x, y: best.y, w: best.w, h: best.h };
+  }
+
+  /** Whether the pointer is over a name board (for the hand cursor). */
+  overBoard(cx: number, cy: number): boolean {
+    return this.pickBoard(cx, cy) !== null;
   }
 
   /** A Keeper's name, with their portrait `up` pixels above it. */

@@ -29,7 +29,7 @@ Expected: 808 tests pass and 100 are skipped (they need a database).
 pnpm dev
 ```
 
-Open http://localhost:5173/?guest=1 and play the ten **Demo guide** steps in order. Then check:
+Open http://localhost:5173/?guest=1 and follow the **guided tour** that starts by itself (Settings → **Take the tour** to see it again), pressing **Show me** on each step that has it. Click a door's name board: you go straight through it. Then check:
 
 - [ ] **Tab** opens the Realm Map; every place travels; **Esc** closes it.
 - [ ] **Company** tab: create a project, make a manager, found a team, send a Raven, remove someone, archive and reopen.

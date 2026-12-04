@@ -994,6 +994,29 @@ export class Game {
     }
   }
 
+  /** Where a tour target is on screen (viewport pixels), if it is in this Area (Requirement 62). */
+  tourAnchor(what: "self" | "board" | "ghost" | "lich" | "familiar"): { x: number; y: number; w: number; h: number } | null {
+    const r = this.renderer;
+    if (!r) return null;
+    const c = r.app.canvas.getBoundingClientRect();
+    if (what === "board") {
+      const b = r.nearestBoardRect();
+      return b && { x: b.x + c.left, y: b.y + c.top, w: b.w, h: b.h };
+    }
+    const me = this.state.entities.get(this.state.selfId);
+    // The one nearest the player: the moment just played happened next to them.
+    const e =
+      what === "self"
+        ? me
+        : [...this.state.entities.values()].filter((x) => x.kind === what).sort((a, b) => (me ? Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y) : 0))[0];
+    if (!e) return null;
+    const z = r.zoom;
+    const p = r.worldToScreen(e.x, e.y, 14);
+    const rect = { x: c.left + p.x - 13 * z, y: c.top + p.y - 20 * z, w: 26 * z, h: 34 * z };
+    // Off screen, there is nothing to point at.
+    return rect.x + rect.w < c.left || rect.y + rect.h < c.top || rect.x > c.right || rect.y > c.bottom ? null : rect;
+  }
+
   /** The mouse button moved while held (canvas pixels). */
   holdMove(cx: number, cy: number): void {
     if (!this.walk.hold) return;
@@ -1045,6 +1068,12 @@ export class Game {
     if (was?.kind === "inspect" && this.state.highlight === was.id) this.state.highlight = undefined;
     this.walk.pending = null;
     this.walk.hold = null;
+    // A door's name board: straight through that door (Requirement 59.4).
+    const door = r.pickBoard(cx, cy);
+    if (door) {
+      this.act({ type: "door", zoneId: door });
+      return;
+    }
     const hit = r.pick(cx, cy, this.state);
     if (hit) {
       const e = this.entity(hit)!;

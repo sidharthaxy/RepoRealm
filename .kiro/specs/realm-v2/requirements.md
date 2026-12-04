@@ -420,6 +420,9 @@ people who aren't developers can join without an invite link, and nobody else ca
    doorway, in the pixel font at a legible size, at most two lines, with "…" when longer.
 2. Boards SHALL stay where they are (no bobbing) and SHALL not overlap one another in any built-in layout.
 3. Labels of people, Keepers, and creatures stay as they are and appear only when near.
+4. Clicking a name board SHALL take the Player through that door or Portal at once, by the same rules as walking into
+   it (a locked Portal stays locked). The pointer SHALL show a hand over a board, and HUD boxes SHALL not catch clicks
+   meant for the boards behind them.
 
 ### Requirement 60: Company mode
 
@@ -454,3 +457,17 @@ accident.
 3. Zoom in, zoom out, and "Back to you" SHALL be buttons beside Settings; `+` and `-` keep working. Walking brings the
    view back to the player; the view goes at most about 12 tiles from them.
 4. The world SHALL fill its window whenever the window or the space around it changes size, with no empty band.
+
+### Requirement 62: A guided tour
+
+**User Story:** As a first-time visitor, I want to be shown around one thing at a time, instead of reading a list.
+
+#### Acceptance Criteria
+
+1. A guided tour SHALL replace the Demo guide panel. Each step SHALL ring one thing (a HUD button, the player, a name
+   board, a Ghost, the Merge Lich, the Familiar) with a gold outline and a bobbing arrow, and say in one or two sentences
+   what it is, with Back, Next, Skip, and the step count.
+2. In the Demo_Realm, a Guest's steps SHALL have "Show me", which plays the scripted moment (`DEMO_STEPS`); others get
+   the steps without them.
+3. It SHALL start by itself the first time someone enters a world, never again unless asked, and Settings SHALL offer
+   "Take the tour". It SHALL never block the game, add a shortcut, or move when motion is reduced.

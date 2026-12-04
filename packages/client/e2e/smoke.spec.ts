@@ -27,6 +27,7 @@ function collectErrors(page: Page): string[] {
 
 test("every Area renders at 22:00 and 12:00 without errors", async ({ page }, info) => {
   const errors = collectErrors(page);
+  await page.addInitScript(() => localStorage.setItem("reporealm.tourDone", "1"));
   await page.goto("/?offline=1&guest=1");
   await page.waitForFunction(() => window.__game?.ready && window.__ui.getState().connection === "offline", null, { timeout: 90_000 });
   const areas = await page.evaluate(() => window.__areas());
@@ -52,8 +53,10 @@ test("every Area renders at 22:00 and 12:00 without errors", async ({ page }, in
   expect(errors).toEqual([]);
 });
 
-test("the demo guide plays through offline", async ({ page }) => {
+test("the Demo_Realm's moments (the tour's Show me buttons) play through offline", async ({ page }) => {
   const errors = collectErrors(page);
+  // The guided tour would start by itself; these steps drive the moments directly.
+  await page.addInitScript(() => localStorage.setItem("reporealm.tourDone", "1"));
   await page.goto("/?offline=1&guest=1");
   await page.waitForFunction(() => window.__game?.ready, null, { timeout: 90_000 });
   const play = (step: number) =>

@@ -2777,6 +2777,12 @@ export class RealmSim {
       case "travel":
         this.travel(p, action.to, { visitor: action.visitor });
         break;
+      case "door": {
+        // The same rules as walking into it: locked Portals, Foyer visitors, War Room doors.
+        const z = a.layout.zones.find((x) => x.id === action.zoneId && x.target);
+        if (z) this.followZone(p, z);
+        break;
+      }
       case "claim":
         this.claim(p, action.id);
         break;
@@ -2906,7 +2912,7 @@ export class RealmSim {
         if (p.guildmasterOf.includes(p.guild)) this.endHunt(p.guild);
         break;
       case "demo":
-        // The Demo guide is for Guests in the Demo_Realm only (Requirement 24.5).
+        // The tour's scripted moments are for Guests in the Demo_Realm only (Requirement 24.5).
         if (!p.isGuest || !this.world.isDemo) break;
         this.notify(p.id, { kind: "demoStep", step: action.step });
         runDemoStep(this, p, action.step);

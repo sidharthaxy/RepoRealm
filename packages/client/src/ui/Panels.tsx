@@ -1,4 +1,4 @@
-import { CLASS_LABEL, DEMO_STEPS, formatHour, type Card, type PoolItem } from "@reporealm/shared";
+import { CLASS_LABEL, formatHour, type Card, type PoolItem } from "@reporealm/shared";
 import { useEffect, useRef, useState } from "react";
 import { formatBusyUntil } from "../calendar/busy.ts";
 import { lookFor } from "../forge/characters.ts";
@@ -449,7 +449,7 @@ export function SettingsPanel() {
   const s = useUi((st) => st.settings);
   const set = useUi((st) => st.setSettings);
   const player = useUi((st) => st.entry?.kind === "player");
-  type Toggle = "encounters" | "shareLocation" | "names" | "guide";
+  type Toggle = "encounters" | "shareLocation" | "names";
   const row = (label: string, desc: string, key: Toggle) => (
     <label className="mb-2 flex cursor-pointer items-center gap-3 bg-parch-50 px-2 py-2">
       <input type="checkbox" checked={s[key]} onChange={(e) => set({ [key]: e.target.checked })} className="h-5 w-5 accent-crimson-500" />
@@ -537,7 +537,15 @@ export function SettingsPanel() {
         {row("Encounters", "Let people you bump into in the Tavern say hello.", "encounters")}
         {row("Share my location", "Show which Area you're in on your card. No history is ever stored.", "shareLocation")}
         {row("Name tags", "Show names above characters.", "names")}
-        {row("Demo guide", "Show the judges' step-by-step demo panel.", "guide")}
+        <div className="mb-2 flex items-center gap-3 bg-parch-50 px-2 py-2">
+          <div className="flex-1">
+            <div className="text-[16px] font-semibold">Guided tour</div>
+            <div className="text-[13px] text-parch-700">A short walk through RepoRealm, with arrows showing where things are.</div>
+          </div>
+          <Btn tone="moss" onClick={() => useUi.getState().set({ panel: null, tour: 0 })}>
+            Take the tour
+          </Btn>
+        </div>
         <div className="mt-2 text-[13px] text-parch-700">
           Keys: <Kbd>WASD</Kbd> move · <Kbd>E</Kbd> interact · <Kbd>Tab</Kbd> map · <Kbd>T</Kbd> Guilds & people · <Kbd>B</Kbd> Bounty · <Kbd>F</Kbd> Familiar · <Kbd>C</Kbd> card · <Kbd>K</Kbd> Almanac{player && <> · <Kbd>V</Kbd> voice</>} · <Kbd>Enter</Kbd> chat · <Kbd>+</Kbd>/<Kbd>−</Kbd> or pinch to zoom · drag or scroll to look around
         </div>
@@ -675,7 +683,7 @@ export function ChatPanel() {
     list.current?.scrollTo({ top: 1e6 });
   }, [chat, open]);
   return (
-    <div className="pointer-events-auto absolute bottom-4 left-4 w-[min(380px,40vw)]">
+    <div className="pointer-events-auto absolute bottom-4 left-4 w-[min(380px,40vw)]" data-tour="chat">
       <div className="frame frame-dark p-0" style={{ borderWidth: "calc(5 * var(--px))" }}>
         <div className="flex items-center gap-2 bg-wood-800 px-2 py-1">
           <Icon name="chat" size={18} />
@@ -725,41 +733,3 @@ export function ChatPanel() {
   );
 }
 
-/* ---------------- Demo guide ---------------- */
-
-export function DemoGuide() {
-  const show = useUi((s) => s.settings.guide);
-  // The guide plays the Demo_Realm's moments; GitHub Realms have real ones.
-  const guest = useUi((s) => s.entry?.kind !== "player");
-  const step = useUi((s) => s.demoStep);
-  const [min, setMin] = useState(false);
-  if (!show || !guest) return null;
-  return (
-    <div className="pointer-events-auto absolute right-4 top-[150px] w-[min(300px,40vw)]">
-      <Panel style="wood">
-        <div className="mb-1 flex items-center gap-2">
-          <Icon name="star" size={18} />
-          <div className="ink-text flex-1 text-[16px] font-bold">Demo guide</div>
-          <button className="cursor-pointer border-0 bg-transparent font-pixel text-[11px] text-parch-300" onClick={() => setMin(!min)} aria-expanded={!min}>
-            {min ? "SHOW" : "HIDE"}
-          </button>
-        </div>
-        {!min && (
-          <ol className="m-0 max-h-[max(180px,calc(100vh-330px))] list-none overflow-auto p-0 scrollbar-pixel">
-            {DEMO_STEPS.map((s, k) => (
-              <li key={s.title} className="mb-1" ref={k === step ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}>
-                <button onClick={() => game.act({ type: "demo", step: k })} className={`flex w-full cursor-pointer items-start gap-2 border-0 px-1.5 py-1 text-left ${k === step ? "bg-crimson-700/70" : "bg-transparent hover:bg-wood-600/60"}`}>
-                  <span className={`mt-0.5 font-pixel text-[11px] ${k < step ? "text-ok" : "text-gold-300"}`}>{k < step ? "✓" : k + 1}</span>
-                  <span>
-                    <span className="ink-text-sm block text-[14px] font-semibold text-glint">{s.title}</span>
-                    <span className="block text-[12px] text-parch-300">{s.hint}</span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ol>
-        )}
-      </Panel>
-    </div>
-  );
-}
