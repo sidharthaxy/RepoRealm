@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { openAlmanac, startCalendar } from "../calendar/index.ts";
 import { game } from "../game/Game.ts";
 import { isTyping } from "../game/input.ts";
@@ -8,11 +8,24 @@ import { IsoRenderer } from "../world/renderer.ts";
 import { AlmanacPanel } from "./Almanac.tsx";
 import { HistoryPanel, stepHistory } from "./History.tsx";
 import { ActionBar, AreaBanner, Counters, Prompt, RoomLabel, Toasts, TopLeft } from "./Hud.tsx";
-import { HallLinks, HuntBanner, LeaderboardPanel, NoticesPanel, SeatBar, SocialPrompts, TopicPanel, TrophiesPanel } from "./Social.tsx";
+import { HallLinks, HuntBanner, LeaderboardPanel, NoticesPanel, SeatBar, TopicPanel, TrophiesPanel } from "./Social.tsx";
+import { answerCard, JoinCards } from "./JoinCard.tsx";
+import { cardKey } from "./joinCards.ts";
+import { tabKey } from "./mapModel.ts";
+import { isDrag, wheelAction } from "./viewControls.ts";
+import { Tour } from "./Tour.tsx";
 import { StreamOffer, StreamWindow } from "./Stream.tsx";
-import { voiceKey } from "./Voice.tsx";
+import { CallBar, VoiceBanner, voiceKey } from "./Voice.tsx";
 import { DiffWindow, FilePanel } from "./Diff.tsx";
-import { BountyPanel, CardPanel, ChatPanel, DemoGuide, DirectoryPanel, EmotePanel, EncounterPrompt, InspectPanel, PermissionPrompt, SettingsPanel } from "./Panels.tsx";
+import { BountyPanel, CardPanel, ChatPanel, EmotePanel, EncounterPrompt, InspectPanel, PermissionPrompt, SettingsPanel } from "./Panels.tsx";
+
+// The Realm_Map loads when it is first opened (and is fetched ahead once the world is running).
+const loadMap = () => import("./RealmMap.tsx");
+const RealmMap = lazy(() => loadMap().then((m) => ({ default: m.RealmMap })));
+const Keeper = lazy(() => import("./Keeper.tsx").then((m) => ({ default: m.Keeper })));
+const Creature = lazy(() => import("./Creature.tsx").then((m) => ({ default: m.Creature })));
+const Crier = lazy(() => import("./Crier.tsx").then((m) => ({ default: m.Crier })));
+const Meet = lazy(() => import("./Meet.tsx").then((m) => ({ default: m.Meet })));
 
 let renderer: IsoRenderer | null = null;
 
@@ -57,6 +70,13 @@ export function WorldView() {
     };
   }, []);
 
+  // Fetch the map's chunk once the world is up, so the first Tab opens it at once.
+  useEffect(() => {
+    if (!ready) return;
+    const t = window.setTimeout(() => void loadMap(), 2500);
+    return () => window.clearTimeout(t);
+  }, [ready]);
+
   // Presence settings the Server enforces (Requirements 12.2, 13.1).
   useEffect(() => {
     if (ready) game.act({ type: "settings", encounters: settings.encounters, hideLocation: !settings.shareLocation, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
@@ -64,7 +84,7 @@ export function WorldView() {
 
   useEffect(() => {
     if (!renderer) return;
-    renderer.reducedEffects = settings.reducedEffects;
+    renderer.spookiness = settings.spookiness;
     renderer.showNames = settings.names;
   }, [settings, ready]);
 
@@ -86,6 +106,19 @@ export function WorldView() {
       if (isTyping(e)) return;
       const s = useUi.getState();
       const k = e.key.toLowerCase();
+      // Tab opens and closes the Realm_Map (Requirement 37.1); Shift+Tab still moves the focus.
+      const tab = s.history ? null : tabKey(e, false, s.panel?.kind ?? null);
+      if (tab) {
+        e.preventDefault();
+        if (!e.repeat) s.set({ panel: tab === "open" ? { kind: "map", tab: "realm" } : null });
+        return;
+      }
+      // Y and N answer the Join_Card on screen (Requirement 42.2); a permission prompt comes first.
+      const answer = e.repeat ? null : cardKey(k, s.cards, !!s.permission, e.ctrlKey || e.metaKey || e.altKey);
+      if (answer) {
+        answerCard(answer.card, answer.accept);
+        return;
+      }
       // The History_Slider (Requirement 34): only its own keys while a memory is on screen.
       if (s.history && !s.panel && !(s.permission && (k === "y" || k === "n"))) {
         if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -111,7 +144,7 @@ export function WorldView() {
           game.interact();
           break;
         case "t":
-          s.set({ panel: { kind: "directory" } });
+          s.set({ panel: { kind: "map", tab: "people" } });
           break;
         case "b":
           s.set({ panel: { kind: "bounty" } });
@@ -165,8 +198,8 @@ export function WorldView() {
   }, []);
 
   /**
-   * Press to walk; hold to keep steering toward the pointer. Moves and the release are
-   * followed on the window, so dragging over the HUD keeps steering.
+   * Click to walk there (or up to someone or something); press and drag to look around, like a
+   * map. Moves and the release are followed on the window, so a drag over the HUD keeps going.
    */
   const onPointer = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
@@ -175,10 +208,42 @@ export function WorldView() {
       const r = el.getBoundingClientRect();
       return [ev.clientX - r.left, ev.clientY - r.top];
     };
-    game.clickWorld(...local(e));
-    const move = (ev: PointerEvent) => game.holdMove(...local(ev));
-    const up = () => {
+    // Pressed on your own character: drag it, the way it used to work (Requirement 61.5).
+    if (game.onSelf(...local(e))) {
+      game.grabSelf(...local(e));
+      el.style.cursor = "grabbing";
+      const steer = (ev: PointerEvent) => game.holdMove(...local(ev));
+      const let_go = () => {
+        game.release();
+        el.style.cursor = "";
+        window.removeEventListener("pointermove", steer);
+        window.removeEventListener("pointerup", let_go);
+        window.removeEventListener("pointercancel", let_go);
+        window.removeEventListener("blur", let_go);
+      };
+      window.addEventListener("pointermove", steer);
+      window.addEventListener("pointerup", let_go);
+      window.addEventListener("pointercancel", let_go);
+      window.addEventListener("blur", let_go);
+      return;
+    }
+    const start = { x: e.clientX, y: e.clientY };
+    let last = start;
+    let drag = false;
+    const move = (ev: PointerEvent) => {
+      if (!drag && isDrag(start, ev)) {
+        drag = true;
+        if (renderer) renderer.dragging = true;
+        el.style.cursor = "grabbing";
+      }
+      if (drag) renderer?.panBy(ev.clientX - last.x, ev.clientY - last.y);
+      last = { x: ev.clientX, y: ev.clientY };
+    };
+    const up = (ev: Event) => {
+      if (!drag && ev.type === "pointerup") game.clickWorld(...local(ev as PointerEvent));
       game.release();
+      if (renderer) renderer.dragging = false;
+      el.style.cursor = "";
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
@@ -190,13 +255,36 @@ export function WorldView() {
     window.addEventListener("blur", up);
   };
 
-  const onWheel = (e: React.WheelEvent) => {
-    renderer?.setZoomBias(e.deltaY < 0 ? 1 : -1);
-  };
+  // Two fingers on a trackpad (or a mouse wheel) move the view; a pinch zooms. Not passive, so a
+  // pinch doesn't zoom the whole page instead.
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    let pinch = 0;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const w = wheelAction(e, pinch);
+      pinch = w.pinch;
+      if (w.zoom) renderer?.setZoomBias(w.zoom);
+      if (w.pan) renderer?.panBy(w.pan.x, w.pan.y);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [ready]);
 
   return (
     <div className="relative h-full w-full select-none">
-      <div ref={host} className="absolute inset-0 touch-none" onPointerDown={onPointer} onWheel={onWheel} />
+      <div
+        ref={host}
+        className="absolute inset-0 touch-none"
+        onPointerDown={onPointer}
+        onPointerMove={(e) => {
+          if (e.buttons || !renderer) return;
+          const r = e.currentTarget.getBoundingClientRect();
+          const [x, y] = [e.clientX - r.left, e.clientY - r.top];
+          e.currentTarget.style.cursor = renderer.overBoard(x, y) ? "pointer" : game.onSelf(x, y) ? "grab" : "";
+        }}
+      />
       <div className="pointer-events-none absolute inset-0" style={{ boxShadow: "inset 0 0 160px 40px rgb(5 4 10 / 0.75)" }} />
       {ready && (
         <div className="pointer-events-none absolute inset-0">
@@ -204,11 +292,9 @@ export function WorldView() {
           <Counters />
           <RoomLabel />
           <Toasts />
-          <DemoGuide />
           <Prompt />
           <EncounterPrompt />
           <PermissionPrompt />
-          <SocialPrompts />
           <StreamOffer />
           <StreamWindow />
           <DiffWindow />
@@ -217,11 +303,38 @@ export function WorldView() {
           <SeatBar />
           <ChatPanel />
           <ActionBar />
+          <Tour />
+          <VoiceBanner />
+          <CallBar />
           <AreaBanner />
           <HistoryPanel />
           {panel?.kind === "inspect" && <InspectPanel id={panel.id} />}
           {panel?.kind === "card" && <CardPanel personId={panel.personId} />}
-          {panel?.kind === "directory" && <DirectoryPanel />}
+          {panel?.kind === "map" && (
+            <Suspense fallback={null}>
+              <RealmMap tab={panel.tab} />
+            </Suspense>
+          )}
+          {panel?.kind === "meet" && (
+            <Suspense fallback={null}>
+              <Meet />
+            </Suspense>
+          )}
+          {panel?.kind === "keeper" && (
+            <Suspense fallback={null}>
+              <Keeper place={panel.place} key={panel.place} />
+            </Suspense>
+          )}
+          {panel?.kind === "creature" && (
+            <Suspense fallback={null}>
+              <Creature creature={panel.creature} pulls={panel.pulls} />
+            </Suspense>
+          )}
+          {panel?.kind === "crier" && (
+            <Suspense fallback={null}>
+              <Crier />
+            </Suspense>
+          )}
           {panel?.kind === "bounty" && <BountyPanel />}
           {panel?.kind === "settings" && <SettingsPanel />}
           {panel?.kind === "emotes" && <EmotePanel />}
@@ -230,6 +343,7 @@ export function WorldView() {
           {panel?.kind === "leaderboard" && <LeaderboardPanel guildId={panel.guildId} />}
           {panel?.kind === "topic" && <TopicPanel zoneId={panel.zoneId} />}
           {panel?.kind === "almanac" && <AlmanacPanel />}
+          <JoinCards />
           {panel?.kind === "file" && <FilePanel repo={panel.repo} path={panel.path} prop={panel.prop} />}
         </div>
       )}
@@ -238,3 +352,4 @@ export function WorldView() {
     </div>
   );
 }
+

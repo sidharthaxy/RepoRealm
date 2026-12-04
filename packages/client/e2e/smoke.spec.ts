@@ -27,6 +27,7 @@ function collectErrors(page: Page): string[] {
 
 test("every Area renders at 22:00 and 12:00 without errors", async ({ page }, info) => {
   const errors = collectErrors(page);
+  await page.addInitScript(() => localStorage.setItem("reporealm.tourDone", "1"));
   await page.goto("/?offline=1&guest=1");
   await page.waitForFunction(() => window.__game?.ready && window.__ui.getState().connection === "offline", null, { timeout: 90_000 });
   const areas = await page.evaluate(() => window.__areas());
@@ -52,16 +53,30 @@ test("every Area renders at 22:00 and 12:00 without errors", async ({ page }, in
   expect(errors).toEqual([]);
 });
 
-test("the demo guide plays through offline", async ({ page }) => {
+test("the Demo_Realm's moments (the tour's Show me buttons) play through offline", async ({ page }) => {
   const errors = collectErrors(page);
+  // The guided tour would start by itself; these steps drive the moments directly.
+  await page.addInitScript(() => localStorage.setItem("reporealm.tourDone", "1"));
   await page.goto("/?offline=1&guest=1");
   await page.waitForFunction(() => window.__game?.ready, null, { timeout: 90_000 });
-  for (let step = 0; step <= 6; step++) {
-    await page.evaluate((s) => {
+  const play = (step: number) =>
+    page.evaluate((s) => {
       window.__act({ type: "demo", step: s });
       window.__step(240);
     }, step);
-  }
+  for (let step = 0; step <= 6; step++) await play(step);
   await expect.poll(() => page.evaluate(() => window.__game.areaId)).toMatch(/^forest:/);
+  // v2: the map, asking to join, and a Meet's Join_Card.
+  await page.keyboard.press("Escape");
+  await play(7);
+  await expect(page.getByRole("dialog", { name: "Realm Map" })).toContainText("The Haunted Tavern");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("dialog", { name: "Realm Map" })).toBeHidden();
+  await play(8);
+  await expect.poll(() => page.evaluate(() => window.__game.areaId)).toMatch(/^tavern:/);
+  await play(9);
+  await expect(page.getByRole("alertdialog")).toContainText("Mira Vex is gathering people");
+  await page.keyboard.press("y");
+  await expect(page.getByRole("alertdialog")).toBeHidden();
   expect(errors).toEqual([]);
 });

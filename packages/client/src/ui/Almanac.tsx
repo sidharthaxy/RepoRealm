@@ -368,7 +368,7 @@ export function CalendarSettings() {
         ) : (
           <Connection cal={cal} />
         )}
-        <div className="text-[12px] text-parch-700">Google is read in this browser only: your Google sign-in and Google events never reach the RepoRealm server, which keeps only the id of the RepoRealm calendar. Open the Almanac with K.</div>
+        {player && <div className="text-[12px] text-parch-700">Google is read in this browser only: your Google sign-in and Google events never reach the RepoRealm server, which keeps only the id of the RepoRealm calendar. Open the Almanac with K.</div>}
       </div>
       {player && configured && (
         <label className="mb-2 flex cursor-pointer items-center gap-3 bg-parch-50 px-2 py-2">

@@ -19,6 +19,9 @@ interface Step {
  * would relay from ACP (plan, read, edit, execute); only summaries reach chat. It never
  * changes an enemy: the Ghost goes only when a passing Test_Run arrives.
  */
+/** How long Kiro may stay quiet over the web before its Familiar goes home (seconds). */
+export const KIRO_IDLE_S = 10 * 60;
+
 export class FamiliarBrain {
   readonly id: string;
   private steps: Step[] = [];
@@ -31,7 +34,7 @@ export class FamiliarBrain {
    * A real Familiar: a Familiar_Bridge (`rr familiar`) is connected for this repository and
    * drives the Familiar with summaries of what the agent does. It never changes enemies.
    */
-  remote: { repo: string; busy: boolean; actionUntil: number; lostUntil?: number; pending?: { requestId: string; title: string } } | null = null;
+  remote: { repo: string; busy: boolean; actionUntil: number; lostUntil?: number; pending?: { requestId: string; title: string }; via?: "bridge" | "kiro"; seenAt?: number } | null = null;
 
   constructor(
     private sim: RealmSim,
@@ -76,9 +79,19 @@ export class FamiliarBrain {
 
   /* ---------------- Remote (Familiar_Bridge) ---------------- */
 
-  remoteConnect(repo: string): void {
+  /**
+   * Kiro called a RepoRealm tool over the web for this repository (Requirement 64.4): with no
+   * bridge running, that call is what brings the Familiar, and quiet for KIRO_IDLE_S sends it home.
+   */
+  kiroSeen(repo: string): void {
+    if (this.remote && this.remote.via !== "kiro") return;
+    if (!this.remote || this.remote.repo !== repo || this.remote.lostUntil !== undefined) this.remoteConnect(repo, "kiro");
+    this.remote!.seenAt = this.sim.time;
+  }
+
+  remoteConnect(repo: string, via: "bridge" | "kiro" = "bridge"): void {
     const wasLost = this.remote?.lostUntil !== undefined;
-    this.remote = { repo, busy: false, actionUntil: 0 };
+    this.remote = { repo, busy: false, actionUntil: 0, via, seenAt: this.sim.time };
     const a = this.area;
     const me = a.entities.get(this.player.id);
     if (me && this.bound(a.id)) {
@@ -88,12 +101,19 @@ export class FamiliarBrain {
       a.entities.set(fam.id, fam);
       this.sim.areaFx(a.id, "teleport", fam.x, fam.y);
     }
-    this.sim.notify(this.player.id, { kind: "toast", text: wasLost ? "Kiro reconnected." : `Your Kiro Familiar arrived for ${repo}. Summon it with F.`, icon: "familiar" });
+    this.sim.notify(this.player.id, { kind: "toast", text: wasLost ? "Kiro reconnected." : via === "kiro" ? `Kiro is working on ${repo}. Your Familiar waits in its Crypt.` : `Your Kiro Familiar arrived for ${repo}. Summon it with F.`, icon: "familiar" });
   }
 
   /** The bridge dropped: the Familiar shows it for 30 s, then leaves (pending requests are denied). */
   remoteDisconnect(): void {
     if (!this.remote) return;
+    // A lost Familiar with nobody to see it leaves at once.
+    if (!this.fam) {
+      const via = this.remote.via;
+      this.remote = null;
+      if (via === "kiro") this.sim.notify(this.player.id, { kind: "toast", text: "Kiro went quiet, so your Familiar went home.", icon: "familiar" });
+      return;
+    }
     this.remotePermission(null);
     this.remote.busy = false;
     this.remote.lostUntil = this.sim.time + 30;
@@ -197,7 +217,7 @@ export class FamiliarBrain {
     if (r.lostUntil !== undefined && t >= r.lostUntil) {
       this.area.entities.delete(this.id);
       this.remote = null;
-      this.sim.notify(this.player.id, { kind: "toast", text: "Kiro left: the rr familiar bridge is gone.", icon: "familiar" });
+      this.sim.notify(this.player.id, { kind: "toast", text: r.via === "kiro" ? "Kiro went quiet, so your Familiar went home." : "Kiro left: the rr familiar bridge is gone.", icon: "familiar" });
       return;
     }
     if (fam.path && fam.path.length > 0) {
@@ -334,6 +354,9 @@ export class FamiliarBrain {
   }
 
   update(dt: number): void {
+    // Kiro over the web has no connection to lose: a long quiet ends the session instead.
+    const r = this.remote;
+    if (r?.via === "kiro" && r.lostUntil === undefined && this.sim.time - (r.seenAt ?? 0) > KIRO_IDLE_S) this.remoteDisconnect();
     const fam = this.fam;
     const me = this.area.entities.get(this.player.id);
     if (!fam || !me) return;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diffPeers, isSpeaking, makesOffer, micErrorMessage, micLive, nodeGain, rmsOf, SPEAKING_HOLD_MS, SPEAKING_RMS, voiceState } from "../src/voice/logic.ts";
+import { diffPeers, isSpeaking, makesOffer, micErrorMessage, micLive, nodeGain, rmsOf, roomVoiceHint, SPEAKING_HOLD_MS, SPEAKING_RMS, voiceState } from "../src/voice/logic.ts";
 
 /** Task 32.2: the Client's voice decisions (Requirement 25): offer roles, gains, muting, speaking. */
 
@@ -76,5 +76,13 @@ describe("microphone errors", () => {
     expect(micErrorMessage({ name: "Insecure" }).message).toMatch(/https/);
     expect(micErrorMessage(new Error("x"))).toMatchObject({ status: "error" });
     expect(micErrorMessage(null)).toMatchObject({ status: "error" });
+  });
+});
+
+describe("the Room voice switch (Requirement 66)", () => {
+  it("says Off closes voice both ways, and On hears and speaks, or names the private call", () => {
+    expect(roomVoiceHint(false)).toMatch(/can't hear or be heard/);
+    expect(roomVoiceHint(true)).toMatch(/you hear the people near you, and they hear you/);
+    expect(roomVoiceHint(true, "Theo")).toMatch(/private call with Theo/);
   });
 });

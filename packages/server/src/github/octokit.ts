@@ -1,7 +1,8 @@
+import type { CiFailure } from "@reporealm/shared";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { isDiffPath, PULL_FILES_MAX } from "@reporealm/shared";
+import { isDiffPath, PULL_FILES_MAX, type CodeownersPath } from "@reporealm/shared";
 import { App, Octokit } from "octokit";
 import type { GitHubAppEnv } from "../env.ts";
 import { GITHUB_TIMEOUT_MS, type GhAccount, type GhCommit, type GhCommitAuthor, type GhCommitChecks, type GhDiff, type GhIssue, type GhPermission, type GhPull, type GhPullFile, type GhRepo, type GhTeam, type GhTreeFile, type GhUser, type GitHubApi } from "./api.ts";
@@ -73,10 +74,11 @@ export class AppGitHub implements GitHubApi {
     const kit = await this.kit(installationId);
     if (acct.type === "User") {
       const { data } = await kit.rest.users.getByUsername({ username: acct.login });
-      return [{ id: data.id, login: data.login, name: data.name ?? null, avatarUrl: data.avatar_url ?? null }];
+      return [{ id: data.id, login: data.login, name: data.name ?? null, avatarUrl: data.avatar_url ?? null, admin: true }];
     }
     const list = await kit.paginate(kit.rest.orgs.listMembers, { org: acct.login, per_page: 100 });
-    return list.map((m) => ({ id: m.id, login: m.login, name: null, avatarUrl: m.avatar_url ?? null }));
+    const owners = new Set((await kit.paginate(kit.rest.orgs.listMembers, { org: acct.login, role: "admin", per_page: 100 })).map((m) => m.id));
+    return list.map((m) => ({ id: m.id, login: m.login, name: null, avatarUrl: m.avatar_url ?? null, admin: owners.has(m.id) }));
   }
 
   async teams(installationId: number, org: string): Promise<GhTeam[]> {
@@ -189,6 +191,19 @@ export class AppGitHub implements GitHubApi {
     return { text: d.text, url, truncated: d.truncated, binary: d.binary, ...(d.base ? { base: d.base } : {}), head: d.head };
   }
 
+  async codeowners(installationId: number, r: GhRepo, path: CodeownersPath): Promise<string | null> {
+    const kit = await this.kit(installationId);
+    const [owner, name] = r.fullName.split("/") as [string, string];
+    try {
+      const { data } = await kit.rest.repos.getContent({ owner, repo: name, path, ref: r.defaultBranch });
+      if (Array.isArray(data) || data.type !== "file" || !("content" in data)) return null;
+      return Buffer.from(data.content, "base64").toString("utf8");
+    } catch (err) {
+      if ((err as { status?: number }).status === 404) return null;
+      throw err;
+    }
+  }
+
   async openIssues(installationId: number, r: GhRepo): Promise<GhIssue[]> {
     const kit = await this.kit(installationId);
     const [owner, name] = r.fullName.split("/") as [string, string];
@@ -204,11 +219,34 @@ export class AppGitHub implements GitHubApi {
     return list.map((p) => pullFrom(p as Parameters<typeof pullFrom>[0]));
   }
 
+  async lastReview(installationId: number, r: GhRepo, pr: number): Promise<number | null> {
+    const kit = await this.kit(installationId);
+    const [owner, name] = r.fullName.split("/") as [string, string];
+    const list = await kit.paginate(kit.rest.pulls.listReviews, { owner, repo: name, pull_number: pr, per_page: 100 });
+    const at = list.flatMap((x) => (x.submitted_at ? [Date.parse(x.submitted_at)] : []));
+    return at.length ? Math.max(...at) : null;
+  }
+
   async failedChecks(installationId: number, r: GhRepo, suiteId: number): Promise<number> {
     const kit = await this.kit(installationId);
     const [owner, name] = r.fullName.split("/") as [string, string];
     const runs = await kit.paginate(kit.rest.checks.listForSuite, { owner, repo: name, check_suite_id: suiteId, per_page: 100 });
     return runs.filter((c) => c.conclusion === "failure" || c.conclusion === "timed_out").length;
+  }
+
+  async ciFailures(installationId: number, r: GhRepo, suiteId: number): Promise<CiFailure[]> {
+    const kit = await this.kit(installationId);
+    const [owner, name] = r.fullName.split("/") as [string, string];
+    const runs = await kit.paginate(kit.rest.checks.listForSuite, { owner, repo: name, check_suite_id: suiteId, per_page: 100 });
+    const out: CiFailure[] = [];
+    // A few failed checks and a page of annotations each: enough for a Crypt, few calls.
+    for (const c of runs.filter((x) => x.conclusion === "failure" || x.conclusion === "timed_out").slice(0, 8)) {
+      const { data } = await kit.rest.checks.listAnnotations({ owner, repo: name, check_run_id: c.id, per_page: 50 });
+      const failing = data.filter((a) => a.annotation_level === "failure");
+      if (failing.length === 0) out.push({ check: c.name, path: null, title: c.output?.title ?? "", message: c.output?.summary ?? `${c.name} failed.` });
+      for (const a of failing) out.push({ check: c.name, path: a.path && a.path !== ".github" ? a.path : null, title: a.title ?? "", message: a.message ?? "" });
+    }
+    return out;
   }
 
   async commitChecks(installationId: number, r: GhRepo, sha: string): Promise<GhCommitChecks> {
@@ -270,8 +308,8 @@ export function issueFrom(i: {
   };
 }
 
-export function pullFrom(p: { number: number; title: string; state: string; merged?: boolean | null; merged_at?: string | null; base: { ref: string }; head: { sha: string }; html_url: string; updated_at: string }): GhPull {
-  return { number: p.number, title: p.title, state: p.merged || p.merged_at ? "merged" : p.state === "closed" ? "closed" : "open", baseRef: p.base.ref, headSha: p.head.sha, url: p.html_url, updatedAt: Date.parse(p.updated_at) };
+export function pullFrom(p: { number: number; title: string; state: string; merged?: boolean | null; merged_at?: string | null; base: { ref: string }; head: { sha: string }; html_url: string; updated_at: string; created_at?: string; draft?: boolean | null; user?: { login: string } | null }): GhPull {
+  return { number: p.number, title: p.title, state: p.merged || p.merged_at ? "merged" : p.state === "closed" ? "closed" : "open", baseRef: p.base.ref, headSha: p.head.sha, url: p.html_url, updatedAt: Date.parse(p.updated_at), ...(p.created_at ? { createdAt: Date.parse(p.created_at) } : {}), draft: !!p.draft, ...(p.user ? { author: p.user.login } : {}) };
 }
 
 function account(a: { id: number; login: string; type?: string; name?: string | null }): GhAccount {

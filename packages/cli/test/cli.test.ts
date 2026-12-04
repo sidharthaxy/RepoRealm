@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TestRunSchema } from "@reporealm/shared/schemas";
 import { describe, expect, it } from "vitest";
-import { EXIT, lint, test, type Io } from "../src/commands.ts";
+import { EXIT, lint, note, test, type Io } from "../src/commands.ts";
 import { writeCredentials } from "../src/config.ts";
 import { parseRemote, toRepoPath } from "../src/git.ts";
 import { HttpError, request, retryAfterMs } from "../src/http.ts";
@@ -176,6 +176,50 @@ describe("exit codes", () => {
     const io = { ...s.io(), http: { attempts: 1, fetch: async () => Promise.reject(new TypeError("fetch failed")) } };
     expect(await test(io, [], { fromJson: s.json(false) })).toBe(EXIT.network);
     expect(await test(io, [], { fromJson: s.json(true) })).toBe(EXIT.failed);
+  });
+
+  describe("rr note", () => {
+    const reply = (body: unknown, status = 200) => async () => new Response(JSON.stringify(body), { status });
+
+    it("posts one scrubbed line through report_progress, with a status", async () => {
+      const s = await setup();
+      const sent: { url: string; auth: string | null; body: unknown }[] = [];
+      const io: Io = { ...s.io(), http: { attempts: 1, fetch: async (url, init) => (sent.push({ url: String(url), auth: new Headers(init?.headers).get("authorization"), body: JSON.parse(String(init?.body)) }), new Response(JSON.stringify({ ok: true }))) } };
+      expect(await note(io, ["Fixed", "the", "checkout"], {})).toBe(EXIT.ok);
+      const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: s.dir }).toString().trim();
+      expect(await note(io, [`done in ${root}/src/a.ts\nGITHUB_TOKEN=ghp_${"a".repeat(36)} /Users/someone/x/y ${"z".repeat(200)}`], { status: "done" })).toBe(EXIT.ok);
+      expect(sent[0]).toEqual({ url: "http://rr.test/api/mcp/report_progress", auth: "Bearer rr_x", body: { message: "Fixed the checkout" } });
+      const second = sent[1]!.body as { message: string; status: string };
+      expect(second.status).toBe("done");
+      expect(second.message.length).toBeLessThanOrEqual(80);
+      expect(second.message).toMatch(/^done in src\/a\.ts /);
+      expect(second.message).not.toMatch(/ghp_|Users|\n/);
+    });
+
+    it("refuses an empty note or an unknown status before sending anything", async () => {
+      const s = await setup();
+      expect(await note(s.io(), ["  \n "], { quiet: true })).toBe(EXIT.usage);
+      expect(await note(s.io(), ["x"], { status: "great" })).toBe(EXIT.usage);
+      expect(s.sent).toEqual([]);
+    });
+
+    it("says why a note wasn't shown, and stays silent and 0 with --quiet", async () => {
+      const s = await setup();
+      const cases: [Io, number][] = [
+        [{ ...s.io(), credentialsPath: join(s.dir, "none.json") }, EXIT.usage],
+        [{ ...s.io(), http: { attempts: 1, fetch: reply({ ok: false, message: "No Familiar is connected for this account." }) } }, EXIT.usage],
+        [{ ...s.io(), http: { attempts: 1, fetch: reply({ error: { code: "x", message: "nope" } }, 401) } }, EXIT.usage],
+        [{ ...s.io(), http: { attempts: 1, fetch: async () => Promise.reject(new TypeError("fetch failed")) } }, EXIT.network],
+      ];
+      for (const [io, code] of cases) {
+        s.lines.length = 0;
+        expect(await note(io, ["hello"], {})).toBe(code);
+        expect(s.lines).toHaveLength(1);
+        s.lines.length = 0;
+        expect(await note(io, ["hello"], { quiet: true })).toBe(EXIT.ok);
+        expect(s.lines).toEqual([]);
+      }
+    });
   });
 
   it("lint: 1 with errors, 0 when clean", async () => {

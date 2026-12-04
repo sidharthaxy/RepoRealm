@@ -3,7 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "RepoRealm tools for Kiro agents over MCP (stdio)",
+  "description": "RepoRealm tools for Kiro agents over MCP (stdio here; the Server serves the same tools over HTTP at /mcp)",
+  "exports": {
+    ".": "./src/server.ts",
+    "./bin": "./src/index.ts"
+  },
   "bin": {
     "reporealm-mcp": "./bin/reporealm-mcp.mjs"
   },

@@ -16,7 +16,8 @@ export interface MeRealm {
 }
 
 export interface Me {
-  player: { id: string; login: string; name: string; avatarUrl: string | null };
+  /** `login` is empty for a Google account; `via` says how they signed in (older Servers leave it out). */
+  player: { id: string; login: string; name: string; avatarUrl: string | null; via?: "github" | "google" };
   realms: MeRealm[];
   installUrl: string;
 }
@@ -33,12 +34,20 @@ export function signOut(): void {
   localStorage.removeItem(SESSION_KEY);
 }
 
-export function signInUrl(): string | null {
+/** Where sign-in starts. A Google sign-in carries an open invite's code, so the Server lets that account in (Requirement 57.3). */
+export function signInUrl(via: "github" | "google" = "github", invite?: string | null): string | null {
   const url = serverUrl();
-  return url ? `${url}/auth/github/login` : null;
+  if (!url) return null;
+  return via === "google" && invite ? `${url}/auth/google/login?invite=${encodeURIComponent(invite)}` : `${url}/auth/${via}/login`;
 }
 
-async function api<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<{ ok: true; data: T } | { ok: false; status: number; message: string }> {
+/** Which sign-ins the Server offers (Requirement 56.3): Google only when it is set up. */
+export async function signInOptions(): Promise<{ github: boolean; google: boolean }> {
+  const r = await api<{ github: boolean; google: boolean }>("GET", "/auth/providers");
+  return r.ok ? { github: !!r.data.github, google: !!r.data.google } : { github: true, google: false };
+}
+
+async function api<T>(method: "GET" | "POST" | "DELETE", path: string, body?: unknown): Promise<{ ok: true; data: T } | { ok: false; status: number; message: string }> {
   const url = serverUrl();
   if (!url) return { ok: false, status: 0, message: "No RepoRealm server is configured." };
   const token = sessionToken();
@@ -81,6 +90,11 @@ export interface DeviceInfo {
   createdAt?: string | number;
 }
 
+/** Open an invite (Requirement 52.2): joined at once, or waiting for a confirmation. */
+export async function acceptInvite(code: string) {
+  return api<{ outcome: "joined" | "waiting"; guildName: string; realmName: string }>("POST", "/api/invites/accept", { code });
+}
+
 export async function deviceLookup(userCode: string) {
   return api<DeviceInfo>("POST", "/api/device/lookup", { userCode });
 }
@@ -96,5 +110,23 @@ export async function deviceDeny(userCode: string) {
 export const LOGIN_ERRORS: Record<string, string> = {
   state: "Sign-in took too long or came from another tab. Try again.",
   github: "GitHub didn't complete the sign-in. Try again.",
+  google: "Google didn't complete the sign-in. Try again.",
+  not_allowed: "That Google account isn't on your company's list. Ask your company admin or project manager to add your email, or open the invite link they sent you.",
   not_configured: "This RepoRealm server isn't connected to a GitHub App yet. Guest mode still works.",
 };
+
+/* ---------------- Connect Kiro (Requirement 64.3) ---------------- */
+
+export interface KiroKey {
+  id: string;
+  realmId: string;
+  realmName: string;
+  label: string;
+  createdAt: string;
+  revoked: boolean;
+}
+
+/** A new key for Kiro in one Realm, shown once. */
+export const newKiroKey = (realmId: string, label = "Kiro") => api<{ id: string; token: string; realmName: string }>("POST", "/api/tokens", { realmId, label });
+export const listKiroKeys = () => api<{ tokens: KiroKey[] }>("GET", "/api/tokens");
+export const revokeKiroKey = (id: string) => api<{ ok: boolean }>("DELETE", `/api/tokens/${encodeURIComponent(id)}`);

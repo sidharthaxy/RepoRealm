@@ -1,13 +1,17 @@
 import {
   acceptsPrRuns,
   activeLiches,
+  canEnter,
+  canPostNotice,
   canSeeGuild,
+  canSetKeeper,
   checkProposal,
   foyerSettings,
   proposalOpen,
   ALLIANCE_PROPOSAL_MS,
   type AllianceProposal,
   applyCheckSuite,
+  ciTestRun,
   clampRunAt,
   applyFileDeleted,
   applyGreenPush,
@@ -15,11 +19,17 @@ import {
   applyLintRun,
   applyPrEvent,
   applyPrRun,
+  applyPullFact,
+  applyReview,
+  applySuite,
   applyTestRun,
   awardFor,
   claimGhost,
   claimIssue,
   CONFIG,
+  CRIER_KINDS,
+  creaturesAt,
+  EMPTY_CREATURES,
   EMPTY_GHOSTS,
   EMPTY_GREMLINS,
   EMPTY_LEDGER,
@@ -29,6 +39,9 @@ import {
   expireClaims,
   expireIssueClaims,
   generateCryptLayout,
+  ghostNews,
+  gremlinNews,
+  lichNews,
   enemiesFromState,
   nearestSnapshot,
   openIssues,
@@ -39,6 +52,9 @@ import {
   totals,
   touchClaims,
   type CalendarItem,
+  type CreatureFacts,
+  type CrierEvent,
+  type CrierKind,
   type FinishedWork,
   type GhostChanges,
   type GhostState,
@@ -54,23 +70,35 @@ import {
   type Notify,
   type PrEvent,
   type PrRec,
+  type PullFactEvent,
+  type ReviewEvent,
+  type SuiteEvent,
   type ReplayEnemies,
   type RepoFile,
   type SpikeState,
   type XpAward,
+  admitBySignIn,
+  applyCompany,
+  canManageGuild,
+  companyRoles,
+  openInvite,
+  type CompanyChange,
 } from "@reporealm/shared";
-import { ReplayEnemiesSchema, type LintRunInput, type TestRunInput } from "@reporealm/shared/schemas";
+import { randomUUID } from "node:crypto";
+import { CreatureFactsSchema, ReplayEnemiesSchema, type LintRunInput, type TestRunInput } from "@reporealm/shared/schemas";
 import type { Logger } from "pino";
 import type { Db } from "../db.ts";
 import type { Prisma } from "../generated/prisma/client.ts";
-import { GITHUB_TIMEOUT_MS, timedGitHub, type GhCommit, type GhIssue, type GhPull, type GitHubApi } from "../github/api.ts";
+import { GITHUB_TIMEOUT_MS, READ_LEVELS, timedGitHub, type GhCommit, type GhIssue, type GhPull, type GitHubApi } from "../github/api.ts";
 import { refreshTree, syncRealm } from "../github/sync.ts";
 import { EventQueue } from "../runtime/EventQueue.ts";
 import { RealmRuntime, realScheduler, type Scheduler } from "../runtime/RealmRuntime.ts";
 import { almanacItems, type AlmanacViewer } from "./almanac.ts";
 import { Familiars } from "./familiars.ts";
 import { Streams } from "./streams.ts";
-import { buildWorld, playerAccess, type PlayerAccess } from "./world.ts";
+import { inviteHash, loadCompany, newInviteCode, storeCompany } from "./company.ts";
+import { refreshKeepers } from "./keepers.ts";
+import { buildWorld, companyGuild, inProjectOf, rolesOf, keeperOf, playerAccess, readPermission, type PlayerAccess } from "./world.ts";
 
 export class HttpError extends Error {
   constructor(
@@ -91,6 +119,9 @@ interface RepoRow {
   /** The default branch's head commit when its tree was last read. */
   headSha: string | null;
 }
+
+/** How many pull requests per repository are asked about reviews when a Realm loads. */
+const REVIEW_LOOKUPS = 20;
 
 /** How many default-branch commits the History_Slider lists (Requirement 34.1). */
 export const REPLAY_COMMITS = 100;
@@ -138,6 +169,10 @@ export class RealmHost {
   private spikes = new Map<number, SpikeState>();
   private gremlins = new Map<number, GremlinState>();
   private lichState = new Map<number, LichState>();
+  /** What the creatures are derived from, by repository id (Requirement 43). */
+  private creatureFacts = new Map<number, CreatureFacts>();
+  /** The creatures last sent to the simulation, so the minute check only sends changes. */
+  private creaturesShown = new Map<number, string>();
   private ledger: Ledger = EMPTY_LEDGER;
   /** Loot grants by repository id (Requirement 30). */
   private loot = new Map<number, LootState>();
@@ -202,6 +237,8 @@ export class RealmHost {
       this.spikes.set(r.id, s);
       this.gremlins.set(r.id, i);
       this.lichState.set(r.id, l);
+      this.creatureFacts.set(r.id, creatureFactsOf(r.creatureFacts));
+      this.showCreatures(this.repoById(r.id)!, { quiet: true });
       this.runtime.command((sim) => {
         sim.setRepoGhosts(r.name, Object.values(g.ghosts));
         sim.setRepoSpikes(r.name, Object.values(s.files));
@@ -238,6 +275,9 @@ export class RealmHost {
       for (const n of [...notices].reverse()) sim.pushNotice({ id: n.id, guildName: guildNames.get(n.guildSlug) ?? n.guildSlug, text: n.text }, n.guildSlug);
       for (const [channel, list] of byChannel) sim.loadChat(channel, [...list].reverse().map((m) => ({ from: m.senderName, body: m.body, tone: "person" as const })));
     });
+    const told = await db.crierEvent.findMany({ where: { repo: { realmId: this.realmId }, at: { gt: BigInt(now - CONFIG.crierWindowMs) } }, include: { repo: { select: { name: true } } }, orderBy: { at: "asc" }, take: 5000 });
+    const news: CrierEvent[] = told.flatMap((e) => ((CRIER_KINDS as readonly string[]).includes(e.kind) ? [{ repo: e.repo.name, kind: e.kind as CrierKind, at: Number(e.at) }] : []));
+    this.runtime.command((sim) => sim.loadCrier(news));
     await this.publishProposals(true);
   }
 
@@ -269,7 +309,7 @@ export class RealmHost {
     const repo = this.repoFor(repoName);
     if (!repo) throw new HttpError(404, "unknown_repo", `This Realm has no repository named ${repoName}.`);
     const access = await this.access(playerId);
-    if (!access?.readable.includes(repo.name)) throw new HttpError(403, "no_access", `GitHub doesn't give you read access to ${repo.fullName}.`);
+    if (!access?.readable.includes(repo.name)) throw new HttpError(403, "no_access", `You don't have access to ${repo.fullName}.`);
     return repo;
   }
 
@@ -353,9 +393,11 @@ export class RealmHost {
     const before = this.ghosts.get(repo.id) ?? EMPTY_GHOSTS;
     const xp = this.stage(opts.work ?? []);
     const snap = this.snapshotWrite(repo.id, { ghosts: next });
+    const told = changes ? ghostNews(repo.name, changes, this.now()) : [];
     if (next !== before || xp.awards.length || snap)
       await this.deps.db.$transaction(async (tx) => {
         if (next !== before) await writeGhosts(tx, repo.id, before, next);
+        await writeNews(tx, repo.id, told, this.now());
         await xp.ops(tx);
         if (snap) await tx.cryptSnapshot.upsert(snap.args);
       });
@@ -405,9 +447,11 @@ export class RealmHost {
     const before = this.gremlins.get(repo.id) ?? EMPTY_GREMLINS;
     const xp = this.stage(opts.work ?? []);
     const snap = this.snapshotWrite(repo.id, { gremlins: next });
+    const told = changes ? gremlinNews(repo.name, changes, this.now()) : [];
     if (next !== before || xp.awards.length || snap)
       await this.deps.db.$transaction(async (tx) => {
         if (next !== before) await writeIssues(tx, repo.id, before, next);
+        await writeNews(tx, repo.id, told, this.now());
         await xp.ops(tx);
         if (snap) await tx.cryptSnapshot.upsert(snap.args);
       });
@@ -452,10 +496,12 @@ export class RealmHost {
 
   /* ================= Merge_Liches (Requirement 8) ================= */
 
-  private async lichEvent(repo: RepoRow, apply: (s: LichState) => { state: LichState; changes: LichChanges }): Promise<void> {
+  private async lichEvent(repo: RepoRow, apply: (s: LichState) => { state: LichState; changes: LichChanges }, creatures?: (s: CreatureFacts) => CreatureFacts): Promise<void> {
     const before = this.lichState.get(repo.id) ?? EMPTY_LICHES;
     const res = apply(before);
-    if (res.state === before) return;
+    const facts = this.creatureFacts.get(repo.id) ?? EMPTY_CREATURES;
+    const nextFacts = creatures?.(facts) ?? facts;
+    if (res.state === before && nextFacts === facts) return;
     const work: FinishedWork[] = res.changes.damaged.filter((d) => d.by).map((d) => ({ kind: "lich", repo: repo.name, pr: d.pr, runId: d.runId, playerId: d.by!, amount: d.amount }));
     const xp = this.stage(work);
     const guilds = this.runtime.sim.world.guilds.filter((g) => g.repos.includes(repo.name));
@@ -463,12 +509,17 @@ export class RealmHost {
     const snap = this.snapshotWrite(repo.id, { liches: res.state });
     await this.deps.db.$transaction(async (tx) => {
       await writePulls(tx, repo.id, before, res.state);
+      if (nextFacts !== facts) await writeCreatures(tx, repo.id, nextFacts);
+      await writeNews(tx, repo.id, lichNews(repo.name, res.changes, this.now()), this.now());
       await xp.ops(tx);
       if (trophies.length) await tx.trophy.createMany({ data: trophies.map((t) => ({ realmId: this.realmId, ...t })) });
       if (snap) await tx.cryptSnapshot.upsert(snap.args);
     });
     snap?.done();
     this.lichState.set(repo.id, res.state);
+    this.creatureFacts.set(repo.id, nextFacts);
+    this.showCreatures(repo);
+    if (res.state === before) return;
     this.runtime.command((sim) => {
       sim.setRepoLiches(repo.name, activeLiches(res.state), res.changes);
       xp.show(sim);
@@ -477,10 +528,89 @@ export class RealmHost {
   }
 
   /** A `pull_request` webhook. */
-  pullEvent(repoId: number, p: GhPull): Promise<void> {
+  pullEvent(repoId: number, p: GhPull, markedReady = false): Promise<void> {
     return this.queue.run(async () => {
       const repo = this.repoById(repoId);
-      if (repo) await this.lichEvent(repo, (s) => applyPrEvent(s, prEventOf(repo, p)));
+      if (repo) await this.lichEvent(repo, (s) => applyPrEvent(s, prEventOf(repo, p)), (f) => applyPullFact(f, pullFactOf(p, markedReady)));
+    });
+  }
+
+  /* ================= Creatures (Requirement 43) ================= */
+
+  /** Creature facts alone changed: persist, then show the creatures they make. */
+  private async creatureEvent(repo: RepoRow, apply: (s: CreatureFacts) => CreatureFacts): Promise<void> {
+    const before = this.creatureFacts.get(repo.id) ?? EMPTY_CREATURES;
+    const next = apply(before);
+    if (next === before) return;
+    await this.deps.db.$transaction((tx) => writeCreatures(tx, repo.id, next));
+    this.creatureFacts.set(repo.id, next);
+    this.showCreatures(repo);
+  }
+
+  /** Derive a repository's creatures now, and send them when they differ from what the world shows. */
+  private showCreatures(repo: RepoRow, opts: { quiet?: boolean } = {}): void {
+    const creatures = creaturesAt(this.creatureFacts.get(repo.id) ?? EMPTY_CREATURES, this.now());
+    const key = JSON.stringify(creatures);
+    if (this.creaturesShown.get(repo.id) === key) return;
+    this.creaturesShown.set(repo.id, key);
+    this.runtime.command((sim) => sim.setRepoCreatures(repo.name, creatures, opts));
+  }
+
+  /** A `pull_request_review` webhook: a review was submitted. */
+  reviewEvent(repoId: number, e: ReviewEvent): Promise<void> {
+    return this.queue.run(async () => {
+      const repo = this.repoById(repoId);
+      if (repo) await this.creatureEvent(repo, (s) => applyReview(s, e));
+    });
+  }
+
+  /** A completed `check_suite` on the default branch. */
+  suiteEvent(repoId: number, e: SuiteEvent): Promise<void> {
+    return this.queue.run(async () => {
+      const repo = this.repoById(repoId);
+      if (repo) await this.creatureEvent(repo, (s) => applySuite(s, e));
+    });
+  }
+
+  /**
+   * Catch up with the open pull requests (on load and after a sync): ones closed while nobody
+   * listened go, and those that would have a Headless_Horseman are asked about reviews once.
+   */
+  private async importCreatures(installationId: number, repo: RepoRow, pulls: GhPull[]): Promise<void> {
+    const open = new Set(pulls.map((p) => p.number));
+    await this.creatureEvent(repo, (s) => {
+      let next = pulls.reduce((f, p) => applyPullFact(f, pullFactOf(p)), s);
+      for (const f of Object.values(next.pulls)) if (f.open && !open.has(f.number)) next = applyPullFact(next, { ...f, open: false, createdAt: f.readyAt, updatedAt: f.updatedAt + 1 });
+      return next;
+    });
+    const unreviewed = creaturesAt(this.creatureFacts.get(repo.id) ?? EMPTY_CREATURES, this.now()).horsemen.slice(0, REVIEW_LOOKUPS);
+    const reviews: ReviewEvent[] = [];
+    for (const h of unreviewed) {
+      const submittedAt = await this.gh.lastReview(installationId, repo, h.pr);
+      if (submittedAt !== null) reviews.push({ number: h.pr, submittedAt });
+    }
+    await this.creatureEvent(repo, (s) => reviews.reduce(applyReview, s));
+  }
+
+  /**
+   * A completed `check_suite` on the default branch: its failures are the repository's Ghosts,
+   * so nobody runs `rr test` (Requirement 64.5). Green banishes the CI Ghosts. Never enemies of
+   * another kind, and nothing GitHub didn't report.
+   */
+  ciSuiteEvent(repoId: number, suite: { id: number; at: number; conclusion: string }): Promise<void> {
+    return this.queue.run(async () => {
+      const repo = this.repoById(repoId);
+      if (!repo) return;
+      const realm = await this.deps.db.realm.findUnique({ where: { id: this.realmId }, select: { installationId: true } });
+      if (!realm?.installationId) return;
+      const red = suite.conclusion === "failure" || suite.conclusion === "timed_out";
+      const failures = red ? await this.gh.ciFailures(realm.installationId, repo, suite.id) : [];
+      if (!red && suite.conclusion !== "success") return;
+      const before = this.ghosts.get(repo.id) ?? EMPTY_GHOSTS;
+      const run = ciTestRun(failures, Object.values(before.ghosts), { id: suite.id, at: clampRunAt(suite.at, this.now()) });
+      if (run.testFiles.length === 0) return;
+      const res = applyTestRun(before, run);
+      await this.commitGhosts(repo, res.state, res.changes);
     });
   }
 
@@ -511,6 +641,7 @@ export class RealmHost {
         if (!openNow.has(r.number)) await this.applyIssue(repo, { number: r.number, title: r.title, state: "closed", labels: r.labels, body: "", url: r.url, updatedAt: r.updatedAt + 1, assignees: r.assignees ?? [], milestone: r.milestone ?? null });
       const pulls = await this.gh.openPulls(realm.installationId, repo);
       for (const p of pulls) await this.lichEvent(repo, (s) => applyPrEvent(s, prEventOf(repo, p)));
+      await this.importCreatures(realm.installationId, repo, pulls);
       const openPrs = new Set(pulls.map((p) => p.number));
       for (const pr of Object.values((this.lichState.get(repo.id) ?? EMPTY_LICHES).prs))
         if (pr.state === "open" && !openPrs.has(pr.number)) await this.lichEvent(repo, (s) => applyPrEvent(s, { number: pr.number, title: pr.title, state: "closed", toDefault: pr.toDefault, headSha: pr.headSha, url: pr.url, updatedAt: pr.updatedAt + 1 }));
@@ -722,6 +853,12 @@ export class RealmHost {
         }
         return;
       }
+      case "company":
+        return this.changeCompany(e.playerId, e.change);
+      case "keeper-set":
+        return this.setKeeper(e.playerId, e.repo, e.keeperId);
+      case "keeper-list":
+        return this.listKeepers(e.playerId, e.repo);
       case "chest": {
         // Once per Player per chest (Requirement 30.4): the key names the chest.
         const xp = this.stage([{ kind: "chest", repo: e.repo, playerId: e.playerId, chestId: e.chestId }]);
@@ -748,10 +885,7 @@ export class RealmHost {
         return;
       }
       case "notice": {
-        const row = await db.noticePost.create({ data: { realmId: this.realmId, guildSlug: e.guildId, text: e.text.slice(0, 300) } });
-        const guildName = this.runtime.sim.guildOf(e.guildId)?.name ?? e.guildId;
-        this.runtime.command((sim) => sim.pushNotice({ id: row.id, guildName, text: row.text }, e.guildId));
-        return;
+        return this.pinNotice(e.guildId, e.text.slice(0, 300));
       }
       case "summon":
         await this.familiars.summon(e.playerId, e.target);
@@ -869,10 +1003,223 @@ export class RealmHost {
     this.runtime.command((sim) => sim.allianceNews([row.guildA, row.guildB], `${by} dissolved the Alliance "${row.name}". Its War Room is closed.`));
   }
 
+  /* ================= Keepers (Requirement 50) ================= */
+
+  /** Access as `access.ts` sees it, from a Player's Guilds and the repositories they can read. */
+  private factsOf(guilds: readonly string[], readable: readonly string[]) {
+    return { isGuest: false, realmIsDemo: false, realmMember: true, guildsOf: new Set(guilds), readableRepos: new Set(readable), foyer: foyerSettings(this.runtime.sim.world.guilds), admittedByKnock: new Set<string>() };
+  }
+
+  /** The repository, when this Player may change its Keeper. A refusal looks the same whether or not it exists. */
+  private async keeperAuthority(playerId: string, repoName: string): Promise<RepoRow | null> {
+    const access = await this.access(playerId);
+    const repo = this.repos.get(repoName);
+    const guilds = this.runtime.sim.world.guilds.filter((g) => g.repos.includes(repoName)).map((g) => g.id);
+    if (access && repo && canSetKeeper(this.factsOf(access.guilds, access.readable), { guildmasterOf: access.guildmasterOf, realmAdmin: access.admin }, repoName, guilds)) return repo;
+    this.toast(playerId, "Only a Guildmaster or a Realm admin can change a Crypt's Keeper.");
+    return null;
+  }
+
+  /**
+   * Change a Crypt's Keeper (Requirement 50.2) to a Realm member GitHub lets read it, kept
+   * through re-syncs; null goes back to the default. It changes no one's access.
+   */
+  private async setKeeper(playerId: string, repoName: string, keeperId: string | null): Promise<void> {
+    const { db } = this.deps;
+    const repo = await this.keeperAuthority(playerId, repoName);
+    const realm = repo && (await db.realm.findUnique({ where: { id: this.realmId }, select: { installationId: true, accessMode: true } }));
+    if (!repo || !realm?.installationId) return;
+    if (keeperId === null) {
+      await db.repo.update({ where: { id: repo.id }, data: { keeperSetBy: null } });
+      await refreshKeepers(db, this.gh, this.realmId, realm.installationId, [repo.id]);
+      this.toast(playerId, `The Keeper of ${repo.name} is the default again.`);
+    } else {
+      const member = await db.orgMember.findUnique({ where: { realmId_playerId: { realmId: this.realmId, playerId: keeperId } }, include: { player: true } });
+      // Asked of GitHub now, not of the cache.
+      const reads = !!member && READ_LEVELS.has(await readPermission(db, this.gh, realm, repo, member.player, this.now())) && (await inProjectOf(db, this.realmId, repo.id, keeperId));
+      if (!member || !canEnter(this.factsOf([], reads ? [repo.name] : []), { kind: "crypt", id: repo.name })) return this.toast(playerId, "A Keeper must be a member of this Realm who can read the repository.");
+      await db.repo.update({ where: { id: repo.id }, data: { keeperId, keeperSetBy: "manual" } });
+      this.toast(playerId, `${member.player.name || member.player.login} is now the Keeper of ${repo.name}.`);
+    }
+    await this.reloadWorld();
+  }
+
+  /** Members who could be its Keeper: those on a team with the repository, or last seen able to read it. */
+  private async listKeepers(playerId: string, repoName: string): Promise<void> {
+    const repo = await this.keeperAuthority(playerId, repoName);
+    if (!repo) return;
+    const rows = await this.deps.db.orgMember.findMany({
+      where: { realmId: this.realmId, player: { OR: [{ guilds: { some: { guild: { realmId: this.realmId, repos: { some: { repoId: repo.id } } } } } }, { access: { some: { repoId: repo.id, level: { in: [...READ_LEVELS] } } } }] } },
+      include: { player: { select: { id: true, name: true, login: true } } },
+      take: 300,
+    });
+    const people = rows.map((r) => keeperOf(r.player)).sort((a, b) => a.name.localeCompare(b.name));
+    this.runtime.command((sim) => sim.notify(playerId, { kind: "keeper:list", repo: repo.name, people }));
+  }
+
+  /* ================= The company (Requirements 51–53) ================= */
+
+  /** One change by one Player: decided by `applyCompany` on what the database says now, stored, then shown. */
+  private async changeCompany(playerId: string, change: CompanyChange): Promise<void> {
+    const { db } = this.deps;
+    const before = await loadCompany(db, this.realmId);
+    let githubLevel: string | undefined;
+    if (change.t === "repo:set" && change.projectId !== null) {
+      // Their own GitHub permission, asked of GitHub now (Requirement 51.3).
+      const repo = this.repos.get(change.repo);
+      const realm = await db.realm.findUnique({ where: { id: this.realmId }, select: { installationId: true, accessMode: true } });
+      const me = await db.player.findUnique({ where: { id: playerId }, select: { id: true, login: true } });
+      // In company mode the Project decides, not the manager's own GitHub access (Requirement 60.2).
+      if (repo && me && realm?.installationId && realm.accessMode !== "company") githubLevel = await readPermission(db, this.gh, realm, repo, me, this.now());
+    }
+    const invite = change.t === "invite:create" ? newInviteCode() : null;
+    const r = applyCompany(before, playerId, change, { now: this.now(), newId: randomUUID(), githubLevel });
+    if (!r.ok) return this.toast(playerId, r.why);
+    // Someone removed from the Realm may be let back in by an admin only.
+    if (change.t === "invite:answer" && change.accept) {
+      const who = before.invites[change.inviteId]?.usedById;
+      const gone = who && (await db.removedMember.findUnique({ where: { realmId_playerId: { realmId: this.realmId, playerId: who } } }));
+      if (gone && !companyRoles(before, playerId).admin) return this.toast(playerId, "Only a company admin can let them back in.");
+    }
+    await storeCompany(db, this.realmId, before, r.state, invite ? { codeHash: invite.codeHash } : {});
+    if (invite && change.t === "invite:create") {
+      const made = Object.values(r.state.invites).find((i) => !before.invites[i.id])!;
+      this.runtime.command((sim) => sim.notify(playerId, { kind: "invite", code: invite.code, guildName: r.state.teams[made.guildId]!.name, login: made.login }));
+    }
+    // Someone already in the Realm whose email the new entry matches lands in its Guild now (Requirement 57.4).
+    if (change.t === "allow:add") {
+      const entry = Object.values(r.state.allowed).find((a) => !before.allowed[a.id]);
+      if (entry) await this.admitMembers(entry.pattern);
+    }
+    await this.companyChanged(change.t === "member:remove" ? { removed: change.playerId } : {});
+  }
+
+  /** Realm members whose verified email matches a new entry: let in through it like at sign-in. */
+  private async admitMembers(pattern: string): Promise<void> {
+    const { db } = this.deps;
+    const people = await db.player.findMany({ where: { email: pattern.startsWith("@") ? { endsWith: pattern } : pattern, memberships: { some: { realmId: this.realmId } } }, select: { id: true, name: true, login: true, email: true }, take: 300 });
+    for (const p of people) {
+      const before = await loadCompany(db, this.realmId);
+      const r = admitBySignIn(before, { id: p.id, name: p.name || p.login, login: p.login }, p.email!, { now: this.now(), removedAt: null });
+      if (r.ok) await storeCompany(db, this.realmId, before, r.state);
+    }
+  }
+
+  /**
+   * Someone signed in with Google and a verified email (Requirement 57.4): entries of this Realm that
+   * match let them in, each once. Null when none does.
+   */
+  admitSignIn(who: { id: string; name: string; login: string }, email: string): Promise<{ guilds: string[]; joined: boolean } | null> {
+    return this.queue.run(async () => {
+      const { db } = this.deps;
+      const before = await loadCompany(db, this.realmId);
+      const removed = await db.removedMember.findUnique({ where: { realmId_playerId: { realmId: this.realmId, playerId: who.id } }, select: { removedAt: true } });
+      const r = admitBySignIn(before, who, email, { now: this.now(), removedAt: removed?.removedAt.getTime() ?? null });
+      if (!r.ok) return null;
+      await storeCompany(db, this.realmId, before, r.state);
+      if (r.joined || r.guilds.length) await this.companyChanged();
+      return { guilds: r.guilds, joined: r.joined };
+    });
+  }
+
+  /** Show the world as it is now: Guilds, access, Keepers, and Claims of people who lost a Crypt (Requirement 52.4). */
+  private async companyChanged(opts: { removed?: string } = {}): Promise<void> {
+    const { db } = this.deps;
+    const realm = await db.realm.findUnique({ where: { id: this.realmId }, select: { installationId: true } });
+    if (realm?.installationId) await refreshKeepers(db, this.gh, this.realmId, realm.installationId);
+    for (const r of await db.repo.findMany({ where: { realmId: this.realmId, guilds: { some: {} }, treeSha: null }, select: { id: true } })) if (realm?.installationId) await refreshTree(db, this.gh, realm.installationId, r.id);
+    await this.reloadWorld();
+    if (opts.removed) {
+      this.familiars.drop(opts.removed, "You are no longer a member of this Realm.");
+      this.runtime.kick(opts.removed, "You are no longer a member of this Realm.");
+    }
+    await this.refreshAccess({ cached: true });
+    await this.endLostClaims();
+  }
+
+  /** End Claims held by people who may no longer read the repository. */
+  private async endLostClaims(): Promise<void> {
+    const cache = new Map<string, Set<string>>();
+    const lost = async (playerId: string | undefined, repo: RepoRow): Promise<boolean> => {
+      if (!playerId) return false;
+      let readable = cache.get(playerId);
+      if (!readable) cache.set(playerId, (readable = new Set((await this.access(playerId))?.readable ?? [])));
+      return !readable.has(repo.name);
+    };
+    for (const repo of this.repos.values()) {
+      let g = this.ghosts.get(repo.id);
+      const before = g;
+      for (const x of Object.values(g?.ghosts ?? {})) if (await lost(x.claimantId, repo)) g = releaseGhost(g!, x.testId, x.claimantId!).state;
+      if (g && g !== before) await this.commitGhosts(repo, g);
+      let i = this.gremlins.get(repo.id);
+      const wasI = i;
+      for (const x of Object.values(i?.issues ?? {})) if (await lost(x.claimantId, repo)) i = releaseIssue(i!, x.number, x.claimantId!);
+      if (i && i !== wasI) await this.commitIssues(repo, i);
+    }
+  }
+
+  /** A signed-in person opened an invite link (Requirement 52.2). They needn't be a member yet. */
+  useInvite(code: string, who: { id: string; name: string; login: string }): Promise<{ outcome: "joined" | "waiting"; guildName: string }> {
+    return this.queue.run(async () => {
+      const { db } = this.deps;
+      const bad = (why = "This invite isn't valid any more. Ask for a new one.") => new HttpError(403, "bad_invite", why);
+      const row = await db.invite.findUnique({ where: { codeHash: inviteHash(code) }, select: { id: true, realmId: true } });
+      if (!row || row.realmId !== this.realmId) throw bad();
+      const before = await loadCompany(db, this.realmId);
+      const removed = !!(await db.removedMember.findUnique({ where: { realmId_playerId: { realmId: this.realmId, playerId: who.id } } }));
+      const r = openInvite(before, row.id, who, { now: this.now(), removed });
+      if (!r.ok) throw bad(r.why);
+      const invite = r.state.invites[row.id]!;
+      const team = r.state.teams[invite.guildId]!;
+      if (r.state !== before) {
+        await storeCompany(db, this.realmId, before, r.state);
+        if (r.outcome === "joined") await this.companyChanged();
+        else {
+          await this.reloadWorld();
+          this.toast(invite.createdById, `${who.name} opened your invite to ${team.name}. Confirm it in the Realm Map's Company tab.`);
+        }
+      }
+      return { outcome: r.outcome, guildName: team.name };
+    });
+  }
+
+  /**
+   * MCP `post_notice` (Requirement 46.3): pin a note to the notice board of a Guild this Player
+   * belongs to, and nothing else. A Guild they aren't in, can't see, or that doesn't exist gets
+   * the same answer.
+   */
+  postNotice(playerId: string, guild: string, text: string): Promise<{ guildName: string }> {
+    return this.queue.run(async () => {
+      const access = await this.access(playerId);
+      const g = this.runtime.sim.guildOf(guild.toLowerCase());
+      if (!access || !g || !canPostNotice(this.factsOf(access.guilds, access.readable), g.id)) throw new HttpError(403, "not_member", `You aren't in a Guild called ${guild} here. Use the GitHub team's slug.`);
+      await this.pinNotice(g.id, text.slice(0, CONFIG.noticeMaxLen));
+      return { guildName: g.name };
+    });
+  }
+
+  private async pinNotice(guildId: string, text: string): Promise<void> {
+    const row = await this.deps.db.noticePost.create({ data: { realmId: this.realmId, guildSlug: guildId, text } });
+    const guildName = this.runtime.sim.guildOf(guildId)?.name ?? guildId;
+    this.runtime.command((sim) => sim.pushNotice({ id: row.id, guildName, text: row.text }, guildId));
+  }
+
+  private prunedNewsAt = 0;
+
+  /** The Town_Crier's news is forgotten after two days (checked once an hour). */
+  private async pruneNews(): Promise<void> {
+    if (this.now() - this.prunedNewsAt < 3_600_000) return;
+    this.prunedNewsAt = this.now();
+    await this.deps.db.crierEvent.deleteMany({ where: { repo: { realmId: this.realmId }, at: { lt: BigInt(this.now() - 2 * CONFIG.crierWindowMs) } } });
+  }
+
   /** Claims expire after 30 minutes without activity (Requirement 10.1). */
   expire(): Promise<void> {
     return this.queue.run(async () => {
+      await this.pruneNews();
       for (const repo of this.repos.values()) {
+        // A review that stayed out too long: time alone brings a Headless_Horseman.
+        this.showCreatures(repo);
         const g = this.ghosts.get(repo.id);
         if (g) {
           const r = expireClaims(g, this.now(), CONFIG.claimTimeoutMs);
@@ -975,7 +1322,7 @@ export class RealmHost {
       const { db } = this.deps;
       const guild = await db.guild.findUnique({ where: { realmId_slug: { realmId: this.realmId, slug } }, include: { members: { where: { playerId } } } });
       if (!guild) throw new HttpError(404, "not_found", "No such Guild.");
-      if (guild.members[0]?.role !== "maintainer") throw new HttpError(403, "not_guildmaster", "Only a Guildmaster (a maintainer of the GitHub team) can change these settings.");
+      if (guild.members[0]?.role !== "maintainer" && !canManageGuild(await rolesOf(db, this.realmId, playerId), companyGuild(guild))) throw new HttpError(403, "not_guildmaster", "Only a Guildmaster can change these settings.");
       await db.guild.update({
         where: { id: guild.id },
         data: {
@@ -997,7 +1344,8 @@ export class RealmHost {
     return this.queue.run(async () => {
       const realm = await this.deps.db.realm.findUnique({ where: { id: this.realmId } });
       if (!realm?.installationId) return;
-      await syncRealm(this.deps.db, this.gh, realm.installationId);
+      const { keepersFailed } = await syncRealm(this.deps.db, this.gh, realm.installationId);
+      if (keepersFailed.length) this.deps.log.warn({ realm: this.realmId, repos: keepersFailed }, "reading Keepers failed");
       await this.reloadWorld();
       await this.refreshAccess();
       await this.importOpenWork();
@@ -1020,6 +1368,7 @@ export class RealmHost {
         state = r.state;
         banished.push(...r.changes.banished);
       }
+      if (changed.codeowners && (await refreshKeepers(db, this.gh, this.realmId, row.realm.installationId, [repoId])).length) this.deps.log.warn({ realm: this.realmId, repo: repo.name }, "reading the Keeper failed");
       if (changed.removed.length) await db.lintFile.deleteMany({ where: { repoId, filePath: { in: changed.removed } } });
       await this.reloadWorld();
       await this.commitGhosts(repo, state, { risen: [], banished });
@@ -1106,14 +1455,14 @@ export class RealmHost {
   }
 
   /** Recompute every connected Player's Guilds and readable Crypts; remove people who left the organization. */
-  private async refreshAccess(): Promise<void> {
+  private async refreshAccess(opts: { cached?: boolean } = {}): Promise<void> {
     for (const playerId of this.runtime.connectedPlayers()) {
-      const a = await this.access(playerId, { fresh: true });
+      const a = await this.access(playerId, { fresh: !opts.cached });
       if (!a) {
-        this.runtime.kick(playerId, "You are no longer a member of this organization on GitHub.");
+        this.runtime.kick(playerId, "You are no longer a member of this Realm.");
         continue;
       }
-      this.runtime.command((sim) => sim.setAccess(playerId, { guilds: a.guilds, readable: a.readable, guild: a.guilds[0] ?? "", guildmasterOf: a.guildmasterOf }));
+      this.runtime.command((sim) => sim.setAccess(playerId, { guilds: a.guilds, readable: a.readable, guild: a.guilds[0] ?? "", guildmasterOf: a.guildmasterOf, admin: a.admin }));
     }
   }
 }
@@ -1146,6 +1495,26 @@ export function issueEventOf(gi: GhIssue): IssueEvent {
 
 export function prEventOf(repo: { defaultBranch: string }, p: GhPull): PrEvent {
   return { number: p.number, title: p.title, state: p.state, toDefault: p.baseRef === repo.defaultBranch, headSha: p.headSha, url: p.url, updatedAt: p.updatedAt };
+}
+
+/** Stored creature facts, or none when they are missing or not in the expected shape. */
+export function creatureFactsOf(json: unknown): CreatureFacts {
+  const parsed = json ? CreatureFactsSchema.safeParse(json) : null;
+  return parsed?.success ? (parsed.data as CreatureFacts) : EMPTY_CREATURES;
+}
+
+export function pullFactOf(p: GhPull, markedReady = false): PullFactEvent {
+  return { number: p.number, title: p.title, url: p.url, author: p.author ?? "", open: p.state === "open", draft: !!p.draft, createdAt: p.createdAt ?? p.updatedAt, updatedAt: p.updatedAt, ...(markedReady ? { markedReady } : {}) };
+}
+
+export async function writeCreatures(tx: Tx, repoId: number, facts: CreatureFacts): Promise<void> {
+  await tx.repo.update({ where: { id: repoId }, data: { creatureFacts: facts as unknown as Prisma.InputJsonObject } });
+}
+
+/** The Town_Crier's news of one change (Requirement 46), with the change itself. Old news isn't kept. */
+export async function writeNews(tx: Tx, repoId: number, events: readonly CrierEvent[], now: number): Promise<void> {
+  const fresh = events.filter((e) => e.at > now - 2 * CONFIG.crierWindowMs);
+  if (fresh.length) await tx.crierEvent.createMany({ data: fresh.map((e) => ({ repoId, kind: e.kind, at: BigInt(e.at) })) });
 }
 
 export async function writeGhosts(tx: Tx, repoId: number, before: GhostState, after: GhostState): Promise<void> {

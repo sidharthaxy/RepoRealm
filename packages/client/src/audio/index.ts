@@ -141,8 +141,8 @@ class GameAudio {
       case "encounter":
         if (n.encounter) sfx?.play("encounter");
         break;
-      case "flare":
-        if (n.flare) sfx?.play("flare");
+      case "card":
+        if (n.card) sfx?.play(n.card.kind === "flare" ? "flare" : "encounter");
         break;
       default:
         break;

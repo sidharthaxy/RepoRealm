@@ -1,3 +1,4 @@
+import type { CiFailure } from "@reporealm/shared";
 import { cannedLatestDiff, cannedPullDiff, cannedPullFiles, DEMO_DIFF_REPO, DEMO_NOW, generateHistory, hashString, isDiffPath, REPOS, type HistoryCommit } from "@reporealm/shared";
 import type { GhAccount, GhCommit, GhCommitAuthor, GhCommitChecks, GhDiff, GhIssue, GhPermission, GhPull, GhPullFile, GhRepo, GhTeam, GhTreeFile, GhUser, GitHubApi } from "./api.ts";
 
@@ -18,8 +19,12 @@ export interface FixtureOrg {
   installationId: number;
   account: GhAccount;
   users: GhUser[];
+  /** GitHub accounts outside the organization: they can sign in and open an invite. */
+  outsiders: GhUser[];
   teams: (GhTeam & { members: { login: string; role: "member" | "maintainer" }[]; repos: string[] })[];
-  repos: (GhRepo & { files: GhTreeFile[]; issues: GhIssue[]; pulls: (GhPull & { author?: string })[]; checks: Record<number, number>; commits: Record<string, FixtureCommit>; /** The demo repository its files (and canned diffs) come from. */ demo?: string })[];
+  repos: (GhRepo & { files: GhTreeFile[]; issues: GhIssue[]; pulls: GhPull[]; checks: Record<number, number>; commits: Record<string, FixtureCommit>; /** Last submitted review by pull request. */ reviews: Record<number, number>; /** CODEOWNERS files by path. */ codeowners: Record<string, string>; /** The demo repository its files (and canned diffs) come from. */ demo?: string })[];
+  /** Logins of the organization's owners (Realm admins). */
+  owners: string[];
   /** Explicit permissions; team members otherwise read their teams' repositories. */
   permissions: Record<string, Record<string, GhPermission>>;
 }
@@ -30,27 +35,32 @@ const files = (demo: string) => (REPOS[demo] ?? []).map((f) => ({ path: f.path, 
 export function fixtureOrg(): FixtureOrg {
   const at = Date.UTC(2026, 10, 20);
   const issue = (repo: string, number: number, title: string, labels: string[], body = "", more: Partial<Pick<GhIssue, "assignees" | "milestone">> = {}): GhIssue => ({ number, title, state: "open", labels, body, url: `https://github.com/crypt-keepers/${repo}/issues/${number}`, updatedAt: at + number, assignees: [], milestone: null, ...more });
-  const repo = (id: number, name: string, demo: string, issues: GhIssue[] = []) => ({ id, name, fullName: `crypt-keepers/${name}`, defaultBranch: "main", private: true, demo, files: files(demo), issues, pulls: [] as (GhPull & { author?: string })[], checks: {} as Record<number, number>, commits: {} as Record<string, FixtureCommit> });
+  const repo = (id: number, name: string, demo: string, issues: GhIssue[] = []) => ({ id, name, fullName: `crypt-keepers/${name}`, defaultBranch: "main", private: true, demo, files: files(demo), issues, pulls: [] as GhPull[], checks: {} as Record<number, number>, commits: {} as Record<string, FixtureCommit>, reviews: {} as Record<number, number>, codeowners: {} as Record<string, string> });
+  /** A repository with a CODEOWNERS file, which is also in its tree. */
+  const owned = (r: ReturnType<typeof repo>, path: string, text: string) => ({ ...r, codeowners: { [path]: text }, files: [...r.files, { path, bytes: text.length, lastModified: at }] });
   return {
     installationId: 4242,
     account: { id: 9001, login: "crypt-keepers", type: "Organization", name: "Crypt Keepers" },
     users: [user(101, "mira", "Mira Vance"), user(102, "tobias", "Tobias Hale"), user(103, "wren", "Wren Okoro"), user(104, "oskar", "Oskar Lind"), user(105, "pip", "Pip Moreau")],
+    outsiders: [user(190, "nia", "Nia Frost")],
     teams: [
       { id: 501, slug: "web", name: "Web", privacy: "closed", members: [{ login: "mira", role: "maintainer" }, { login: "tobias", role: "member" }], repos: ["spellbook-web", "shared-runes"] },
       { id: 502, slug: "api", name: "API", privacy: "closed", members: [{ login: "wren", role: "maintainer" }, { login: "tobias", role: "member" }], repos: ["grimoire-api", "shared-runes"] },
       { id: 503, slug: "night-watch", name: "Night Watch", privacy: "secret", members: [{ login: "oskar", role: "maintainer" }], repos: ["warden"] },
     ],
     repos: [
-      repo(7001, "spellbook-web", "hollowmere-web", [
+      // Wren is listed first but can't read it, so Tobias is its Keeper.
+      owned(repo(7001, "spellbook-web", "hollowmere-web", [
         // Mira's deadline in the Almanac (Requirement 36.4): assigned to her, in a milestone with a due date.
         issue("spellbook-web", 12, "Lantern flickers in Safari", ["bug", "area:src/components"], "", { assignees: ["mira"], milestone: { title: "Kiroween launch", dueOn: Date.UTC(2026, 11, 4, 22) } }),
         issue("spellbook-web", 15, "Cauldron button has no focus ring", ["good first issue", "size:S"], "The button in src/components/Cauldron.tsx loses its outline."),
-      ]),
+      ]), "CODEOWNERS", "* @crypt-keepers/web @wren @tobias\n/docs/ @mira\n"),
       // Also assigned to Mira, who can't read grimoire-api: only Wren gets this deadline.
       repo(7002, "grimoire-api", "hollowmere-api", [issue("grimoire-api", 4, "Rate limit returns 500", ["help wanted", "size:M"], "", { assignees: ["wren", "mira"], milestone: { title: "API v2", dueOn: Date.UTC(2026, 11, 10, 17) } })]),
       repo(7003, "shared-runes", "hollowmere-infra"),
       repo(7004, "warden", "hollowmere-infra"),
     ],
+    owners: ["tobias"],
     permissions: {},
   };
 }
@@ -80,13 +90,13 @@ export class FixtureGitHub implements GitHubApi {
   async exchangeCode(code: string): Promise<string> {
     if (!code.startsWith("fixture:")) throw new Error("bad_verification_code");
     const login = code.slice(8);
-    if (!this.org.users.some((u) => u.login === login)) throw new Error("bad_verification_code");
+    if (![...this.org.users, ...this.org.outsiders].some((u) => u.login === login)) throw new Error("bad_verification_code");
     return `fixture-token:${login}`;
   }
 
   private byToken(token: string): GhUser {
     const login = token.startsWith("fixture-token:") ? token.slice(14) : "";
-    const u = this.org.users.find((x) => x.login === login);
+    const u = [...this.org.users, ...this.org.outsiders].find((x) => x.login === login);
     if (!u) throw new Error("Bad credentials");
     return u;
   }
@@ -96,7 +106,8 @@ export class FixtureGitHub implements GitHubApi {
   }
 
   async userInstallations(token: string): Promise<{ id: number; account: GhAccount }[]> {
-    this.byToken(token);
+    const u = this.byToken(token);
+    if (this.org.outsiders.some((x) => x.id === u.id)) return [];
     return [{ id: this.org.installationId, account: { ...this.org.account } }];
   }
 
@@ -111,7 +122,7 @@ export class FixtureGitHub implements GitHubApi {
 
   async members(installationId: number): Promise<GhUser[]> {
     this.check(installationId);
-    return this.org.users.map((u) => ({ ...u }));
+    return this.org.users.map((u) => ({ ...u, admin: this.org.owners.includes(u.login) }));
   }
 
   async teams(installationId: number): Promise<GhTeam[]> {
@@ -154,6 +165,11 @@ export class FixtureGitHub implements GitHubApi {
     return { sha: treeSha(r.files), files: r.files.map((f) => ({ ...f })) };
   }
 
+  async codeowners(installationId: number, repo: GhRepo, path: string): Promise<string | null> {
+    const r = this.repoOf(installationId, repo);
+    return r.files.some((f) => f.path === path) ? (r.codeowners[path] ?? null) : null;
+  }
+
   /**
    * A recorded default-branch history (History_Replay): 14 commits going back about four
    * weeks whose file lists grow, ending at the current tree. Deterministic from the files.
@@ -191,8 +207,19 @@ export class FixtureGitHub implements GitHubApi {
     return this.repoOf(installationId, repo).pulls.filter((p) => p.state === "open").map((p) => ({ ...p }));
   }
 
+  async lastReview(installationId: number, repo: GhRepo, pr: number): Promise<number | null> {
+    return this.repoOf(installationId, repo).reviews[pr] ?? null;
+  }
+
   async failedChecks(installationId: number, repo: GhRepo, suiteId: number): Promise<number> {
     return this.repoOf(installationId, repo).checks[suiteId] ?? 0;
+  }
+
+  /** Failures the fixture's CI reported, by suite id (tests set them). */
+  ciFailuresBySuite: Record<number, CiFailure[]> = {};
+
+  async ciFailures(_installationId: number, _repo: GhRepo, suiteId: number): Promise<CiFailure[]> {
+    return (this.ciFailuresBySuite[suiteId] ?? []).map((f) => ({ ...f }));
   }
 
   async commitChecks(installationId: number, repo: GhRepo, sha: string): Promise<GhCommitChecks> {

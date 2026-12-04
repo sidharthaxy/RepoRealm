@@ -1,0 +1,13 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "guard domain",
+      "trigger": "PreToolUse",
+      "description": "Before a write under packages/shared/src/domain, reminds Kiro of architecture rule 8 (Requirement 49.1). A tool hook can't match on paths, so a small script reads the path and stays silent for every other file; it uses no credits.",
+      "matcher": "write",
+      "action": { "type": "command", "command": "node scripts/kiro-guard-domain.mjs" },
+      "timeout": 10
+    }
+  ]
+}

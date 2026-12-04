@@ -1,0 +1,35 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(git push:*)",
+      "Bash(git push)",
+      "Bash(gh pr create:*)",
+      "Bash(gh repo:*)",
+      "Bash(git checkout main:*)",
+      "Bash(git switch main:*)",
+      "Bash(git rebase:*)",
+      "Bash(git reset --hard:*)",
+      "Bash(brew:*)",
+      "Bash(npm install -g:*)",
+      "Bash(npm i -g:*)",
+      "Bash(npm install --global:*)",
+      "Bash(pnpm add -g:*)",
+      "Bash(pnpm add --global:*)",
+      "Bash(pnpm install -g:*)",
+      "Bash(yarn global:*)",
+      "Bash(corepack enable:*)",
+      "Bash(pip install:*)",
+      "Bash(pip3 install:*)",
+      "Bash(pipx install:*)",
+      "Bash(cargo install:*)",
+      "Bash(go install:*)",
+      "Bash(docker:*)",
+      "Bash(sudo:*)",
+      "Bash(npx playwright install:*)",
+      "Bash(pnpm exec playwright install:*)",
+      "Bash(pnpm --filter @reporealm/client exec playwright install:*)",
+      "Read(./packages/server/.env)",
+      "Read(./packages/client/.env.local)"
+    ]
+  }
+}

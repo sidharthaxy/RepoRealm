@@ -1,3 +1,6 @@
+import type { CiFailure } from "@reporealm/shared";
+import type { CodeownersPath } from "@reporealm/shared";
+
 /**
  * Everything RepoRealm asks of GitHub, read-only (architecture rule 6). Two implementations:
  * the GitHub App over Octokit, and a fixture organization for tests and offline development.
@@ -15,6 +18,8 @@ export interface GhUser {
   login: string;
   name: string | null;
   avatarUrl: string | null;
+  /** In a member list: an owner of the organization (a Realm admin, Requirement 50.2). */
+  admin?: boolean;
 }
 
 export interface GhTeam {
@@ -64,6 +69,10 @@ export interface GhPull {
   headSha: string;
   url: string;
   updatedAt: number;
+  createdAt?: number;
+  draft?: boolean;
+  /** GitHub login of who opened it. */
+  author?: string;
 }
 
 export type GhPermission = "admin" | "maintain" | "write" | "triage" | "read" | "none";
@@ -89,11 +98,17 @@ export interface GitHubApi {
   permission(installationId: number, repo: GhRepo, login: string): Promise<GhPermission>;
   /** The default branch's file tree with sizes and last-modified times. */
   tree(installationId: number, repo: GhRepo): Promise<{ sha: string; files: GhTreeFile[] }>;
+  /** A CODEOWNERS file on the default branch, or null when it isn't there (Requirement 50.1). */
+  codeowners(installationId: number, repo: GhRepo, path: CodeownersPath): Promise<string | null>;
   /** Open issues (pull requests excluded). */
   openIssues(installationId: number, repo: GhRepo): Promise<GhIssue[]>;
   openPulls(installationId: number, repo: GhRepo): Promise<GhPull[]>;
+  /** When a review was last submitted on a pull request (epoch ms), or null for never (Requirement 43.1). */
+  lastReview(installationId: number, repo: GhRepo, pr: number): Promise<number | null>;
   /** Failed check runs in a check suite (Merge_Lich HP without Test_Runs). */
   failedChecks(installationId: number, repo: GhRepo, suiteId: number): Promise<number>;
+  /** The failed check runs of a suite and their failure annotations (Requirement 64.5). */
+  ciFailures(installationId: number, repo: GhRepo, suiteId: number): Promise<CiFailure[]>;
   /**
    * A commit's checks and what it changed (Loot_Buffs, Requirement 30.1). `green` when every
    * check suite that ran completed with success, neutral, or skipped.
@@ -191,9 +206,12 @@ export function timedGitHub(gh: GitHubApi, ms = GITHUB_TIMEOUT_MS): GitHubApi {
     installationRepos: (id) => t("installationRepos", gh.installationRepos(id)),
     permission: (id, repo, login) => t("permission", gh.permission(id, repo, login)),
     tree: (id, repo) => gh.tree(id, repo),
+    codeowners: (id, repo, path) => t("codeowners", gh.codeowners(id, repo, path)),
     openIssues: (id, repo) => t("openIssues", gh.openIssues(id, repo)),
     openPulls: (id, repo) => t("openPulls", gh.openPulls(id, repo)),
+    lastReview: (id, repo, pr) => t("lastReview", gh.lastReview(id, repo, pr)),
     failedChecks: (id, repo, suiteId) => t("failedChecks", gh.failedChecks(id, repo, suiteId)),
+    ciFailures: (id, repo, suiteId) => t("ciFailures", gh.ciFailures(id, repo, suiteId)),
     commitChecks: (id, repo, sha) => t("commitChecks", gh.commitChecks(id, repo, sha)),
     commitAuthor: (id, repo, sha) => t("commitAuthor", gh.commitAuthor(id, repo, sha)),
     // Like `tree`: git steps have their own no-output timeout, the API call its fetch timeout.

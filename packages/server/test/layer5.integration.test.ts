@@ -1,6 +1,6 @@
 import type { Entity, Leaderboard } from "@reporealm/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Harness, type Client } from "./harness.ts";
+import { Harness, type Client, slow } from "./harness.ts";
 
 /**
  * Layer 5 end to end (task 44), on a real database with the fixture organization: a green
@@ -50,7 +50,7 @@ describe.skipIf(!DB_URL)("Layer 5: Loot_Buffs, Loot_Chests, and Guild leaderboar
     await m.open();
     miraId = m.snapshot!.self.id;
     await m.goto(WEB, { type: "travel", to: { kind: "crypt", id: "spellbook-web" } });
-  }, 30_000);
+  }, slow(30_000));
 
   afterAll(async () => {
     m?.close();

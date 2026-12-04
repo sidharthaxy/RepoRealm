@@ -1,3 +1,5 @@
+import type { CompanyChange, CompanyView } from "./domain/company.ts";
+import type { Digest } from "./domain/crier.ts";
 import type { Appearance, Entity, FxEvent, Pose } from "./entities.ts";
 import type { AreaKind, AreaRef, ClassName, RepoFile } from "./types.ts";
 
@@ -52,19 +54,89 @@ export interface ChatLine {
   tone: "person" | "familiar" | "system";
 }
 
-export interface Invite {
-  id: string;
-  fromId: string;
-  fromName: string;
-  /** Where the inviter is, e.g. "in the Tavern". */
-  place: string;
+/**
+ * What a Join_Card asks. `invite`: come to me; `flare`: my Guild needs help here; `knock`: let
+ * me into your Foyer; `join`: may I come to you; `meet`: let's gather at this Spot.
+ */
+export type CardKind = "invite" | "flare" | "knock" | "join" | "meet" | "call";
+
+/** A place to meet (Requirement 41.1): a Tavern Table, a Room of a Crypt ("" is the Lobby), or a War_Room. */
+export type SpotRef = { kind: "table"; zoneId: string } | { kind: "room"; repo: string; room: string } | { kind: "warroom"; id: string };
+
+/** The Spots a Player may pick for a Meet. Rooms are listed for one Crypt at a time. */
+export interface MeetSpots {
+  tables: { zoneId: string; label: string; topic: string; free: number }[];
+  crypts: string[];
+  warRooms: { id: string; name: string }[];
+  /** The Rooms of the asked Crypt, when the Player can read it. */
+  rooms?: { id: string; label: string }[];
 }
 
-export interface Knock {
+/** A request to be somewhere together (Requirement 42): the one prompt for all of them. */
+export interface JoinCard {
   id: string;
+  kind: CardKind;
   fromId: string;
   fromName: string;
+  cls: ClassName;
+  appearance: Appearance;
+  /** Where, as this receiver may know it, e.g. "in the Tavern". */
+  place: string;
+  /** Sent through "Ask the Keeper" (Requirement 50.3): the Crypt it is about, and whether they ask for GitHub access. */
+  about?: { repo: string; access: boolean };
+}
+
+/** A pull request a creature stands for (Requirement 43). */
+export interface CreatureRef {
+  repo: string;
+  pr: number;
+  title: string;
+  /** The pull request on GitHub ("" in the Demo_Realm). */
+  url: string;
+}
+
+/** One Guild's news of the last 24 hours, over the repositories its reader can read (Requirement 46). Counts only. */
+export interface GuildDigest {
+  guildId: string;
   guildName: string;
+  color: string;
+  mine: boolean;
+  digest: Digest;
+}
+
+/** A Crypt's health, as its Portal glows (Requirement 45.2). */
+export type PortalHealth = "clean" | "haunted";
+
+/** The creatures of one Area, only of repositories its viewer can read. Drawn by the Client; they never change anything. */
+export interface AreaCreatures {
+  horsemen: CreatureRef[];
+  mummies: CreatureRef[];
+  banshee: boolean;
+  /** In a Hall: the Crypts whose main is red (their Portals say so). */
+  bansheeIn?: string[];
+}
+
+/** The Keeper of a Crypt (Requirement 50): a name and a portrait, never a permission. */
+export interface KeeperInfo {
+  id: string;
+  name: string;
+  cls: ClassName;
+  appearance: Appearance;
+}
+
+/** What one viewer may know about a Crypt's Keeper. */
+export interface KeeperView {
+  /** The Crypt's id, or the opaque id of one the viewer can't read. */
+  place: string;
+  /** The repository's name, or "Private repository". */
+  label: string;
+  locked: boolean;
+  keeper: KeeperInfo | null;
+  /** The viewer is the Keeper. */
+  mine: boolean;
+  /** "Ask the Keeper" can be sent now: they are online, sharing their location, and not in a Sealed_Chamber. */
+  canAsk: boolean;
+  canSet: boolean;
 }
 
 /** A manual Alliance proposed to a Guild, shown to that Guild's Guildmasters (Requirement 31.1). */
@@ -107,6 +179,8 @@ export interface Notice {
 /** Sent on every Transition and on request: everything the Client needs to draw the Area. */
 export interface AreaSnapshot {
   areaId: string;
+  /** Changes whenever this viewer's layout of the Area does (a push, a repository they may now read). */
+  layoutKey: string;
   areaKind: AreaKind;
   areaName: string;
   channel: string;
@@ -125,6 +199,12 @@ export interface AreaSnapshot {
   topics: Record<string, string>;
   /** The Guild's Slack link, shown in its Hall when set. */
   slack?: string;
+  /** Keepers of the Crypts behind a Hall's Portals, or of the Crypt itself, by place (Requirement 50.3). */
+  keepers?: Record<string, KeeperInfo>;
+  /** The health of the Crypts behind a Hall's Portals, for those the viewer can read. */
+  portals?: Record<string, PortalHealth>;
+  /** Halloween creatures of a Hall or a Crypt (Requirement 43). */
+  creatures?: AreaCreatures;
   /** A Blood_Moon_Hunt running for this Area's Guild. */
   hunt?: Hunt | null;
   /** The Hall's trophy wall. */
@@ -224,9 +304,9 @@ export type Notify =
   | { kind: "self"; hp?: number; xp?: number; claimed?: string[]; sealed?: boolean; leaderboard?: boolean }
   /** The last messages of a channel, sent when the Player joins it. */
   | { kind: "history"; channel: string; lines: ChatLine[] }
-  | { kind: "invite"; invite: Invite | null }
-  | { kind: "flare"; flare: Invite | null }
-  | { kind: "knock"; knock: Knock | null }
+  /** A Join_Card to show (Requirement 42), or one to take off the screen (answered, lapsed, or withdrawn). */
+  | { kind: "card"; card: JoinCard }
+  | { kind: "card"; card: null; id: string }
   /** An Alliance proposal for a Guild this Player leads, or null when none is open (Requirement 31.1). */
   | { kind: "alliance"; proposal: AllianceProposal | null }
   | { kind: "topic"; zoneId: string; topic: string }
@@ -238,10 +318,22 @@ export type Notify =
   | { kind: "snap"; x: number; y: number; fence: number }
   /** Ask the Client to walk somewhere on its own (the demo guide). */
   | { kind: "walkTo"; x: number; y: number }
-  | { kind: "panel"; panel: "bounty" }
+  | { kind: "panel"; panel: "bounty" | "map" }
   /** A Guild calendar event was added, changed, or removed: refetch the Almanac. */
   | { kind: "calendar"; guildId: string; text: string }
   | { kind: "channel"; channel: string }
+  /** A Crypt behind one of this Hall's Portals became clean or haunted. */
+  | { kind: "portals"; portals: Record<string, PortalHealth> }
+  /** The creatures of this Area changed. */
+  | { kind: "creatures"; creatures: AreaCreatures }
+  /** The Keepers shown in this Area changed. */
+  | { kind: "keepers"; keepers: Record<string, KeeperInfo> }
+  /** Who could be a Crypt's Keeper, for someone who may change it. */
+  | { kind: "keeper:list"; repo: string; people: KeeperInfo[] }
+  /** The company changed: an open Company tab asks again. */
+  | { kind: "company" }
+  /** A new invite's code, sent once to whoever made it (Requirement 52.1). */
+  | { kind: "invite"; code: string; guildName: string; login: string | null }
   /** History_Replay (Requirement 34), to the asking Player only: recent commits, newest first. */
   | { kind: "replay:list"; repo: string; commits: CommitInfo[] }
   /**
@@ -262,6 +354,8 @@ export type Notify =
    * play each at. Sent only when the set or a gain changes; an empty list means "no one".
    */
   | { kind: "voice"; peers: VoicePeer[] }
+  /** A private call started (with whom, since when) or ended (null), Requirement 65. */
+  | { kind: "call"; with: { id: string; name: string } | null; since?: number }
   /** Diff_View (Requirement 33), to the asking Player only: a pull request's changed files (empty when refused). */
   | { kind: "diffFiles"; repo: string; pr: number; files: DiffFile[] }
   /** The Diff_View of the Player's Room, or null when it closes or the Player leaves the Room. */
@@ -272,6 +366,8 @@ export type EmoteKind = "wave" | "cheer" | "dance" | "highfive";
 
 export type ClientAction =
   | { type: "travel"; to: AreaRef; visitor?: boolean }
+  /** Go through a door or Portal of the current Area, as if walking into it (a click on its name board, Requirement 59.4). */
+  | { type: "door"; zoneId: string }
   | { type: "claim"; id: string }
   | { type: "release"; id: string }
   | { type: "emote"; kind: EmoteKind }
@@ -292,10 +388,20 @@ export type ClientAction =
   | { type: "settings"; encounters?: boolean; sealed?: boolean; hideLocation?: boolean; status?: string; timeZone?: string; leaderboard?: boolean; busy?: { until: number } | null }
   | { type: "topic"; zoneId: string; topic: string }
   | { type: "invite"; id: string }
-  | { type: "invite:answer"; inviteId: string; accept: boolean }
   | { type: "flare" }
-  | { type: "flare:go"; flareId: string }
-  | { type: "knock:answer"; knockId: string; accept: boolean }
+  /** "May I come to you?" (Requirement 40): sends a Join_Card; nothing moves until they accept. */
+  | { type: "join:ask"; id: string }
+  /** Ask a Crypt's Keeper (Requirement 50.3): a Join_Card, also for a locked Portal's opaque id. */
+  | { type: "keeper:ask"; place: string }
+  /** Change a Crypt's Keeper (Guildmasters and Realm admins); null goes back to the default. */
+  | { type: "keeper:list"; repo: string }
+  /** Change the company (Requirements 51, 52). */
+  | { type: "company"; change: CompanyChange }
+  | { type: "keeper:set"; repo: string; playerId: string | null }
+  /** Gather people at a Spot (Requirement 41): one Join_Card each; the organiser goes there at once. */
+  | { type: "meet"; spot: SpotRef; people: string[] }
+  /** Answer a Join_Card: an invite, a flare, a knock, a request to join, or a Meet. */
+  | { type: "card:answer"; cardId: string; accept: boolean }
   /** Manual Alliances (Requirement 31): Guildmasters only; the host checks again. */
   | { type: "alliance:propose"; guildId: string; name: string; label?: string }
   | { type: "alliance:answer"; allianceId: string; accept: boolean }
@@ -319,6 +425,9 @@ export type ClientAction =
   | { type: "diff:close" }
   /** Proximity voice (Requirement 25): joined (`on`), joined with the microphone off (`muted`), or left (`off`). Signed-in Players only. */
   | { type: "voice"; state: "off" | "on" | "muted" }
+  /** Ask the Player next to you for a private call (Requirement 65), or hang up. */
+  | { type: "call"; id: string }
+  | { type: "call:end" }
   /** Development and offline tools: refused by a production Server. */
   | { type: "debug:teleport"; x: number; y: number }
   | { type: "debug:travel"; areaId: string; arrival?: string };
@@ -377,6 +486,8 @@ export interface DirectoryPerson {
   place: string;
   appearance: Appearance;
   isPlayer: boolean;
+  /** "Ask to join" may be offered: online, sharing their location, and not in a Sealed_Chamber (Requirement 40.1). */
+  canJoin: boolean;
 }
 
 export interface Directory {
@@ -384,6 +495,61 @@ export interface Directory {
   people: DirectoryPerson[];
   /** The War_Rooms of the viewer's Guilds. */
   warRooms: DirectoryWarRoom[];
+}
+
+/* ---------------- Realm_Map (Requirements 37, 38) ---------------- */
+
+/** Where a place sits on the Realm_Map: the Hall's walls, the Player's Halls, or the other Guilds beside them. */
+export type MapGroup = "tavern" | "hall" | "crypt" | "forest" | "warroom" | "guild";
+
+/** Live counts on a place card. Only what the viewer may read counts; `here` leaves out Players who hide their location. */
+export interface MapCounts extends Counts {
+  /** Open items in a Haunted_Forest. */
+  forest: number;
+  horsemen: number;
+  mummies: number;
+  banshee: number;
+  /** People standing there now. */
+  here: number;
+}
+
+export interface MapPlace {
+  /**
+   * What a click travels to. A Crypt the viewer can't read has an opaque id (it names no
+   * repository), so a map never reveals one.
+   */
+  ref: AreaRef;
+  label: string;
+  group: MapGroup;
+  /** Position within its group: Portal order for Crypts, left-wall order for doors. */
+  order: number;
+  color?: string;
+  counts: MapCounts;
+  /** `canEnter`'s answer. `knock`: travelling there knocks at the Foyer. */
+  enter: { ok: true } | { ok: false; reason: string; knock?: true };
+  /** A Crypt's Keeper, also for one the viewer can't read (Requirement 50.5). */
+  keeper?: KeeperInfo;
+}
+
+/** One Room of the Crypt the Player stands in, on the Room_Map. */
+export interface MapRoom {
+  id: string;
+  label: string;
+  i: number;
+  j: number;
+  w: number;
+  d: number;
+  counts: Counts;
+}
+
+export interface MapView {
+  places: MapPlace[];
+  /** Where the Player is ("You are here"). */
+  current: AreaRef;
+  /** As the Directory lists them: someone who hides their location has no place. */
+  people: DirectoryPerson[];
+  /** The Rooms of the Crypt the Player is in; absent elsewhere. */
+  rooms?: MapRoom[];
 }
 
 export interface Card {
@@ -399,6 +565,8 @@ export interface Card {
   trophies: string[];
   appearance: Appearance;
   isSelf: boolean;
+  /** "Ask to join" may be offered (Requirement 40.1). */
+  canJoin: boolean;
   xp?: number;
   /** A Loot_Buff badge (Requirement 30.2), with whole minutes left. */
   buff?: { kind: "loot"; minutesLeft: number };
@@ -406,12 +574,17 @@ export interface Card {
   busyUntil?: number;
 }
 
-export type Request = { kind: "board" } | { kind: "dice"; size?: "S" | "M" | "L" } | { kind: "directory"; q?: string } | { kind: "card"; id: string } | { kind: "notices" } | { kind: "leaderboard"; guildId: string };
+export type Request = { kind: "board" } | { kind: "dice"; size?: "S" | "M" | "L" } | { kind: "directory"; q?: string } | { kind: "map" } | { kind: "spots"; repo?: string } | { kind: "keeper"; place: string } | { kind: "crier" } | { kind: "company" } | { kind: "card"; id: string } | { kind: "notices" } | { kind: "leaderboard"; guildId: string };
 
 export interface ResponseOf {
   board: PoolItem[];
   dice: PoolItem | null;
   directory: Directory;
+  map: MapView;
+  spots: MeetSpots;
+  keeper: KeeperView | null;
+  crier: GuildDigest[];
+  company: CompanyView | null;
   card: Card | null;
   notices: Notice[];
   /** Null when the viewer may not see it (Requirement 29.5). */

@@ -4,6 +4,9 @@
  *
  *   tsx packages/cli/src/acp/fake-agent.ts [session.json]
  *
+ * `FAKE_AGENT_MODES=a,b` offers those custom agents as session modes, as Kiro CLI V3 does
+ * (`!b` offers it but refuses the switch).
+ *
  * Each `prompt` replays the session's steps. A `permission` step asks the client; a denial
  * fails that tool call and ends the turn, as a real agent would.
  */
@@ -20,6 +23,8 @@ interface Step {
 const file = process.argv[2] ?? new URL("../../test/fixtures/acp-session.json", import.meta.url).pathname;
 const steps = (JSON.parse(readFileSync(file, "utf8")) as { steps: Step[] }).steps;
 const speed = Number(process.env.FAKE_AGENT_SPEED ?? "1");
+const offered = (process.env.FAKE_AGENT_MODES ?? "").split(",").filter(Boolean);
+const modes = ["default", ...offered.map((m) => m.replace("!", ""))];
 const sessions = new Map<string, { cwd: string; abort: AbortController | null }>();
 const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
@@ -39,7 +44,11 @@ acp
   .onRequest("session/new", (ctx) => {
     const sessionId = `fake-${sessions.size + 1}`;
     sessions.set(sessionId, { cwd: ctx.params.cwd, abort: null });
-    return { sessionId };
+    return { sessionId, ...(offered.length ? { modes: { currentModeId: "default", availableModes: modes.map((id) => ({ id, name: id })) } } : {}) };
+  })
+  .onRequest("session/set_mode", (ctx) => {
+    if (!modes.includes(ctx.params.modeId) || offered.includes(`!${ctx.params.modeId}`)) throw acp.RequestError.invalidParams({}, "no such mode");
+    return {};
   })
   .onRequest("session/prompt", async (ctx) => {
     const s = sessions.get(ctx.params.sessionId);

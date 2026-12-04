@@ -9,8 +9,8 @@ export const TAVERN_TOPICS = ["Halloween party", "Vitest tips", "Rust vs Go", "W
  * five small Tables with topic signs, a notice board, and a Waystone.
  */
 export function generateTavernLayout(realmId: string): AreaLayout {
-  const W = 22;
-  const H = 18;
+  const W = 25;
+  const H = 20;
   const b = new LayoutBuilder(W, H, "stone");
 
   // Wooden platform behind and around the bar.
@@ -74,7 +74,7 @@ export function generateTavernLayout(realmId: string): AreaLayout {
   // Halloween: jack-o'-lanterns on the bar, by the door, and a pumpkin pile in the corner.
   b.prop({ kind: "pumpkin", i: 3, j: 8, variant: 3 }, { solid: false });
   b.prop({ kind: "pumpkin", i: 0, j: 10, variant: 4 }, { solid: true });
-  b.prop({ kind: "pumpkin", i: 0, j: 13, variant: 3 }, { solid: true });
+  b.signpost("tavern-door", 0, 13, "Your Guild Hall");
   b.prop({ kind: "pumpkin", i: 21, j: 2, variant: 5 }, { solid: true });
 
   // Wall candles.
@@ -156,10 +156,13 @@ export function generateTavernLayout(realmId: string): AreaLayout {
   b.prop({ kind: "crate", i: 0, j: 16 });
   b.prop({ kind: "barrel", i: 0, j: 17, variant: 2 });
   b.prop({ kind: "waystone", i: 20, j: 15 });
+  // The Town Crier, by the notice board (Requirement 44.2).
+  b.prop({ kind: "crier", i: 1, j: 16 });
 
   // Zones.
-  b.zone({ id: "tavern-door", kind: "door", i: 0, j: 11, w: 1, d: 2, label: "Tavern door", target: { kind: "hall", id: "home" } });
+  b.zone({ id: "tavern-door", kind: "door", i: 0, j: 11, w: 1, d: 2, label: "Your Guild Hall", target: { kind: "hall", id: "home" } });
   b.zone({ id: "tavern-waystone", kind: "waystone", i: 19, j: 14, w: 3, d: 3, label: "Waystone" });
+  b.zone({ id: "tavern-crier", kind: "crier", i: 1, j: 15, w: 2, d: 3, label: "Town Crier" });
   b.zone({ id: "tavern-notice", kind: "notice", i: 0, j: 14, w: 1, d: 3, label: "Notice board" });
 
   return b.build({

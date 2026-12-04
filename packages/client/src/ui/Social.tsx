@@ -7,85 +7,37 @@ import { useUi } from "../store/ui.ts";
 import { close, Modal } from "./Panels.tsx";
 import { Btn, Icon, Label, Panel } from "./Pixel.tsx";
 
-/* ---------------- Prompts: invites, flares, knocks (Requirements 12.6, 13.3) ---------------- */
+/* ---------------- Alliance proposals (Requirement 31.1) ---------------- */
 
-function Prompt({ icon, title, text, yes, no, onYes, onNo }: { icon: Parameters<typeof Icon>[0]["name"]; title: string; text: string; yes: string; no: string; onYes: () => void; onNo: () => void }) {
+export function AllianceProposalPrompt() {
+  const alliance = useUi((s) => s.alliance);
+  const set = useUi((s) => s.set);
+  if (!alliance) return null;
+  const answer = (accept: boolean) => {
+    game.act({ type: "alliance:answer", allianceId: alliance.id, accept });
+    set({ alliance: null });
+  };
   return (
     <div className="pointer-events-auto w-[min(420px,90vw)]">
       <Panel style="parchment">
         <div className="flex items-center gap-3">
-          <Icon name={icon} size={28} />
+          <Icon name="flag" size={28} />
           <div className="flex-1">
-            <div className="font-pixel text-[10px] text-parch-700">{title}</div>
-            <div className="text-[16px] font-semibold">{text}</div>
+            <div className="font-pixel text-[10px] text-parch-700">ALLIANCE PROPOSAL FOR THE {alliance.toGuild.name.toUpperCase()} GUILD</div>
+            <div className="text-[16px] font-semibold">
+              {alliance.fromName} of {alliance.fromGuild.name} proposes "{alliance.name}"{alliance.label ? ` (board label: ${alliance.label})` : ""}: a shared War Room. It grants no repository access.
+            </div>
           </div>
         </div>
         <div className="mt-3 flex gap-2">
-          <Btn tone="moss" className="flex-1" onClick={onYes}>
-            {yes}
+          <Btn tone="moss" className="flex-1" onClick={() => answer(true)}>
+            Accept
           </Btn>
-          <Btn className="flex-1" onClick={onNo}>
-            {no}
+          <Btn className="flex-1" onClick={() => answer(false)}>
+            Decline
           </Btn>
         </div>
       </Panel>
-    </div>
-  );
-}
-
-export function SocialPrompts() {
-  const invite = useUi((s) => s.invite);
-  const flare = useUi((s) => s.flare);
-  const knock = useUi((s) => s.knock);
-  const alliance = useUi((s) => s.alliance);
-  const set = useUi((s) => s.set);
-  if (!invite && !flare && !knock && !alliance) return null;
-  return (
-    <div className="pointer-events-none absolute left-1/2 top-[88px] flex -translate-x-1/2 flex-col gap-2">
-      {invite && (
-        <Prompt
-          icon="chat"
-          title="INVITE"
-          text={`${invite.fromName} invites you to join them ${invite.place}.`}
-          yes="Go"
-          no="Not now"
-          onYes={() => game.act({ type: "invite:answer", inviteId: invite.id, accept: true })}
-          onNo={() => (game.act({ type: "invite:answer", inviteId: invite.id, accept: false }), set({ invite: null }))}
-        />
-      )}
-      {flare && (
-        <Prompt
-          icon="flag"
-          title="SIGNAL FLARE"
-          text={`${flare.fromName} needs a hand ${flare.place}.`}
-          yes="Go help"
-          no="Dismiss"
-          onYes={() => game.act({ type: "flare:go", flareId: flare.id })}
-          onNo={() => set({ flare: null })}
-        />
-      )}
-      {knock && (
-        <Prompt
-          icon="door"
-          title={`KNOCK AT THE ${knock.guildName.toUpperCase()} FOYER`}
-          text={`${knock.fromName} would like to visit your Foyer.`}
-          yes="Let them in"
-          no="Decline"
-          onYes={() => game.act({ type: "knock:answer", knockId: knock.id, accept: true })}
-          onNo={() => game.act({ type: "knock:answer", knockId: knock.id, accept: false })}
-        />
-      )}
-      {alliance && (
-        <Prompt
-          icon="flag"
-          title={`ALLIANCE PROPOSAL FOR THE ${alliance.toGuild.name.toUpperCase()} GUILD`}
-          text={`${alliance.fromName} of ${alliance.fromGuild.name} proposes "${alliance.name}"${alliance.label ? ` (board label: ${alliance.label})` : ""}: a shared War Room. It grants no repository access.`}
-          yes="Accept"
-          no="Decline"
-          onYes={() => (game.act({ type: "alliance:answer", allianceId: alliance.id, accept: true }), set({ alliance: null }))}
-          onNo={() => (game.act({ type: "alliance:answer", allianceId: alliance.id, accept: false }), set({ alliance: null }))}
-        />
-      )}
     </div>
   );
 }
@@ -274,12 +226,13 @@ export function TopicPanel({ zoneId }: { zoneId: string }) {
 export function SeatBar() {
   const panel = useUi((s) => s.panel);
   const channel = useUi((s) => s.channel);
+  const encounter = useUi((s) => !!s.encounter);
   useUi((s) => s.topicTick);
   const zoneId = channel.startsWith("#table-") || channel === "#feast" ? channel.slice(1) : "";
   const zone = zoneId ? game.state.layout.zones.find((z) => z.id === zoneId && z.kind === "table") : undefined;
   if (!zone || panel) return null;
   return (
-    <div className="pointer-events-auto absolute bottom-[26%] left-1/2 flex -translate-x-1/2 items-center gap-3 bg-ink/80 px-3 py-1.5 shadow-[0_0_0_2px_#1a1220]">
+    <div className="pointer-events-auto absolute left-1/2 flex -translate-x-1/2 items-center gap-3 bg-ink/80 px-3 py-1.5 shadow-[0_0_0_2px_#1a1220]" style={{ bottom: encounter ? "max(26%, 270px)" : "26%" }}>
       <span className="ink-text-sm text-[14px] text-parch-100">
         {zone.label} · <b>{zone.topic ?? "open"}</b>
       </span>

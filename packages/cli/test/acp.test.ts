@@ -6,7 +6,7 @@ import * as acp from "@agentclientprotocol/sdk";
 import { BridgeActionSchema } from "@reporealm/shared/schemas";
 import { describe, expect, it } from "vitest";
 import { AcpMapper, clip, inferKind, scrub, tail, type AcpUpdate } from "../src/acp/mapping.ts";
-import { promptFor } from "../src/acp/prompts.ts";
+import { agentFor, modeFor, promptFor } from "../src/acp/prompts.ts";
 
 const ROOT = "/work/spellbook";
 const session = JSON.parse(readFileSync(new URL("./fixtures/acp-session.json", import.meta.url), "utf8")) as { steps: { update?: AcpUpdate; permission?: { toolCall: AcpUpdate } }[] };
@@ -67,6 +67,23 @@ describe("summon prompts", () => {
     const l = promptFor({ kind: "lich", repo: "o/web", pr: 42, title: "Midnight", failing: ["a > 1", "b > 2"] });
     expect(l).toContain("2 failing tests");
     for (const p of [g, i, l]) expect(p.trim().endsWith("Use the reporealm MCP tools to report progress.")).toBe(true);
+  });
+});
+
+describe("a summon's custom agent", () => {
+  it("fits the enemy: Ghosts and Liches have one, issues don't", () => {
+    expect(agentFor({ kind: "ghost", repo: "r", testId: "t", testFile: "f", message: "", room: "" })).toBe("ghost-hunter");
+    expect(agentFor({ kind: "lich", repo: "r", pr: 1, title: "", failing: [] })).toBe("lich-raider");
+    expect(agentFor({ kind: "gremlin", repo: "r", number: 1, title: "", labels: [], room: "" })).toBeNull();
+  });
+  it("is only ever a mode the agent offers by exactly that id or name", () => {
+    const modes = { currentModeId: "default", availableModes: [{ id: "default", name: "Default" }, { id: "a1", name: "ghost-hunter" }, { id: "lich-raider", name: "Raider" }, { id: "ghost-hunter-yolo", name: "Everything allowed" }] };
+    expect(modeFor("ghost-hunter", modes)).toBe("a1");
+    expect(modeFor("lich-raider", modes)).toBe("lich-raider");
+    expect(modeFor("realm-oracle", modes)).toBeNull();
+    expect(modeFor("lich-raider", { ...modes, currentModeId: "lich-raider" })).toBeNull();
+    for (const none of [null, undefined]) expect(modeFor("ghost-hunter", none)).toBeNull();
+    expect(modeFor(null, modes)).toBeNull();
   });
 });
 

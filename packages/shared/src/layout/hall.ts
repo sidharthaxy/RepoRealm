@@ -12,6 +12,38 @@ export interface HallInput {
   warRooms?: { id: string; name: string }[];
 }
 
+/** Crypts in the order of their Portals along the back wall. The Realm_Map uses the same order. */
+export function portalOrder<T extends { repo: string }>(crypts: readonly T[]): T[] {
+  return [...crypts].sort((a, b) => a.repo.localeCompare(b.repo));
+}
+
+/** War_Rooms in the order of their doors on the left wall. The Realm_Map uses the same order. */
+export function warDoorOrder<T extends { id: string; name: string }>(wars: readonly T[]): T[] {
+  return [...wars].sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+/** How a repository someone can't read is shown to them (Requirement 50.5). */
+export const PRIVATE_REPO = "Private repository";
+
+/** The opaque Crypt id of a Guild's k-th Portal for someone who can't read it: "/" is in no repository's name. */
+export const privateCryptId = (guildId: string, k: number): string => `private/${guildId}/${k}`;
+
+/** A Hall as one viewer may see it: Portals to repositories they can't read are locked and name nothing. */
+export function lockPortals(layout: AreaLayout, guildId: string, canRead: (repo: string) => boolean): AreaLayout {
+  const portals = layout.zones.filter((z) => z.kind === "portal");
+  const locked = new Map<string, number>();
+  portals.forEach((z, k) => z.target && !canRead(z.target.id) && locked.set(z.target.id, k));
+  if (locked.size === 0) return layout;
+  const byZone = new Map([...locked].map(([repo, k]) => [`portal-${repo}`, k]));
+  return {
+    ...layout,
+    zones: layout.zones.map((z) => (byZone.has(z.id) ? { ...z, id: `portal-private-${byZone.get(z.id)}`, label: PRIVATE_REPO, locked: true, target: { kind: "crypt", id: privateCryptId(guildId, byZone.get(z.id)!) } } : z)),
+    props: layout.props.map((p) => (p.signpost && byZone.has(p.signpost) ? { ...p, signpost: `portal-private-${byZone.get(p.signpost)}`, label: PRIVATE_REPO } : p)),
+    backWalls: layout.backWalls.map((w) => ({ ...w, decor: w.decor.map((d) => (d.kind === "portal" && locked.has(d.label ?? "") ? { ...d, label: PRIVATE_REPO, color: "#5d5868" } : d)) })),
+    arrivals: Object.fromEntries(Object.entries(layout.arrivals).filter(([k]) => !(k.startsWith("from:crypt:") && locked.has(k.slice(11))))),
+  };
+}
+
 /** Where War_Room door `k` starts on the top-left wall, below the Forest gate. */
 const warDoorAt = (k: number) => 12 + 3 * k;
 
@@ -23,10 +55,10 @@ const warDoorAt = (k: number) => 12 + 3 * k;
  * behind a velvet rope.
  */
 export function generateHallLayout(input: HallInput): AreaLayout {
-  const crypts = [...input.crypts].sort((a, b) => a.repo.localeCompare(b.repo));
-  const wars = [...(input.warRooms ?? [])].sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  const W = Math.max(18, 6 + crypts.length * 4 + 6);
-  const H = Math.max(16, warDoorAt(wars.length) + 1);
+  const crypts = portalOrder(input.crypts);
+  const wars = warDoorOrder(input.warRooms ?? []);
+  const W = Math.max(22, 6 + crypts.length * 4 + 8);
+  const H = Math.max(19, warDoorAt(wars.length) + 3);
   const b = new LayoutBuilder(W, H, "hallwood");
   b.fillFloor(W - 8, 11, 8, 5, "stone");
 
@@ -70,17 +102,20 @@ export function generateHallLayout(input: HallInput): AreaLayout {
     ],
   });
 
-  // Jack-o'-lanterns flank the Tavern door, the Forest gate, every War_Room door, and every Portal.
-  for (const j of [2, 5, 8, 11]) b.prop({ kind: "pumpkin", i: 0, j, variant: j % 2 === 0 ? 3 : 4 }, { solid: true });
+  // Every way out has a signpost on one side and a jack-o'-lantern on the other.
+  for (const j of [2, 8]) b.prop({ kind: "pumpkin", i: 0, j, variant: j % 2 === 0 ? 3 : 4 }, { solid: true });
   crypts.forEach((_, k) => {
     const i = 2 + k * 4 + 2;
     if (i < W - 1) b.prop({ kind: "pumpkin", i, j: 0, variant: 3 }, { solid: true });
+    b.signpost(`portal-${crypts[k]!.repo}`, i - 3, 0, crypts[k]!.repo);
   });
+  b.signpost("hall-tavern-door", 0, 5, "The Haunted Tavern");
+  b.signpost("hall-forest-gate", 0, 11, "The Haunted Forest");
 
   b.zone({ id: "hall-tavern-door", kind: "door", i: 0, j: 3, w: 1, d: 2, label: "The Haunted Tavern", target: { kind: "tavern", id: "realm" } });
   b.zone({ id: "hall-forest-gate", kind: "door", i: 0, j: 9, w: 1, d: 2, label: "The Haunted Forest", target: { kind: "forest", id: input.guildId } });
   wars.forEach((w, k) => {
-    b.prop({ kind: "pumpkin", i: 0, j: warDoorAt(k) + 2, variant: k % 2 === 0 ? 4 : 3 }, { solid: true });
+    b.signpost(`hall-warroom-${w.id}`, 0, warDoorAt(k) + 2, `War Room: ${w.name}`);
     b.zone({ id: `hall-warroom-${w.id}`, kind: "door", i: 0, j: warDoorAt(k), w: 1, d: 2, label: `War Room: ${w.name}`, target: { kind: "warroom", id: w.id } });
   });
 

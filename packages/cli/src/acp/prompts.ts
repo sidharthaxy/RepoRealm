@@ -17,6 +17,21 @@ export function untrusted(s: string, n = 200): string {
   return one.length <= n ? one : `${one.slice(0, n - 1)}…`;
 }
 
+/** The workspace's custom agent for a summon (`.kiro/agents/`, Requirement 48), or null when none fits. */
+export function agentFor(t: SummonTarget): string | null {
+  return t.kind === "ghost" ? "ghost-hunter" : t.kind === "lich" ? "lich-raider" : null;
+}
+
+/**
+ * The session mode to switch to for a named agent: only one the agent advertises by exactly
+ * that id or name, and not the one already in use. Kiro CLI V3 offers agents as session modes;
+ * anything it doesn't list is left alone, so a summon never lands in some other mode.
+ */
+export function modeFor(agent: string | null, modes: { currentModeId: string; availableModes: readonly { id: string; name: string }[] } | null | undefined): string | null {
+  const m = agent && modes ? (modes.availableModes.find((x) => x.id === agent) ?? modes.availableModes.find((x) => x.name === agent)) : undefined;
+  return m && m.id !== modes!.currentModeId ? m.id : null;
+}
+
 /** A file path the agent may paste into a shell command: path characters only. */
 const pathArg = (s: string) => untrusted(s, 200).replace(/[^\w@./+-]/g, "");
 

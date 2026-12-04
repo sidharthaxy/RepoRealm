@@ -29,6 +29,8 @@ const SOLID_PROPS: ReadonlySet<PropKind> = new Set<PropKind>([
   "candelabra",
   "bench",
   "plant",
+  "crier",
+  "scarecrow",
 ]);
 
 export class LayoutBuilder {
@@ -94,6 +96,11 @@ export class LayoutBuilder {
         for (let i = Math.floor(p.i); i < Math.floor(p.i) + w; i++) this.setSolid(i, j);
     }
     return prop;
+  }
+
+  /** A signpost beside a door, Portal, or exit, naming where it leads (Requirement 39.3). */
+  signpost(zoneId: string, i: number, j: number, label: string): void {
+    this.prop({ kind: "sign", i, j, label, signpost: zoneId });
   }
 
   /** A table made of one segment per tile, joined by connect masks, with seats around it. */

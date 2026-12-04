@@ -81,7 +81,8 @@ const GAP_J = 3;
 const LAYER_GAP = 4;
 
 function measure(n: DirNode): void {
-  n.side = n.depth === 0 ? 13 : Math.min(11, Math.max(7, Math.ceil(Math.sqrt(n.files.length) * 2) + 5));
+  // Rooms got a little roomier on 4 Dec (owner's request): Lobby 16, others 9 to 14 tiles a side.
+  n.side = n.depth === 0 ? 16 : Math.min(14, Math.max(9, Math.ceil(Math.sqrt(n.files.length) * 2) + 7));
   for (const c of n.children) measure(c);
   const kids = n.children.reduce((s, c) => s + c.span, 0) + GAP_J * Math.max(0, n.children.length - 1);
   n.span = Math.max(n.side, kids);
@@ -193,6 +194,13 @@ export function generateCryptLayout(
   const vc = root.i0 + Math.floor(root.side / 2) - 1;
   b.prop({ kind: "vault", i: vc, j: root.j0 - 1, w: 3, d: 1, facing: "+j" }, { solid: false });
   for (let i = vc; i < vc + 3; i++) occupied.add(key(i, root.j0 - 1));
+  // The Keeper's plaque on the same wall, clear of the Vault and its braziers (Requirement 50.3).
+  const pi = [vc + 3, vc - 1, vc + 4, vc - 2].find((i) => i >= root.i0 && i < root.i0 + root.side && tallWall(i, root.j0 - 1) && !occupied.has(key(i, root.j0 - 1)));
+  if (pi !== undefined) {
+    b.prop({ kind: "sign", i: pi, j: root.j0 - 1, facing: "+j", label: "Keeper", plaque: true }, { solid: false });
+    occupied.add(key(pi, root.j0 - 1));
+    b.zone({ id: "crypt-keeper", kind: "keeper", i: pi, j: root.j0, w: 1, d: 1, label: "Keeper" });
+  }
   b.zone({ id: "vault", kind: "vault", i: vc, j: root.j0, w: 3, d: 3, label: "The Vault (main)" });
   b.prop({ kind: "brazier", i: vc - 2, j: root.j0 + 1, room: "" });
   b.prop({ kind: "brazier", i: vc + 4, j: root.j0 + 1, room: "" });
@@ -202,10 +210,9 @@ export function generateCryptLayout(
   occupied.add(key(root.i0 - 1, ej + 1));
   b.zone({ id: "crypt-exit", kind: "exit", i: root.i0, j: ej, w: 1, d: 2, label: "Back to the Guild Hall", target: { kind: "hall", id: "home" } });
 
-  // Halloween: jack-o'-lanterns guard the entrance; a pumpkin pile sits in the Lobby's front corner.
+  // The entrance's signpost, a jack-o'-lantern across from it; a pumpkin pile sits in the Lobby's front corner.
   for (const [pi, pj, v] of [
     [root.i0, ej - 1, 3],
-    [root.i0, ej + 2, 4],
     [root.i0 + root.side - 1, root.j0 + root.side - 1, 5],
   ] as [number, number, number][]) {
     if (b.isFree(pi, pj)) {
@@ -213,6 +220,9 @@ export function generateCryptLayout(
       occupied.add(key(pi, pj));
     }
   }
+
+  b.signpost("crypt-exit", root.i0, ej + 2, "Guild Hall");
+  occupied.add(key(root.i0, ej + 2));
 
   const staleBefore = input.at - cfg.staleDays * 86_400_000;
   let chestPlaced = false;

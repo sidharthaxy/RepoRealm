@@ -1,5 +1,5 @@
-import { pick } from "./color.ts";
-import { drawBox } from "./iso.ts";
+import { alpha, pick } from "./color.ts";
+import { drawBox, isoX, isoY } from "./iso.ts";
 import { hash3 } from "./noise.ts";
 import { P } from "./palette.ts";
 import { PixelBuffer } from "./pixel.ts";
@@ -39,6 +39,48 @@ export function flame(size: FlameSize, frame: number): Art {
   // A spark above the larger flames.
   if (size !== "s" && frame % 3 === 0) b.set(Math.floor(cx + Math.sin(frame) * 2), 0, P.fire[4]!);
   return { buf: b, ax: Math.floor(cx), ay: h };
+}
+
+/**
+ * Moonlight from a window down to the floor (Requirement 45.1): a dithered beam and its patch,
+ * for a window on the top-right wall (mirrored for the top-left). Anchored at the wall's foot.
+ */
+export function moonShaft(z: number): Art {
+  const w = 120;
+  const h = 130;
+  const ox = 78;
+  const oy = 70;
+  const pt = (i: number, j: number, up: number): [number, number] => [ox + isoX(i, j), oy + isoY(i, j, up)];
+  const b = new PixelBuffer(w, h);
+  const beam = new PixelBuffer(w, h);
+  beam.poly([pt(-0.7, 0, z + 16), pt(0.7, 0, z + 16), pt(1.1, 3.4, 0), pt(-0.3, 3.4, 0), pt(-0.7, 1.2, 0), pt(-0.7, 0, z - 16)], P.snow[1]!);
+  const patch = new PixelBuffer(w, h);
+  patch.poly([pt(-0.6, 1.5, 0), pt(0.8, 1.5, 0), pt(1.1, 3.4, 0), pt(-0.3, 3.4, 0)], P.snow[2]!);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      // A checker keeps it pixel art: the beam every fourth pixel, the patch every second.
+      if (patch.get(x, y) && (x + y) % 2 === 0) b.put(x, y, alpha(P.snow[1]!, 120));
+      else if (beam.get(x, y) && (x % 2 === 0 && y % 2 === 0)) b.put(x, y, alpha(P.snow[0]!, 110));
+    }
+  return { buf: b, ax: ox, ay: oy };
+}
+
+/** A Will_o_Wisp (Requirement 44.1): a small blue-green spirit light, anchored at its middle. */
+export function wisp(frame: number): Art {
+  const b = new PixelBuffer(13, 18);
+  const f = frame % 4;
+  for (let y = 0; y < 18; y++)
+    for (let x = 0; x < 13; x++) {
+      const tail = Math.max(0, 10 - y) / 10;
+      const dx = (x - 6 - Math.sin(tail * 4 + f * 1.6) * 1.6 * tail) / (4.4 * (1 - tail * 0.75));
+      const dy = (y - 11) / (y < 11 ? 10 : 5.2);
+      const d = Math.hypot(dx, dy);
+      if (d < 1) b.set(x, y, pick(P.teal, 4.4 - d * 2.6));
+      if (d < 0.5) b.set(x, y, d < 0.28 ? P.glint : P.soulfire[4]!);
+    }
+  b.set(2 + f, 2, P.teal[4]!);
+  b.set(10 - f, 5, P.teal[3]!);
+  return { buf: b, ax: 6, ay: 11 };
 }
 
 /** Spike trap plate with spikes at three heights (0 = down, 1 = mid, 2 = up). */
@@ -179,6 +221,22 @@ export function heroArrow(): Art {
   b.hline(2, 6, 1, P.green[4]!);
   b.outline(P.ink);
   return { buf: b, ax: 5, ay: 8 };
+}
+
+/**
+ * The ring under your character while you drag it (Requirement 61.5): wide and bright green,
+ * two frames so it pulses.
+ */
+export function grabRing(frame: number): Art {
+  const b = new PixelBuffer(44, 22);
+  b.ring(0, 0, 44, 22, P.green[4]!);
+  b.ring(1, 1, 42, 20, P.green[4]!);
+  b.ring(2, 2, 40, 18, P.green[3]!);
+  if (frame % 2) {
+    b.ring(6, 3, 32, 16, P.green[3]!);
+    b.ring(7, 4, 30, 14, P.green[2]!);
+  }
+  return { buf: b, ax: 22, ay: 11 };
 }
 
 /** The ring painted on the floor under the player. */

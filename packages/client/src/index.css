@@ -138,6 +138,36 @@ img,
   border-image-source: var(--btn-moss-down);
 }
 
+/* A HUD button and its name, shown above it on hover and focus. */
+.hud-named {
+  position: relative;
+}
+.hud-name {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  background: var(--color-ink);
+  box-shadow: 0 0 0 2px var(--color-gold-500);
+  color: var(--color-glint);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  visibility: hidden;
+}
+.hud-named:hover > .hud-name,
+.hud-named:focus-within > .hud-name {
+  visibility: visible;
+}
+/* The last buttons sit at the screen's edge: keep their names on it. */
+[role="group"][aria-label="System"] .hud-name {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
 .scroll-banner {
   display: flex;
   align-items: stretch;
@@ -263,5 +293,47 @@ img,
   .bob,
   .pulse {
     animation-duration: 0.01ms;
+  }
+}
+
+/* The guided tour's ring (Requirement 62): a slow gold pulse, still when motion is reduced. */
+@keyframes tour-ring {
+  0%,
+  100% {
+    outline: 3px solid rgb(255 212 92 / 0.9);
+    outline-offset: 0;
+  }
+  50% {
+    outline: 3px solid rgb(255 212 92 / 0);
+    outline-offset: 6px;
+  }
+}
+.tour-ring {
+  animation: tour-ring 1.6s steps(8) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tour-ring,
+  .bob {
+    animation: none;
+  }
+}
+
+/* Voice is live (Requirement 63): a soft green ring breathing around the microphone. */
+@keyframes voice-live {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(120 230 140 / 0.75);
+  }
+  50% {
+    box-shadow: 0 0 0 7px rgb(120 230 140 / 0);
+  }
+}
+.voice-live {
+  animation: voice-live 1.6s steps(8) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .voice-live {
+    animation: none;
+    box-shadow: 0 0 0 3px rgb(120 230 140 / 0.8);
   }
 }

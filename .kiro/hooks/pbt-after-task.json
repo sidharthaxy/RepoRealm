@@ -1,0 +1,12 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "property tests after a task",
+      "trigger": "PostTaskExecution",
+      "description": "After each spec task, runs every property test (about two seconds), so a task can't finish with a broken property unnoticed (Requirement 49.2).",
+      "action": { "type": "command", "command": "pnpm -s exec vitest run property redact --reporter=dot" },
+      "timeout": 180
+    }
+  ]
+}

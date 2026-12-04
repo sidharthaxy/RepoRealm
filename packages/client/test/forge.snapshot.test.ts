@@ -2,9 +2,11 @@ import { createHash } from "node:crypto";
 import { generateHallLayout, generateTavernLayout, type AreaLayout, type ClassName, type Facing, type FamiliarPose, type Pose, type Prop, type PropKind, type View } from "@reporealm/shared";
 import { describe, expect, it } from "vitest";
 import { drawCharacter, lookFor, POSE_FRAMES } from "../src/forge/characters.ts";
-import { spikeTrap } from "../src/forge/fx.ts";
+import { moonShaft, spikeTrap, wisp } from "../src/forge/fx.ts";
+import { surroundTile } from "../src/forge/surroundings.ts";
 import { bakeBackdrop, BAKED_PROPS } from "../src/forge/ground.ts";
 import { propArt } from "../src/forge/index.ts";
+import { banshee, horseman, HORSEMAN_FRAMES, mummy } from "../src/forge/haunts.ts";
 import { bat, creature, familiar, ghost, gremlin, lich, witchFlying } from "../src/forge/monsters.ts";
 import type { PixelBuffer } from "../src/forge/pixel.ts";
 import { fireplace, sconce } from "../src/forge/props/tavern.ts";
@@ -99,6 +101,8 @@ const PROP_CASES: Record<Exclude<PropKind, "rug" | "fireplace" | "sconce">, Prop
   plant: one,
   archway: variants(2),
   broom: one,
+  crier: one,
+  scarecrow: one,
 };
 
 function propHash(kind: PropKind, c: PropCase): string {
@@ -187,6 +191,11 @@ describe("Sprite Forge monsters", () => {
 
   it("ghost", () => expect(hashAll(frames(4, ghost))).toMatchSnapshot());
   it("gremlin", () => expect(hashAll(frames(2, gremlin))).toMatchSnapshot());
+  it("horseman", () => expect(hashAll(frames(HORSEMAN_FRAMES, horseman))).toMatchSnapshot());
+  it("moonlight", () => expect(hashAll({ z40: () => hashArt(moonShaft(40)) })).toMatchSnapshot());
+  it("wisp", () => expect(hashAll(frames(4, wisp))).toMatchSnapshot());
+  it("banshee", () => expect(hashAll(frames(4, banshee))).toMatchSnapshot());
+  it("mummy", () => expect(hashAll(frames(2, mummy))).toMatchSnapshot());
   it("lich", () => expect(hashAll(frames(2, lich))).toMatchSnapshot());
   it("familiar", () => {
     const cases: Record<string, () => string> = {};
@@ -201,4 +210,30 @@ describe("Sprite Forge monsters", () => {
   it("witch", () => expect(hashAll(frames(2, witchFlying))).toMatchSnapshot());
   it("bat", () => expect(hashAll(frames(2, bat))).toMatchSnapshot());
   it("spike trap", () => expect(hashAll(frames(3, spikeTrap))).toMatchSnapshot());
+});
+
+describe("Sprite Forge surroundings (Requirement 54)", () => {
+  const THEMES = ["tavern", "hall", "crypt", "forest", "warroom"] as const;
+
+  it("a ground tile per theme, and lava only around a Crypt", () => {
+    expect(hashAll(Object.fromEntries(THEMES.map((t) => [t, () => hashBuf(surroundTile(t).ground)])))).toMatchSnapshot();
+    expect(hashAll({ crypt: () => hashBuf(surroundTile("crypt").lava!) })).toMatchSnapshot();
+    for (const t of THEMES) if (t !== "crypt") expect(surroundTile(t).lava).toBeNull();
+  });
+
+  it("is opaque everywhere and wraps without a seam", () => {
+    for (const t of THEMES) {
+      const { ground } = surroundTile(t);
+      expect(ground.data.every((c) => c >>> 24 === 255), t).toBe(true);
+      // Neighbouring pixels across the wrap differ about as often as anywhere else.
+      const differ = (a: number, b: number) => (a === b ? 0 : 1);
+      let across = 0;
+      let inside = 0;
+      for (let y = 0; y < ground.h; y++) {
+        across += differ(ground.get(ground.w - 1, y), ground.get(0, y));
+        inside += differ(ground.get(ground.w / 2 - 1, y), ground.get(ground.w / 2, y));
+      }
+      expect(across, t).toBeLessThanOrEqual(inside * 1.6 + 8);
+    }
+  });
 });

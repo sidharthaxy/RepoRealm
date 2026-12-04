@@ -13,10 +13,15 @@ datasource db {
   provider = "postgresql"
 }
 
-/// A person who signed in with GitHub. Only these profile fields are kept (Requirement 1.5).
+/// A person who signed in with GitHub or Google. Only these profile fields are kept (Requirements 1.5, 56.1).
 model Player {
   id        String   @id @default(cuid())
-  githubId  Int      @unique
+  /// Set for a GitHub account; null for a Google one, which GitHub grants nothing.
+  githubId  Int?     @unique
+  /// Google's account id (`sub`) for a Google sign-in (Requirement 56).
+  googleSub String?  @unique
+  /// The verified email of a Google account, lowercased, to match allowed sign-ins (Requirement 57.6).
+  email     String?
   login     String
   name      String?
   avatarUrl String?
@@ -25,10 +30,13 @@ model Player {
   createdAt DateTime @default(now())
 
   memberships OrgMember[]
+  keeps       Repo[]
   guilds      GuildMember[]
   access      RepoAccess[]
   tokens      RepoToken[]
   calendar    CalendarEvent[]
+  manages     ProjectManager[]
+  removedFrom RemovedMember[]
 }
 
 /// One GitHub organization (or personal account) with the App installed.
@@ -39,6 +47,9 @@ model Realm {
   login           String
   name            String
   installationId  Int?
+  /// "company": the App reads the code and Projects decide who enters a Crypt (Requirement 60);
+  /// "github": GitHub teams and each person's GitHub access decide, as in v1.
+  accessMode      String    @default("github")
   syncedAt        DateTime?
   createdAt       DateTime  @default(now())
 
@@ -52,11 +63,22 @@ model Realm {
   notices  NoticePost[]
   calendar CalendarEvent[]
   alliances Alliance[]
+  projects  Project[]
+  invites   Invite[]
+  removed   RemovedMember[]
+  allowed   AllowedEmail[]
+  roleLog   RoleChange[]
 }
 
 model OrgMember {
   realmId  String
   playerId String
+  /// An owner of the GitHub organization: a Realm admin (Requirement 50.2).
+  admin    Boolean @default(false)
+  /// Made a Realm admin in RepoRealm by another admin (Requirement 51.1); a sync leaves it alone.
+  adminGrant Boolean @default(false)
+  /// "github" (synced) or "realm" (joined with an invite; a sync leaves it alone, Requirement 51.5).
+  source   String  @default("github")
   realm    Realm  @relation(fields: [realmId], references: [id], onDelete: Cascade)
   player   Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
 
@@ -64,7 +86,7 @@ model OrgMember {
   @@index([playerId])
 }
 
-/// A GitHub team. `slug` is the Guild id inside its Realm (Areas `hall:<slug>`, `forest:<slug>`).
+/// A GitHub team, or a team made in RepoRealm. `slug` is the Guild id inside its Realm (Areas `hall:<slug>`, `forest:<slug>`).
 model Guild {
   id           String   @id @default(cuid())
   realmId      String
@@ -78,10 +100,19 @@ model Guild {
   color        String
   /// The Guild leaderboard is on; a Guildmaster can turn it off (Requirement 29.4).
   leaderboard  Boolean  @default(true)
+  /// "github" (synced) or "realm" (made in a Project, Requirement 51.2; a sync leaves it alone).
+  source       String   @default("github")
+  /// The Project of a Guild made in RepoRealm.
+  projectId    String?
+  /// Archived Guilds leave the world; their members and repositories are let go.
+  archivedAt   DateTime?
+  project      Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
   realm        Realm    @relation(fields: [realmId], references: [id], onDelete: Cascade)
 
   members GuildMember[]
   repos   GuildRepo[]
+  invites Invite[]
+  allowed AllowedEmail[]
 
   @@unique([realmId, slug])
 }
@@ -111,6 +142,16 @@ model Repo {
   treeAt        DateTime?
   /// The default branch's head commit when the tree was read (State_Snapshots are recorded for it).
   headSha       String?
+  /// Its Keeper (Requirement 50): a label and someone to ask, never a permission.
+  keeperId      String?
+  /// "codeowners" | "team" | "manual"; a manual choice survives re-syncs until cleared.
+  keeperSetBy   String?
+  /// Facts behind the creatures (Requirement 43): pull requests and the latest default-branch check suite.
+  creatureFacts Json?
+  /// Its Project (at most one): only that Project's people may enter, and only with GitHub read (Requirement 53.1).
+  projectId     String?
+  project       Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  keeper        Player?   @relation(fields: [keeperId], references: [id], onDelete: SetNull)
   realm         Realm     @relation(fields: [realmId], references: [id], onDelete: Cascade)
 
   guilds    GuildRepo[]
@@ -123,8 +164,98 @@ model Repo {
   agentCommits AgentCommitClaim[]
   lootGrants   LootGrant[]
   snapshots    CryptSnapshot[]
+  crierEvents  CrierEvent[]
 
   @@unique([realmId, name])
+}
+
+/// A company project (Requirement 51): Guilds, repositories, and the people who manage them.
+model Project {
+  id         String    @id @default(cuid())
+  realmId    String
+  name       String
+  createdAt  DateTime  @default(now())
+  archivedAt DateTime?
+  realm      Realm     @relation(fields: [realmId], references: [id], onDelete: Cascade)
+
+  managers ProjectManager[]
+  guilds   Guild[]
+  repos    Repo[]
+
+  @@unique([realmId, name])
+}
+
+model ProjectManager {
+  projectId String
+  playerId  String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  player    Player  @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, playerId])
+  @@index([playerId])
+}
+
+/// A Raven (Requirement 52): a single-use invite to a Guild. Only the code's SHA-256 is stored.
+model Invite {
+  id          String    @id @default(cuid())
+  realmId     String
+  guildId     String
+  codeHash    String    @unique
+  /// The only GitHub login that may use it (lowercase); anyone else's use waits for a confirmation.
+  login       String?
+  createdById String
+  createdAt   DateTime  @default(now())
+  expiresAt   DateTime
+  /// "open" | "waiting" | "accepted" | "refused" | "revoked"
+  status      String    @default("open")
+  usedById    String?
+  realm       Realm     @relation(fields: [realmId], references: [id], onDelete: Cascade)
+  guild       Guild     @relation(fields: [guildId], references: [id], onDelete: Cascade)
+
+  @@index([realmId, status])
+}
+
+/// Who may sign in with Google (Requirement 57): one address, or "@domain" for a whole domain (admins only).
+model AllowedEmail {
+  id        String   @id @default(cuid())
+  realmId   String
+  /// Lowercase: "someone@company.com" or "@company.com".
+  pattern   String
+  /// The Guild they land in (one made in a Project), or null for the Realm alone.
+  guildId   String?
+  addedById String
+  createdAt DateTime @default(now())
+  /// Players let in through it, each once.
+  usedBy    String[] @default([])
+  realm     Realm    @relation(fields: [realmId], references: [id], onDelete: Cascade)
+  guild     Guild?   @relation(fields: [guildId], references: [id], onDelete: Cascade)
+
+  @@index([pattern])
+  @@index([realmId])
+}
+
+/// Someone an admin removed from the Realm: a sync doesn't add them back (Requirement 52.4).
+model RemovedMember {
+  realmId   String
+  playerId  String
+  removedAt DateTime @default(now())
+  realm     Realm    @relation(fields: [realmId], references: [id], onDelete: Cascade)
+  player    Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@id([realmId, playerId])
+}
+
+/// Who changed whose role (Requirement 51.6). Decisions only, never activity.
+model RoleChange {
+  id        String   @id @default(cuid())
+  realmId   String
+  projectId String?
+  byName    String
+  text      String
+  createdAt DateTime @default(now())
+  realm     Realm    @relation(fields: [realmId], references: [id], onDelete: Cascade)
+
+  @@index([realmId, createdAt])
 }
 
 model GuildRepo {
@@ -340,6 +471,20 @@ model CryptSnapshot {
   repo      Repo     @relation(fields: [repoId], references: [id], onDelete: Cascade)
 
   @@id([repoId, commitSha])
+}
+
+/// The Town_Crier's news (Requirement 46): what happened in a repository and when, never who.
+/// Kept for a day or two, then pruned.
+model CrierEvent {
+  id     String @id @default(cuid())
+  repoId Int
+  kind   String // "ghost-risen" | "ghost-banished" | "gremlin-opened" | "gremlin-closed" | "lich-summoned" | "lich-defeated"
+  /// Epoch ms.
+  at     BigInt
+  repo   Repo   @relation(fields: [repoId], references: [id], onDelete: Cascade)
+
+  @@index([repoId, at])
+  @@index([at])
 }
 
 /// An event a Player added to the Almanac (Requirement 36): personal (`scope` "me", seen only by

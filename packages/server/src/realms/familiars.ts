@@ -44,6 +44,11 @@ export class Familiars {
     this.runtime().command((sim) => sim.familiarDisconnect(playerId));
   }
 
+  /** Close a Player's bridge (they were removed from the Realm). */
+  drop(playerId: string, reason: string): void {
+    this.links.get(playerId)?.close(reason);
+  }
+
   /** The Player came back (or the bridge was first): show their Familiar again. */
   reattach(playerId: string): void {
     const link = this.links.get(playerId);

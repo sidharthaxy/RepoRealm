@@ -1,14 +1,17 @@
 import type { AreaLayout, Prop } from "@reporealm/shared";
 import { Texture, TextureStyle } from "pixi.js";
 import { CHAR_AX, CHAR_AY, drawCharacter, type Look, type Pose, type View } from "./characters.ts";
-import { bubble, busyBadge, flame, heroArrow, heroRing, ring, shadow, spikeTrap, walkMarker, type BubbleKind, type FlameSize } from "./fx.ts";
+import { bubble, busyBadge, flame, grabRing, heroArrow, heroRing, moonShaft, ring, shadow, spikeTrap, walkMarker, wisp, type BubbleKind, type FlameSize } from "./fx.ts";
+import { banshee, horseman, mummy } from "./haunts.ts";
 import { bat, creature, familiar, ghost, gremlin, lich, witchFlying, type CreatureSize, type FamiliarPose } from "./monsters.ts";
 import { PixelBuffer } from "./pixel.ts";
 import type { Art } from "./props/common.ts";
 import { archway, bones, brazier, chest, cobweb, grave, pillar, vaultDoor, wallTorch } from "./props/crypt.ts";
 import { broom, bush, campfire, deadTree, fence, hut, lantern, log, mushroom, pine, pumpkin, rock, tree } from "./props/forest.ts";
+import { crier, scarecrow } from "./props/haunt.ts";
 import { bench, barrel, candelabra, candle, cauldron, chair, counter, crate, firewood, food, plant, signPost, standingBoard, stool, table, velvetRope, waystone } from "./props/tavern.ts";
-import { pixelText } from "./text.ts";
+import { nameBoard, pixelText } from "./text.ts";
+import { keeperPortrait } from "./ui.ts";
 import { P } from "./palette.ts";
 import type { C } from "./color.ts";
 
@@ -104,6 +107,10 @@ export function propArt(p: Prop, layout: AreaLayout, state: { lit?: boolean; ope
       return pumpkin(v, state.lit ?? true, surfaceHeight(layout, p));
     case "broom":
       return broom();
+    case "crier":
+      return crier();
+    case "scarecrow":
+      return scarecrow();
     case "fence":
       return fence(p.facing ?? "+j", v);
     case "hut":
@@ -144,6 +151,7 @@ export class Forge {
     lich: [] as SpriteArt[],
     fam: new Map<FamiliarPose, SpriteArt[]>(),
     cr: new Map<CreatureSize, SpriteArt[]>(),
+    haunt: new Map<string, SpriteArt[]>(),
     flame: new Map<FlameSize, SpriteArt[]>(),
     spike: [] as SpriteArt[],
     bubble: new Map<BubbleKind, SpriteArt>(),
@@ -213,6 +221,14 @@ export class Forge {
     }));
   }
 
+  /** A Halloween creature (Requirement 43). */
+  haunt(kind: "horseman" | "mummy" | "banshee", frame: number, flip: boolean): SpriteArt {
+    return (this.list(this.fast.haunt, kind)[fi(frame, flip)] ??= this.art(`haunt:${kind}:${frame}:${flip}`, () => {
+      const a = kind === "horseman" ? horseman(frame) : kind === "mummy" ? mummy(frame) : banshee(frame);
+      return flip ? { buf: a.buf.flipX(), ax: a.buf.w - 1 - a.ax, ay: a.ay } : a;
+    }));
+  }
+
   flame(size: FlameSize, frame: number): SpriteArt {
     return (this.list(this.fast.flame, size)[frame] ??= this.art(`flame:${size}:${frame}`, () => flame(size, frame)));
   }
@@ -235,13 +251,26 @@ export class Forge {
    * Proximity voice over a character's head (Requirement 25): a tiny microphone with sound
    * waves while they speak, or crossed out in red while muted. Anchored at its bottom centre.
    */
-  voiceBadge(kind: "speaking" | "muted"): SpriteArt {
+  voiceBadge(kind: "speaking" | "muted" | "private"): SpriteArt {
     let a = this.fast.voice.get(kind);
     if (!a) this.fast.voice.set(kind, (a = this.drawVoiceBadge(kind)));
     return a;
   }
 
-  private drawVoiceBadge(kind: "speaking" | "muted"): SpriteArt {
+  private drawVoiceBadge(kind: "speaking" | "muted" | "private"): SpriteArt {
+    // In a private call (Requirement 65): a small gold padlock, so others know not to interrupt.
+    if (kind === "private")
+      return this.art("voice:private", () => {
+        const b = new PixelBuffer(9, 10);
+        b.rect(2, 0, 5, 1, P.gold[3]!);
+        b.vline(1, 1, 4, P.gold[3]!);
+        b.vline(7, 1, 4, P.gold[3]!);
+        b.rect(0, 4, 9, 6, P.gold[4]!);
+        b.rect(1, 5, 7, 4, P.gold[3]!);
+        b.rect(4, 6, 1, 2, P.ink);
+        b.outline(P.ink);
+        return { buf: b, ax: 5, ay: 10 };
+      });
     return this.art(`voice:${kind}`, () => {
       const b = new PixelBuffer(13, 10);
       b.rect(5, 1, 3, 5, P.iron[5]!);
@@ -296,12 +325,27 @@ export class Forge {
     return this.art("hero:arrow", () => heroArrow());
   }
 
+  grabRing(frame: number): SpriteArt {
+    return this.art(`hero:grab:${frame % 2}`, () => grabRing(frame));
+  }
+
   heroRing(): SpriteArt {
     return this.art("hero:ring", () => heroRing());
   }
 
   walkMarker(exact: boolean, big: boolean): SpriteArt {
     return this.art(`walk:${exact ? 1 : 0}:${big ? 1 : 0}`, () => walkMarker(exact, big));
+  }
+
+  moonShaft(z: number, flip: boolean): SpriteArt {
+    return this.art(`moon:${z}:${flip}`, () => {
+      const a = moonShaft(z);
+      return flip ? { buf: a.buf.flipX(), ax: a.buf.w - 1 - a.ax, ay: a.ay } : a;
+    });
+  }
+
+  wisp(frame: number): SpriteArt {
+    return this.art(`wisp:${frame}`, () => wisp(frame));
   }
 
   text(str: string, color: C = P.glint): SpriteArt {
@@ -317,6 +361,18 @@ export class Forge {
         })),
       );
     return a;
+  }
+
+  /** A door's or Portal's name board (Requirement 39.3). */
+  board(name: string): SpriteArt {
+    return this.art(`board:${name}`, () => {
+      const b = nameBoard(name);
+      return { buf: b, ax: Math.floor(b.w / 2), ay: b.h };
+    });
+  }
+
+  keeperPortrait(id: string, look: Look): SpriteArt {
+    return this.art(`keeper:${id}:${JSON.stringify(look)}`, () => keeperPortrait(look));
   }
 
   prop(key: string, make: () => Art | null): SpriteArt | null {

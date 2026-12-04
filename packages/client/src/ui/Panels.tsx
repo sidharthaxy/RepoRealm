@@ -1,15 +1,16 @@
-import { CLASS_LABEL, DEMO_STEPS, formatHour, type Card, type Directory, type PoolItem } from "@reporealm/shared";
+import { CLASS_LABEL, formatHour, type Card, type PoolItem } from "@reporealm/shared";
 import { useEffect, useRef, useState } from "react";
 import { formatBusyUntil } from "../calendar/busy.ts";
 import { lookFor } from "../forge/characters.ts";
 import { game } from "../game/Game.ts";
+import { SPOOKINESS } from "../store/prefs.ts";
 import { useUi, type ClockMode } from "../store/ui.ts";
 import type { Entity } from "../world/model.ts";
 import { CalendarSettings } from "./Almanac.tsx";
 import { portraitUrl } from "./art.ts";
 import { Btn, Icon, Kbd, Label, Panel } from "./Pixel.tsx";
 import { GuildmasterSettings, PresenceSettings } from "./Social.tsx";
-import { VoiceSettings } from "./Voice.tsx";
+import { VoiceSettings, TalkButtons } from "./Voice.tsx";
 import { LatestChangeButton, PrFiles } from "./Diff.tsx";
 
 export const close = () => {
@@ -245,7 +246,7 @@ function CreatureCard({ id }: { id: string }) {
 /* ---------------- Adventurer Card ---------------- */
 
 /** Ask the host for data when a panel opens; `null` while loading or if refused. */
-function useRequest<T>(load: () => Promise<T | null>, deps: unknown[]): [T | null, boolean, () => void] {
+export function useRequest<T>(load: () => Promise<T | null>, deps: unknown[]): [T | null, boolean, () => void] {
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(true);
   const [n, setN] = useState(0);
@@ -322,11 +323,17 @@ export function CardPanel({ personId }: { personId: string }) {
         </div>
         {!self && (
           <div className="mt-4 flex flex-wrap gap-2">
+            <TalkButtons personId={card.id} isPlayer={game.entity(card.id)?.kind === "player"} />
             <Btn onClick={() => game.emote("wave")}>Wave</Btn>
             <Btn tone="crimson" onClick={() => (game.act({ type: "highfive", id: card.id }), close())}>
               High-five
             </Btn>
             <Btn onClick={() => (game.act({ type: "invite", id: card.id }), close())}>Invite here</Btn>
+            {card.canJoin && (
+              <Btn tone="moss" onClick={() => (game.act({ type: "join:ask", id: card.id }), close())} title="Ask if you may come to where they are">
+                Ask to join
+              </Btn>
+            )}
             {(() => {
               // Streaming a terminal (Requirement 32): watch it from here too.
               const e = game.entity(card.id);
@@ -339,143 +346,6 @@ export function CardPanel({ personId }: { personId: string }) {
             })()}
           </div>
         )}
-      </Panel>
-    </Modal>
-  );
-}
-
-/* ---------------- Waystone Directory ---------------- */
-
-/** A Guildmaster's proposal of a manual Alliance (Requirement 31.1): a name and an optional issue label. */
-function ProposeAllianceForm({ guildName, onSend, onCancel }: { guildName: string; onSend: (name: string, label: string) => void; onCancel: () => void }) {
-  const [name, setName] = useState("");
-  const [label, setLabel] = useState("");
-  const ok = name.trim().length > 0;
-  const field = "w-full border-[3px] border-ink bg-parch-50 px-2 py-1.5 font-ui text-[15px] text-ink outline-none placeholder:text-parch-500 focus:border-gold-500";
-  return (
-    <form
-      className="-mt-1 mb-2 bg-parch-100 px-2 py-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (ok) onSend(name.trim(), label.trim());
-      }}
-    >
-      <div className="mb-1 text-[13px] text-parch-700">A shared War Room with the {guildName} Guild. Their Guildmasters have 7 days to accept. It never grants access to anyone's Crypts.</div>
-      <div className="flex flex-wrap gap-2">
-        <input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="Alliance name" aria-label="Alliance name" className={`${field} min-w-[180px] flex-[2]`} />
-        <input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={50} placeholder="Issue label (optional)" aria-label="Issue label for the War Room's Bounty Board" className={`${field} min-w-[150px] flex-1`} />
-        <Btn tone="crimson" disabled={!ok}>
-          Send proposal
-        </Btn>
-        <Btn type="button" onClick={onCancel}>
-          Cancel
-        </Btn>
-      </div>
-    </form>
-  );
-}
-
-export function DirectoryPanel() {
-  const [q, setQ] = useState("");
-  const [dir, , reload] = useRequest<Directory>(() => game.request({ kind: "directory", q }), [q]);
-  const [proposeTo, setProposeTo] = useState<string | null>(null);
-  const [dissolving, setDissolving] = useState<string | null>(null);
-  const travel = (to: { kind: "hall" | "tavern" | "warroom"; id: string }, visitor?: boolean) => {
-    close();
-    game.act({ type: "travel", to, visitor });
-  };
-  const later = () => window.setTimeout(reload, 400);
-  return (
-    <Modal wide>
-      <Panel title="Waystone Directory" onClose={close} icon="waystone">
-        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search Guilds and people…" className="mb-3 w-full border-[3px] border-ink bg-parch-50 px-3 py-2 font-ui text-[16px] text-ink outline-none placeholder:text-parch-500 focus:border-gold-500" aria-label="Search the Waystone Directory" />
-        <div className="max-h-[52vh] overflow-auto pr-1 scrollbar-pixel">
-          {!dir && <div className="px-2 py-3 text-[14px]">Consulting the Waystone…</div>}
-          {!!dir?.warRooms?.length && <Label>Your War Rooms</Label>}
-          {dir?.warRooms?.map((w) => (
-            <div key={w.id} className="mb-2 flex items-center gap-3 bg-parch-50 px-2 py-2">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center border-[3px] border-ink bg-[#3a2416]">
-                <Icon name="flag" size={24} />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="text-[17px] font-semibold">{w.name} War Room</div>
-                <div className="text-[13px] text-parch-700">
-                  {w.guilds.map((g) => (g.name ? `${g.name} Guild` : "a hidden Guild")).join(" + ")} · {w.online} here · {w.label ? `board: issues labelled "${w.label}"` : "board: both Guilds' open labels"}
-                </div>
-              </div>
-              {w.canDissolve &&
-                (dissolving === w.id ? (
-                  <Btn onClick={() => (game.act({ type: "alliance:dissolve", allianceId: w.id }), setDissolving(null), later())}>Really dissolve?</Btn>
-                ) : (
-                  <Btn onClick={() => setDissolving(w.id)} title="Close the War Room for both Guilds">
-                    Dissolve
-                  </Btn>
-                ))}
-              <Btn tone="crimson" onClick={() => travel({ kind: "warroom", id: w.id })}>
-                Travel
-              </Btn>
-            </div>
-          ))}
-          {!!dir?.warRooms?.length && <Label>Guilds</Label>}
-          {dir?.guilds.map((g) => (
-            <div key={g.id}>
-            <div className="mb-2 flex items-center gap-3 bg-parch-50 px-2 py-2">
-              <div className="h-10 w-10 shrink-0 border-[3px] border-ink" style={{ background: g.color }} />
-              <div className="min-w-0 flex-1">
-                <div className="text-[17px] font-semibold">
-                  {g.name} Guild {g.mine && <span className="text-parch-700">· your Hall</span>}
-                  {g.ally && <span className="text-ok"> · ally</span>}
-                </div>
-                <div className="text-[13px] text-parch-700">
-                  {g.online} online · {g.liches} {g.liches === 1 ? "lich" : "liches"} · {g.trophies} trophies · {g.mine ? "full access" : g.foyer === "open" ? "Foyer open" : "knock to enter"}
-                </div>
-              </div>
-              {g.mine ? (
-                <Btn tone="crimson" onClick={() => travel({ kind: "hall", id: "home" })}>
-                  Travel
-                </Btn>
-              ) : g.foyer === "open" ? (
-                <Btn tone="crimson" onClick={() => travel({ kind: "hall", id: g.id }, true)}>
-                  Visit Foyer
-                </Btn>
-              ) : (
-                <Btn onClick={() => travel({ kind: "hall", id: g.id }, true)}>Knock</Btn>
-              )}
-              {g.canPropose && (
-                <Btn onClick={() => setProposeTo(proposeTo === g.id ? null : g.id)} aria-expanded={proposeTo === g.id} title="Propose a manual Alliance with a shared War Room">
-                  Propose Alliance
-                </Btn>
-              )}
-            </div>
-            {proposeTo === g.id && <ProposeAllianceForm guildName={g.name} onSend={(name, label) => (game.act({ type: "alliance:propose", guildId: g.id, name, ...(label ? { label } : {}) }), setProposeTo(null), later())} onCancel={() => setProposeTo(null)} />}
-            </div>
-          ))}
-          {dir?.people.map((p) => (
-            <div key={p.id} className="mb-2 flex items-center gap-3 bg-parch-50 px-2 py-1.5">
-              <img src={portraitUrl(p.id, lookFor(p.appearance))} alt="" className="pixel h-10 w-10 border-[3px] border-ink" />
-              <div className="min-w-0 flex-1">
-                <div className="text-[16px] font-semibold">
-                  {p.name} {p.isPlayer && <span className="font-pixel text-[10px] text-ok">· ONLINE PLAYER</span>}
-                </div>
-                <div className="text-[13px] text-parch-700">
-                  {CLASS_LABEL[p.cls]} · {p.guildName} · {p.place}
-                </div>
-              </div>
-              <Btn onClick={() => useUi.getState().set({ panel: { kind: "card", personId: p.id } })}>Card</Btn>
-            </div>
-          ))}
-          {dir && (
-            <div className="mb-1 flex items-center gap-3 bg-parch-50 px-2 py-2">
-              <div className="h-10 w-10 shrink-0 border-[3px] border-ink bg-crimson-500" />
-              <div className="flex-1">
-                <div className="text-[17px] font-semibold">The Haunted Tavern</div>
-                <div className="text-[13px] text-parch-700">Everyone walks in through the one door in their Guild Hall.</div>
-              </div>
-              <Btn onClick={() => (close(), game.act({ type: "demo", step: 5 }))}>Go to the door</Btn>
-            </div>
-          )}
-        </div>
-        <p className="mt-2 text-[12px] text-parch-700">Hidden Guilds don't appear here. Visiting a Foyer never grants access to a Guild's Crypts.</p>
       </Panel>
     </Modal>
   );
@@ -579,7 +449,8 @@ export function SettingsPanel() {
   );
   const s = useUi((st) => st.settings);
   const set = useUi((st) => st.setSettings);
-  type Toggle = "reducedEffects" | "encounters" | "shareLocation" | "names" | "guide";
+  const player = useUi((st) => st.entry?.kind === "player");
+  type Toggle = "encounters" | "shareLocation" | "names";
   const row = (label: string, desc: string, key: Toggle) => (
     <label className="mb-2 flex cursor-pointer items-center gap-3 bg-parch-50 px-2 py-2">
       <input type="checkbox" checked={s[key]} onChange={(e) => set({ [key]: e.target.checked })} className="h-5 w-5 accent-crimson-500" />
@@ -652,13 +523,36 @@ export function SettingsPanel() {
             </div>
           )}
         </div>
-        {row("Reduced effects", "Turns off glow, fog, particles, and flyers.", "reducedEffects")}
+        <fieldset className="m-0 mb-2 border-0 bg-parch-50 px-2 py-2">
+          <legend className="float-left mb-1 w-full p-0 text-[16px] font-semibold">Spookiness</legend>
+          <div className="clear-both flex gap-2">
+            {SPOOKINESS.map((o) => (
+              <label key={o.id} className={`flex flex-1 cursor-pointer items-center justify-center gap-2 border-[3px] border-ink px-2 py-1 text-[15px] font-semibold focus-within:outline-2 focus-within:outline-gold-500 ${s.spookiness === o.id ? "bg-gold-300" : "bg-parch-200 hover:bg-parch-100"}`}>
+                <input type="radio" name="spookiness" checked={s.spookiness === o.id} onChange={() => set({ spookiness: o.id })} className="sr-only" />
+                {o.label}
+              </label>
+            ))}
+          </div>
+          <div className="mt-1 text-[13px] text-parch-700">{SPOOKINESS.find((o) => o.id === s.spookiness)?.desc} Kept on this device.</div>
+        </fieldset>
         {row("Encounters", "Let people you bump into in the Tavern say hello.", "encounters")}
         {row("Share my location", "Show which Area you're in on your card. No history is ever stored.", "shareLocation")}
         {row("Name tags", "Show names above characters.", "names")}
-        {row("Demo guide", "Show the judges' step-by-step demo panel.", "guide")}
+        <div className="mb-2 flex items-center gap-3 bg-parch-50 px-2 py-2">
+          <div className="flex-1">
+            <div className="text-[16px] font-semibold">Guided tour</div>
+            <div className="text-[13px] text-parch-700">A short walk through RepoRealm, with arrows showing where things are.</div>
+          </div>
+          <Btn tone="moss" onClick={() => useUi.getState().set({ panel: null, tour: 0 })}>
+            Take the tour
+          </Btn>
+        </div>
         <div className="mt-2 text-[13px] text-parch-700">
-          Keys: <Kbd>WASD</Kbd> move · <Kbd>E</Kbd> interact · <Kbd>T</Kbd> Waystone · <Kbd>B</Kbd> Bounty · <Kbd>F</Kbd> Familiar · <Kbd>C</Kbd> card · <Kbd>K</Kbd> Almanac · <Kbd>V</Kbd> voice · <Kbd>Enter</Kbd> chat · <Kbd>+</Kbd>/<Kbd>−</Kbd> zoom
+          Keys: <Kbd>WASD</Kbd> move · <Kbd>E</Kbd> interact · <Kbd>Tab</Kbd> map · <Kbd>T</Kbd> Guilds & people · <Kbd>B</Kbd> Bounty · <Kbd>F</Kbd> Familiar · <Kbd>C</Kbd> card · <Kbd>K</Kbd> Almanac{player && <> · <Kbd>V</Kbd> voice</>} · <Kbd>Enter</Kbd> chat · <Kbd>+</Kbd>/<Kbd>−</Kbd> or pinch to zoom · drag or scroll to look around
+        </div>
+        <div className="mt-3 flex items-center gap-3 bg-parch-50 px-2 py-2">
+          <div className="flex-1 text-[13px] text-parch-700">Leave the world and go back to the title screen.</div>
+          <Btn onClick={() => (close(), useUi.getState().set({ screen: "title" }))}>Leave to title screen</Btn>
         </div>
         </div>
       </Panel>
@@ -746,7 +640,7 @@ export function EncounterPrompt() {
     game.act({ type: "encounter:done" });
   };
   return (
-    <div className="pointer-events-auto absolute bottom-4 left-1/2 w-[min(460px,34vw)] min-w-[340px] -translate-x-1/2">
+    <div className="pointer-events-auto absolute bottom-[92px] left-1/2 w-[min(460px,34vw)] min-w-[340px] -translate-x-1/2">
       <Panel style="parchment">
         <div className="flex items-center gap-3">
           <img src={portraitUrl(enc.personId, lookFor(enc.appearance))} alt="" className="pixel h-14 w-14 border-[3px] border-ink" />
@@ -790,7 +684,7 @@ export function ChatPanel() {
     list.current?.scrollTo({ top: 1e6 });
   }, [chat, open]);
   return (
-    <div className="pointer-events-auto absolute bottom-4 left-4 w-[min(380px,40vw)]">
+    <div className="pointer-events-auto absolute bottom-4 left-4 w-[min(380px,40vw)]" data-tour="chat">
       <div className="frame frame-dark p-0" style={{ borderWidth: "calc(5 * var(--px))" }}>
         <div className="flex items-center gap-2 bg-wood-800 px-2 py-1">
           <Icon name="chat" size={18} />
@@ -840,41 +734,3 @@ export function ChatPanel() {
   );
 }
 
-/* ---------------- Demo guide ---------------- */
-
-export function DemoGuide() {
-  const show = useUi((s) => s.settings.guide);
-  // The guide plays the Demo_Realm's moments; GitHub Realms have real ones.
-  const guest = useUi((s) => s.entry?.kind !== "player");
-  const step = useUi((s) => s.demoStep);
-  const [min, setMin] = useState(false);
-  if (!show || !guest) return null;
-  return (
-    <div className="pointer-events-auto absolute right-4 top-[150px] w-[min(300px,40vw)]">
-      <Panel style="wood">
-        <div className="mb-1 flex items-center gap-2">
-          <Icon name="star" size={18} />
-          <div className="ink-text flex-1 text-[16px] font-bold">Demo guide</div>
-          <button className="cursor-pointer border-0 bg-transparent font-pixel text-[11px] text-parch-300" onClick={() => setMin(!min)} aria-expanded={!min}>
-            {min ? "SHOW" : "HIDE"}
-          </button>
-        </div>
-        {!min && (
-          <ol className="m-0 list-none p-0">
-            {DEMO_STEPS.map((s, k) => (
-              <li key={s.title} className="mb-1">
-                <button onClick={() => game.act({ type: "demo", step: k })} className={`flex w-full cursor-pointer items-start gap-2 border-0 px-1.5 py-1 text-left ${k === step ? "bg-crimson-700/70" : "bg-transparent hover:bg-wood-600/60"}`}>
-                  <span className={`mt-0.5 font-pixel text-[11px] ${k < step ? "text-ok" : "text-gold-300"}`}>{k < step ? "✓" : k + 1}</span>
-                  <span>
-                    <span className="ink-text-sm block text-[14px] font-semibold text-glint">{s.title}</span>
-                    <span className="block text-[12px] text-parch-300">{s.hint}</span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ol>
-        )}
-      </Panel>
-    </div>
-  );
-}

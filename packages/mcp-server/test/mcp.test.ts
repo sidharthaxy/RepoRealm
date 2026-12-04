@@ -18,10 +18,10 @@ async function connect(forward: Forward) {
 const first = (r: unknown) => ((r as { content: { text: string }[] }).content[0]?.text ?? "");
 
 describe("reporealm MCP server", () => {
-  it("lists the four tools with descriptions and input schemas", async () => {
+  it("lists the five tools with descriptions and input schemas", async () => {
     const c = await connect(async () => ({ status: 200, body: {} }));
     const { tools } = await c.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(["apply_commit_damage", "dispatch_agent_to_room", "get_dungeon_state", "report_progress"]);
+    expect(tools.map((t) => t.name).sort()).toEqual(["apply_commit_damage", "dispatch_agent_to_room", "get_dungeon_state", "post_notice", "report_progress"]);
     for (const t of tools) expect(t.description?.length).toBeGreaterThan(40);
     expect(tools.find((t) => t.name === "apply_commit_damage")?.inputSchema.required).toEqual(["repo", "commitSha"]);
   });
@@ -48,6 +48,7 @@ describe("reporealm MCP server", () => {
     expect(r.isError).toBe(true);
     const r2 = await c.callTool({ name: "report_progress", arguments: { message: "x".repeat(201) } });
     expect(r2.isError).toBe(true);
+    for (const bad of [{ guild: "web", text: "x".repeat(501) }, { guild: "web", text: "  " }, { guild: "", text: "x" }, { guild: "web", text: "bell \u0007" }, { text: "x" }]) expect((await c.callTool({ name: "post_notice", arguments: bad })).isError, JSON.stringify(bad).slice(0, 60)).toBe(true);
     expect(called).toBe(false);
   });
 

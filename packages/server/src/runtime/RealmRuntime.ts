@@ -41,6 +41,8 @@ export interface PlayerInfo {
   xp?: number;
   /** Opted in to the Guild leaderboard (from `Player.settings`). */
   leaderboard?: boolean;
+  /** A Realm admin: an owner of the GitHub organization. */
+  admin?: boolean;
 }
 
 export interface RealmRuntimeOptions {
@@ -165,7 +167,7 @@ export class RealmRuntime {
       this.grace.delete(player.id);
     }
     const cls = player.cls ?? "ghost-hunter";
-    this.sim.join({ id: player.id, name: player.name, guild: player.guild, guilds: player.guilds, readable: player.readable, isGuest: player.isGuest, cls, appearance: { cls, seed: player.id }, guildmasterOf: player.guildmasterOf, xp: player.xp, leaderboard: player.leaderboard });
+    this.sim.join({ id: player.id, name: player.name, guild: player.guild, guilds: player.guilds, readable: player.readable, isGuest: player.isGuest, cls, appearance: { cls, seed: player.id }, guildmasterOf: player.guildmasterOf, xp: player.xp, leaderboard: player.leaderboard, admin: player.admin });
     let set = this.conns.get(player.id);
     if (!set) {
       set = new Set();
@@ -227,7 +229,7 @@ export class RealmRuntime {
     if (isEmpty(changes)) return;
     for (const q of this.sim.players.values()) {
       if (q.areaId !== areaId) continue;
-      for (const c of this.connsOf(q.id)) if (c !== skip) this.emitDelta(c, toDelta(changes, ++c.seq, this.sim.time, q.lastSeq));
+      for (const c of this.connsOf(q.id)) if (c !== skip) this.emitDelta(c, toDelta(this.sim.changesFor(q, changes), ++c.seq, this.sim.time, q.lastSeq));
     }
   }
 
@@ -276,10 +278,12 @@ export class RealmRuntime {
       const changes = this.differ.diff(areaId, this.sim);
       const quiet = isEmpty(changes);
       for (const pid of players) {
-        const ack = this.sim.players.get(pid)?.lastSeq ?? 0;
+        const p = this.sim.players.get(pid);
+        const ack = p?.lastSeq ?? 0;
+        const seen = p ? this.sim.changesFor(p, changes) : changes;
         for (const c of this.connsOf(pid)) {
           if (quiet && now - (this.lastSent.get(c) ?? 0) < CONFIG.heartbeatMs / 1000) continue;
-          this.emitDelta(c, toDelta(changes, ++c.seq, this.sim.time, ack));
+          this.emitDelta(c, toDelta(seen, ++c.seq, this.sim.time, ack));
         }
       }
     }

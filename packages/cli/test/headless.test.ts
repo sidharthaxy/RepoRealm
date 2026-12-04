@@ -158,13 +158,37 @@ describe("rr familiar --headless", () => {
     expect(r.checks).toEqual([{ files: ["src/lib/brew.test.ts"], o: { server: undefined } }]);
   }, 20_000);
 
+  describe("custom agents (Requirement 48.3)", () => {
+    const withModes = async (modes: string, opts: Parameters<typeof run>[0] = {}) => {
+      process.env.FAKE_AGENT_MODES = modes;
+      try {
+        return await run({ allow: ["git (status|diff|log)", ALLOW_TESTS], ...opts });
+      } finally {
+        delete process.env.FAKE_AGENT_MODES;
+      }
+    };
+    it("switches to the target's agent when Kiro offers it", async () => {
+      expect((await withModes("ghost-hunter,lich-raider")).out).toContain("Using the ghost-hunter agent.");
+      expect((await withModes("ghost-hunter,lich-raider", { pr: 42 })).out).toContain("Using the lich-raider agent.");
+    }, 30_000);
+    it("works without it when it isn't offered, or the switch is refused", async () => {
+      const none = await withModes("realm-oracle");
+      expect(none.code).toBe(EXIT.ok);
+      expect(none.out.join("\n")).not.toMatch(/agent\./);
+      const refused = await withModes("!ghost-hunter");
+      expect(refused.code).toBe(EXIT.ok);
+      expect(refused.out.join("\n")).toContain("Couldn't switch to the ghost-hunter agent");
+    }, 30_000);
+  });
+
   it("leaves a non-matching request to the world, denies it at the timeout, and exits 1 when the tests still fail", async () => {
     const r = await run({ allow: ["git (status|diff|log)", "pnpm (rr )?test"], testsExit: EXIT.failed });
     expect(r.code).toBe(EXIT.failed);
     expect(seen.permissions.map((p) => p.title)).toEqual(["pnpm rr test --changed src/lib/brew.ts"]);
     expect(seen.done).toEqual([{ requestId: seen.permissions[0]!.requestId, allowed: false }]);
     expect(r.out).toContain("No answer in 0.3 s: denied.");
-    expect(seen.actions.at(-1)).toMatchObject({ kind: "fizzle", title: "Permission timed out" });
+    // The denied tool call fizzles too, and the two can arrive in either order.
+    expect(seen.actions).toContainEqual(expect.objectContaining({ kind: "fizzle", title: "Permission timed out" }));
     expect(r.checks).toHaveLength(1);
   }, 20_000);
 

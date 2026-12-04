@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import { EXIT, familiar, lint, login, logout, stream, test, type Io } from "./commands.ts";
+import { EXIT, familiar, lint, login, logout, note, stream, test, type Io } from "./commands.ts";
 import { headless } from "./headless.ts";
 
 /** `rr`: the RepoRealm CLI (Requirement 17). */
@@ -62,6 +62,16 @@ program
   .showHelpAfterError("(put the command after --, e.g. rr stream -- pnpm build --watch)")
   .action(async (argv: string[], o: { title?: string }) => {
     code = await stream(io, argv, { server: server(), title: o.title });
+  });
+
+program
+  .command("note")
+  .description("Your Familiar says one short line in the world, e.g. rr note \"Tests are green\" --status done")
+  .argument("<text...>", "what to say (80 characters at most; secrets and absolute paths are removed)")
+  .option("--status <status>", "working, blocked, or done")
+  .option("--quiet", "print nothing and never fail when there is no login, server, or Familiar (for agent hooks)")
+  .action(async (words: string[], o: { status?: string; quiet?: boolean }) => {
+    code = await note(io, words, { server: server(), ...o });
   });
 
 program

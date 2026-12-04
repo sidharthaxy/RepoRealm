@@ -111,7 +111,11 @@ export type PropKind =
   | "bench"
   | "plant"
   | "archway"
-  | "broom";
+  | "broom"
+  /** The Town Crier, a witch at the Tavern's notice board (Requirement 44.2). */
+  | "crier"
+  /** Beside each Forest's Bounty_Board (Requirement 44.3). */
+  | "scarecrow";
 
 /**
  * Pumpkin variants: 0–2 plain (small to large), 3 small jack-o'-lantern,
@@ -137,13 +141,17 @@ export interface Prop {
   color?: string;
   /** The Table zone a topic sign belongs to. */
   zone?: string;
+  /** A signpost: the door, Portal, or exit zone whose destination its label names, always readable (Requirement 39.3). */
+  signpost?: string;
+  /** The Lobby plaque naming the Crypt's Keeper (Requirement 50.3); the name comes with the Area, not the layout. */
+  plaque?: boolean;
   /** Crypt Room id this prop belongs to (torches use it for Room health). */
   room?: string;
   /** The repository file a Pillar or Gravestone stands for (Diff_View "Latest change"). */
   path?: string;
 }
 
-export type ZoneKind = "door" | "portal" | "waystone" | "board" | "table" | "vault" | "exit" | "foyer" | "notice" | "leaderboard";
+export type ZoneKind = "door" | "portal" | "waystone" | "board" | "table" | "vault" | "exit" | "foyer" | "notice" | "leaderboard" | "keeper" | "crier";
 
 export interface Zone {
   id: string;
@@ -154,6 +162,8 @@ export interface Zone {
   d: number;
   label: string;
   target?: AreaRef;
+  /** A Portal to a repository the viewer can't read (Requirement 50.5): it names no repository. */
+  locked?: boolean;
   topic?: string;
   /** Seats for Tables: positions and the direction a seated character faces. */
   seats?: { x: number; y: number; facing: Facing }[];

@@ -2,6 +2,8 @@ import {
   applyDelta,
   clearLine,
   CONFIG,
+  drawnCreatures,
+  findPath,
   easeVelocity,
   faceVelocity,
   mirrorFromSnapshot,
@@ -9,7 +11,9 @@ import {
   MOVE,
   normalizeHour,
   planWalk,
+  roomWalkTarget,
   screenInputToWorld,
+  type AreaCreatures,
   type AreaDelta,
   type AreaLayout,
   type AreaSnapshot,
@@ -18,6 +22,7 @@ import {
   type EmoteKind,
   type Entity,
   type FxEvent,
+  type HauntEntity,
   type Mirror,
   type Notify,
   type Request,
@@ -29,12 +34,14 @@ import { calendarNotified } from "../calendar/store.ts";
 import { connectWorld, sameEntry, type Entry } from "../net/connect.ts";
 import type { SourceStatus, WorldSource } from "../net/source.ts";
 import { useUi } from "../store/ui.ts";
-import type { WorldState } from "../world/model.ts";
+import { portalHaunts, type WorldState } from "../world/model.ts";
 import type { IsoRenderer } from "../world/renderer.ts";
+import { addCard, removeCard } from "../ui/joinCards.ts";
 import { Input } from "./input.ts";
 import { describePrompt, type Interaction } from "./interact.ts";
 import { buildReplayState, type ReplayView } from "./replay.ts";
 import { checkLiveOffers, resetStreams, streamNotified } from "./stream.ts";
+import { nearPath, pointAhead, wispTarget } from "./wisp.ts";
 import { voice } from "../voice/index.ts";
 
 const ui = () => useUi.getState();
@@ -59,6 +66,7 @@ const EMPTY_LAYOUT: AreaLayout = {
   slabDepth: 20,
 };
 
+const NO_AREA_CREATURES: AreaCreatures = { horsemen: [], mummies: [], banshee: false };
 const SELF_HELD_POSES = new Set(["sit", "cast", "cheer", "wave"]);
 
 /** Mouse walking (click, hold to steer, walk up to something before opening it). */
@@ -81,7 +89,7 @@ const WALK = {
 
 interface MouseWalk {
   /** The button is held: the pointer, where it pointed in the world, when the route was last aimed. */
-  hold: { cx: number; cy: number; x: number; y: number; since: number; aimedAt: number } | null;
+  hold: { cx: number; cy: number; x: number; y: number; since: number; aimedAt: number; /** Dragging your character: the world spot under the pointer when it last moved. */ drag?: { x: number; y: number } } | null;
   /** Someone or something clicked from afar: its card or panel opens on arrival. */
   pending: { id: string; kind: "card" | "inspect"; tx: number; ty: number } | null;
   /** Progress toward the current waypoint, to notice a walk that is stuck. */
@@ -125,6 +133,7 @@ export class Game {
   private lastSentAt = -1;
   private lastSent = { x: 0, y: 0 };
   private standRequested = false;
+  private layoutKey = "";
   private interaction: Interaction | null = null;
   private hudAt = 0;
   private starting: Promise<void> | null = null;
@@ -153,7 +162,7 @@ export class Game {
     this.state = blankState();
     this.entry = entry;
     this.replay = null;
-    ui().set({ chat: [], toasts: [], claimed: [], permission: null, encounter: null, panel: null, history: null, replaying: false });
+    ui().set({ chat: [], toasts: [], claimed: [], cards: [], permission: null, encounter: null, panel: null, history: null, replaying: false });
     resetStreams();
     voice.reset();
     voice.bind({
@@ -183,9 +192,9 @@ export class Game {
         this.starting = null;
         this.entry = null;
         const why: Record<string, string> = {
-          no_access: "You aren't a member of that Realm on GitHub any more.",
+          no_access: "You aren't a member of that Realm any more.",
           no_realm: "That Realm isn't available.",
-          unauthorized: "Your sign-in expired. Sign in with GitHub again.",
+          unauthorized: "Your sign-in expired. Sign in again.",
         };
         ui().set({ screen: "title", notice: why[err.message] ?? "The RepoRealm server isn't reachable right now." });
       },
@@ -226,6 +235,9 @@ export class Game {
     // Moved out of the Crypt being remembered (a teleport, a flare): back to the live world.
     const hist = ui().history;
     if (hist && s.areaId !== `crypt:${hist.repo}`) this.closeHistory(false);
+    // The same Area with another layout (a push, a repository opened to the Player): draw it again.
+    if (this.layoutKey !== s.layoutKey) this.renderer?.invalidate();
+    this.layoutKey = s.layoutKey;
     const firstArea = !this.ready || this.state.layout.id !== s.areaId;
     this.offset = this.state.time - s.serverTime;
     this.mirror = mirrorFromSnapshot(s);
@@ -236,6 +248,7 @@ export class Game {
     this.me = { x: self?.x ?? layout.spawn.x, y: self?.y ?? layout.spawn.y, vx: 0, vy: 0, view: "front", flip: false, moving: false };
     this.walk = { hold: null, pending: null, best: { d: Infinity, at: 0 }, face: null };
     this.history.clear();
+    this.wispPath = null;
     this.fence = s.self.fence;
     this.lastSent = { x: this.me.x, y: this.me.y };
     this.standRequested = false;
@@ -247,7 +260,10 @@ export class Game {
       hour: this.state.hour,
       vaultOpen: s.vaultOpen,
       visitor: s.visitor,
+      keepers: s.keepers ?? {},
+      portals: s.portals ?? {},
     };
+    this.setCreatures(s.creatures ?? NO_AREA_CREATURES);
     this.serverCounts = s.counts;
     for (const [zoneId, topic] of Object.entries(s.topics ?? {})) this.applyTopic(zoneId, topic);
     this.ready = true;
@@ -362,6 +378,11 @@ export class Game {
       case "voice":
         voice.onPeers(n.peers);
         break;
+      case "call":
+        // Both said yes: voice opens if it wasn't on, and only the two of them hear each other.
+        s.set({ call: n.with ? { withId: n.with.id, name: n.with.name, since: n.since ?? Date.now() } : null });
+        if (n.with && !voice.joined) void voice.join();
+        break;
       case "counts":
         this.serverCounts = n.counts;
         this.updateHud(true);
@@ -379,7 +400,7 @@ export class Game {
         this.walkTo(n.x, n.y);
         break;
       case "panel":
-        s.set({ panel: { kind: n.panel } });
+        s.set({ panel: n.panel === "map" ? { kind: "map", tab: "realm" } : { kind: n.panel } });
         break;
       case "channel":
         s.set({ channel: n.channel });
@@ -395,20 +416,34 @@ export class Game {
         for (const l of n.lines) s.say({ channel: n.channel, from: l.from, body: l.body, tone: l.tone });
         break;
       }
-      case "invite":
-        s.set({ invite: n.invite });
-        break;
-      case "flare":
-        s.set({ flare: n.flare });
-        break;
-      case "knock":
-        s.set({ knock: n.knock });
+      case "card":
+        s.set({ cards: n.card ? addCard(s.cards, n.card) : removeCard(s.cards, n.id) });
         break;
       case "alliance":
         s.set({ alliance: n.proposal });
         break;
       case "hunt":
         s.set({ hunt: n.hunt ? { ...n.hunt, endsAtLocal: n.hunt.endsAt + this.offset } : null });
+        break;
+      case "portals":
+        this.state.portals = n.portals;
+        break;
+      case "creatures":
+        this.setCreatures(n.creatures);
+        break;
+      case "company":
+        s.set({ companyTick: s.companyTick + 1 });
+        break;
+      case "invite":
+        s.set({ invite: { code: n.code, guildName: n.guildName, login: n.login } });
+        break;
+      case "keepers":
+        this.state.keepers = n.keepers;
+        this.renderer?.invalidate();
+        s.set({ keeperTick: s.keeperTick + 1 });
+        break;
+      case "keeper:list":
+        s.set({ keeperList: { repo: n.repo, people: n.people } });
         break;
       case "topic":
         this.applyTopic(n.zoneId, n.topic);
@@ -452,6 +487,7 @@ export class Game {
     this.updateSelf(dt);
     this.sendInput();
     this.syncDisplay(dt);
+    this.updateWisp(dt);
     this.updatePrompt();
     this.animateHaunt(dt);
     audio.frame(s);
@@ -574,8 +610,70 @@ export class Game {
       }
       out.set(id, v);
     }
+    this.syncCreatures(out);
     // Deleting the current key while iterating a Map is safe.
     for (const id of this.display.keys()) if (!m.entities.has(id)) this.display.delete(id);
+  }
+
+  private creatures: AreaCreatures = NO_AREA_CREATURES;
+  private placed: { of: AreaCreatures; layout: AreaLayout; list: HauntEntity[] } | null = null;
+
+  private setCreatures(c: AreaCreatures): void {
+    this.creatures = c;
+    // A Banshee's wail: tense music and green fog (Requirement 43.3).
+    this.state.redMain = c.banshee;
+    // A Hall's Portals say which Crypts have creatures: their signposts are drawn again.
+    const inside = portalHaunts(c);
+    if (JSON.stringify(inside) !== JSON.stringify(this.state.portalHaunts ?? {})) {
+      this.state.portalHaunts = inside;
+      this.renderer?.invalidate();
+    }
+    if (ui().redMain !== c.banshee) ui().set({ redMain: c.banshee });
+  }
+
+  /** The Halloween creatures (Requirement 43): placed here, from facts the host sent for this viewer alone. */
+  private syncCreatures(out: Map<string, Entity>): void {
+    const c = this.creatures;
+    if (c.horsemen.length + c.mummies.length === 0 && !c.banshee) return;
+    const layout = this.state.layout;
+    // A rider moves every frame; what stands in a Crypt is placed once.
+    if (this.placed?.of !== c || this.placed.layout !== layout) this.placed = { of: c, layout, list: drawnCreatures(layout, c, this.state.time).map((p) => ({ ...p, id: `haunt:${p.id}` })) };
+    for (const e of this.placed.list) out.set(e.id, e);
+  }
+
+  /** The person whose Join_Card this Player accepted, until they stand beside them. */
+  private friend: string | null = null;
+  private wispPath: { key: string; at: number; path: { x: number; y: number }[] } | null = null;
+
+  /** A Join_Card was accepted: the Will_o_Wisp leads to whoever sent it, in the Area they are in. */
+  guideTo(personId: string): void {
+    this.friend = personId;
+  }
+
+  /** The Will_o_Wisp (Requirement 44.1): a path once a second, a light that floats ahead along it. */
+  private updateWisp(dt: number): void {
+    const st = this.state;
+    const me = this.me;
+    const target = wispTarget(st.entities, me, ui().claimed, this.friend);
+    if (this.friend && target?.id !== this.friend && st.entities.has(this.friend)) this.friend = null;
+    if (!target) {
+      st.wisp = undefined;
+      this.wispPath = null;
+      return;
+    }
+    // Searched again (at most once a second) only when the target moved or the Player left the path: a search can be long.
+    const key = `${target.id}@${Math.floor(target.x)},${Math.floor(target.y)}`;
+    const w = this.wispPath;
+    if (!w || (st.time - w.at > 1 && (w.key !== key || !nearPath(me, w.path)))) this.wispPath = { key, at: st.time, path: findPath(this.grid, me.x, me.y, target.x, target.y) };
+    if (!this.wispPath) return;
+    const to = pointAhead(me, this.wispPath.path, CONFIG.wispLeadTiles);
+    if (!to) {
+      st.wisp = undefined;
+      return;
+    }
+    const k = st.wisp ? 1 - Math.exp(-dt * 4) : 1;
+    const from = st.wisp ?? to;
+    st.wisp = { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k };
   }
 
   private updatePrompt(): void {
@@ -751,15 +849,16 @@ export class Game {
 
   /**
    * Walk to (x, y) along a straightened route, or as near as the floor allows. `marker`
-   * shows where the walk ends (mouse walks; the demo guide's walks show none).
+   * shows where the walk ends (mouse walks; the demo guide's walks show none). `maxNodes`
+   * lets a walk across a whole Crypt search further than a click on screen needs.
    */
-  walkTo(x: number, y: number, marker = false): void {
+  walkTo(x: number, y: number, marker = false, maxNodes?: number): void {
     if (this.replay) return;
     if (this.selfSrc?.seat) {
       this.act({ type: "stand" });
       return;
     }
-    const plan = planWalk(this.grid, this.me.x, this.me.y, x, y, CONFIG.radius);
+    const plan = planWalk(this.grid, this.me.x, this.me.y, x, y, CONFIG.radius, maxNodes);
     this.me.path = plan.path.length > 0 ? plan.path : undefined;
     this.walk.best = { d: Infinity, at: this.state.time };
     if (!marker) return;
@@ -767,6 +866,14 @@ export class Game {
     const m = this.state.walkMarker;
     const at = this.walk.hold && m && m.doneAt === undefined ? m.at : this.state.time;
     this.state.walkMarker = { x: plan.end.x, y: plan.end.y, exact: plan.exact, at };
+  }
+
+  /** Walk to a Room of this Crypt, picked on the Room_Map (Requirement 38.3). */
+  walkToRoom(roomId: string): void {
+    const layout = this.state.layout;
+    const room = layout.rooms.find((r) => r.id === roomId);
+    const to = room && roomWalkTarget(this.grid, room);
+    if (to) this.walkTo(to.x, to.y, true, layout.w * layout.h);
   }
 
   /** Stop a mouse walk: the route, the steering, and anything waiting to open on arrival. */
@@ -860,7 +967,8 @@ export class Game {
     const keyed = this.input.left || this.input.right || this.input.up || this.input.down;
     if (w.hold && r && !keyed && t - w.hold.since >= WALK.holdDelay && t - w.hold.aimedAt >= WALK.retarget) {
       w.hold.aimedAt = t;
-      const p = r.screenToWorld(w.hold.cx, w.hold.cy);
+      // A dragged character goes where the pointer pointed; the camera following it mustn't move that spot.
+      const p = w.hold.drag ?? r.screenToWorld(w.hold.cx, w.hold.cy);
       const far = Math.hypot(p.x - this.me.x, p.y - this.me.y) > 0.3;
       if (far && (Math.hypot(p.x - w.hold.x, p.y - w.hold.y) > 0.2 || !this.me.path)) {
         w.hold.x = p.x;
@@ -892,16 +1000,62 @@ export class Game {
     }
   }
 
+  /** Where a tour target is on screen (viewport pixels), if it is in this Area (Requirement 62). */
+  tourAnchor(what: "self" | "board" | "ghost" | "lich" | "familiar"): { x: number; y: number; w: number; h: number } | null {
+    const r = this.renderer;
+    if (!r) return null;
+    const c = r.app.canvas.getBoundingClientRect();
+    if (what === "board") {
+      const b = r.nearestBoardRect();
+      return b && { x: b.x + c.left, y: b.y + c.top, w: b.w, h: b.h };
+    }
+    const me = this.state.entities.get(this.state.selfId);
+    // The one nearest the player: the moment just played happened next to them.
+    const e =
+      what === "self"
+        ? me
+        : [...this.state.entities.values()].filter((x) => x.kind === what).sort((a, b) => (me ? Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y) : 0))[0];
+    if (!e) return null;
+    const z = r.zoom;
+    const p = r.worldToScreen(e.x, e.y, 14);
+    const rect = { x: c.left + p.x - 13 * z, y: c.top + p.y - 20 * z, w: 26 * z, h: 34 * z };
+    // Off screen, there is nothing to point at.
+    return rect.x + rect.w < c.left || rect.y + rect.h < c.top || rect.x > c.right || rect.y > c.bottom ? null : rect;
+  }
+
+  /** Whether a canvas point is on (or right around) your own character: a press there drags it (Requirement 61.5). */
+  onSelf(cx: number, cy: number): boolean {
+    const r = this.renderer;
+    const me = this.state.entities.get(this.state.selfId);
+    if (!r || !me || !this.ready || this.replay) return false;
+    const z = r.zoom;
+    const p = r.worldToScreen(me.x, me.y, 14);
+    return Math.abs(cx - p.x) <= 16 * z && cy >= p.y - 24 * z && cy <= p.y + 16 * z;
+  }
+
+  /** Start dragging your character: it walks toward the pointer until the button comes up. */
+  grabSelf(cx: number, cy: number): void {
+    const r = this.renderer;
+    if (!r || !this.ready || this.replay) return;
+    this.walk.pending = null;
+    const w = r.screenToWorld(cx, cy);
+    const t = this.state.time;
+    this.walk.hold = { cx, cy, x: w.x, y: w.y, since: t, aimedAt: t, drag: w };
+    r.selfGrabbed = true;
+  }
+
   /** The mouse button moved while held (canvas pixels). */
   holdMove(cx: number, cy: number): void {
     if (!this.walk.hold) return;
     this.walk.hold.cx = cx;
     this.walk.hold.cy = cy;
+    if (this.walk.hold.drag && this.renderer) this.walk.hold.drag = this.renderer.screenToWorld(cx, cy);
   }
 
   /** The mouse button came up: the walk in progress finishes; steering stops. */
   release(): void {
     this.walk.hold = null;
+    if (this.renderer) this.renderer.selfGrabbed = false;
   }
 
   /** Walk up to someone or something, then open its card or panel; at once if already close. */
@@ -933,9 +1087,8 @@ export class Game {
   }
 
   /**
-   * A press of the mouse button on the world (canvas pixels). People and things are walked
-   * up to, then their card or panel opens; the floor is walked to, and holding the button
-   * keeps steering toward the cursor until it is released.
+   * A click on the world (canvas pixels): people and things are walked up to, then their card
+   * or panel opens; the floor is walked to. A press that drags looks around instead (Requirement 61).
    */
   clickWorld(cx: number, cy: number): void {
     const r = this.renderer;
@@ -944,6 +1097,12 @@ export class Game {
     if (was?.kind === "inspect" && this.state.highlight === was.id) this.state.highlight = undefined;
     this.walk.pending = null;
     this.walk.hold = null;
+    // A door's name board: straight through that door (Requirement 59.4).
+    const door = r.pickBoard(cx, cy);
+    if (door) {
+      this.act({ type: "door", zoneId: door });
+      return;
+    }
     const hit = r.pick(cx, cy, this.state);
     if (hit) {
       const e = this.entity(hit)!;
@@ -965,7 +1124,7 @@ export class Game {
 }
 
 function blankState(): WorldState {
-  return { layout: EMPTY_LAYOUT, entities: new Map(), selfId: "", time: 0, fx: [], haunt: new Map(), vaultOpen: false, visitor: false, epoch: 0, hour: localHour() };
+  return { layout: EMPTY_LAYOUT, entities: new Map(), selfId: "", time: 0, fx: [], haunt: new Map(), vaultOpen: false, visitor: false, keepers: {}, portals: {}, epoch: 0, hour: localHour() };
 }
 
 /** Visitors walk the Hall with the velvet rope solid. */

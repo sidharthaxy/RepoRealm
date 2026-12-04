@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { CONFIG } from "./config.ts";
+import type { CompanyChange } from "./domain/company.ts";
+import type { CreatureFacts } from "./domain/creatures.ts";
 import { isDiffPath } from "./diff.ts";
-import type { BridgeAction, BridgePermission, ClientAction, InputMsg, ReplayEnemies, Request, VoiceSignal } from "./protocol.ts";
+import type { BridgeAction, BridgePermission, ClientAction, InputMsg, ReplayEnemies, Request, SpotRef, VoiceSignal } from "./protocol.ts";
 
 /**
  * Validation for everything that crosses a trust boundary. Invalid input changes nothing:
@@ -53,8 +55,40 @@ export const InputSchema = z.object({
   fence: z.number().int().nonnegative(),
 }) satisfies z.ZodType<InputMsg>;
 
+/** A place to meet. A Room id may be empty: that is the Crypt's Lobby. */
+export const SpotRefSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("table"), zoneId: id }),
+  z.object({ kind: z.literal("room"), repo: id, room: z.string().max(300) }),
+  z.object({ kind: z.literal("warroom"), id }),
+]) satisfies z.ZodType<SpotRef>;
+
+const companyName = z.string().max(120);
+/** A change to the company (Requirements 51, 52): what it may do is decided by `applyCompany`. */
+export const CompanyChangeSchema = z.discriminatedUnion("t", [
+  z.object({ t: z.literal("project:create"), name: companyName }),
+  z.object({ t: z.literal("project:edit"), projectId: id, name: companyName.optional(), archived: z.boolean().optional() }),
+  z.object({ t: z.literal("project:manager"), projectId: id, playerId: id, on: z.boolean() }),
+  z.object({ t: z.literal("team:create"), projectId: id, name: companyName }),
+  z.object({ t: z.literal("team:edit"), guildId: id, name: companyName.optional(), archived: z.boolean().optional() }),
+  z.object({ t: z.literal("team:add"), guildId: id, playerId: id }),
+  z.object({ t: z.literal("team:remove"), guildId: id, playerId: id }),
+  z.object({ t: z.literal("team:lead"), guildId: id, playerId: id, on: z.boolean() }),
+  z.object({ t: z.literal("repo:set"), repo: id, projectId: id.nullable() }),
+  z.object({ t: z.literal("admin:set"), playerId: id, on: z.boolean() }),
+  z.object({ t: z.literal("member:remove"), playerId: id }),
+  z.object({ t: z.literal("invite:create"), guildId: id, login: z.string().max(60).optional() }),
+  z.object({ t: z.literal("invite:revoke"), inviteId: id }),
+  z.object({ t: z.literal("invite:answer"), inviteId: id, accept: z.boolean() }),
+  z.object({ t: z.literal("allow:add"), pattern: z.string().max(260), guildId: id.nullable().optional() }),
+  z.object({ t: z.literal("allow:remove"), allowId: id }),
+]) satisfies z.ZodType<CompanyChange>;
+
+/** An invite link's code, as the browser sends it back (Requirement 52.1). */
+export const InviteCodeSchema = z.object({ code: z.string().regex(/^[A-Za-z0-9_-]{32,64}$/) });
+
 export const ClientActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("travel"), to: AreaRefSchema, visitor: z.boolean().optional() }),
+  z.object({ type: z.literal("door"), zoneId: id }),
   z.object({ type: z.literal("claim"), id }),
   z.object({ type: z.literal("release"), id }),
   z.object({ type: z.literal("emote"), kind: z.enum(["wave", "cheer", "dance", "highfive"]) }),
@@ -81,16 +115,20 @@ export const ClientActionSchema = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("topic"), zoneId: id, topic: z.string().trim().min(1).max(40) }),
   z.object({ type: z.literal("invite"), id }),
-  z.object({ type: z.literal("invite:answer"), inviteId: id, accept: z.boolean() }),
   z.object({ type: z.literal("flare") }),
-  z.object({ type: z.literal("flare:go"), flareId: id }),
-  z.object({ type: z.literal("knock:answer"), knockId: id, accept: z.boolean() }),
+  z.object({ type: z.literal("join:ask"), id }),
+  z.object({ type: z.literal("keeper:ask"), place: id }),
+  z.object({ type: z.literal("keeper:list"), repo: id }),
+  z.object({ type: z.literal("keeper:set"), repo: id, playerId: id.nullable() }),
+  z.object({ type: z.literal("meet"), spot: SpotRefSchema, people: z.array(id).min(1).max(CONFIG.meetMaxPeople) }),
+  z.object({ type: z.literal("card:answer"), cardId: id, accept: z.boolean() }),
   z.object({ type: z.literal("alliance:propose"), guildId: id, name: AllianceNameSchema, label: AllianceLabelSchema.optional() }),
   z.object({ type: z.literal("alliance:answer"), allianceId: id, accept: z.boolean() }),
   z.object({ type: z.literal("alliance:dissolve"), allianceId: id }),
   z.object({ type: z.literal("hunt:start"), minutes: z.number().int().min(5).max(240) }),
   z.object({ type: z.literal("hunt:end") }),
-  z.object({ type: z.literal("demo"), step: z.number().int().min(0).max(6) }),
+  z.object({ type: z.literal("company"), change: CompanyChangeSchema }),
+  z.object({ type: z.literal("demo"), step: z.number().int().min(0).max(9) }),
   z.object({ type: z.literal("replay:open"), repo: id }),
   z.object({ type: z.literal("replay:pick"), repo: id, sha: CommitShaSchema }),
   z.object({ type: z.literal("replay:close") }),
@@ -100,6 +138,8 @@ export const ClientActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("diff:open"), repo: id, path: DiffPathSchema, pr: PrNumberSchema.optional() }),
   z.object({ type: z.literal("diff:close") }),
   z.object({ type: z.literal("voice"), state: z.enum(["off", "on", "muted"]) }),
+  z.object({ type: z.literal("call"), id }),
+  z.object({ type: z.literal("call:end") }),
   z.object({ type: z.literal("debug:teleport"), x: coord, y: coord }),
   z.object({ type: z.literal("debug:travel"), areaId: id, arrival: id.optional() }),
 ]) satisfies z.ZodType<ClientAction>;
@@ -108,6 +148,11 @@ export const RequestSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("board") }),
   z.object({ kind: z.literal("dice"), size: z.enum(["S", "M", "L"]).optional() }),
   z.object({ kind: z.literal("directory"), q: z.string().max(100).optional() }),
+  z.object({ kind: z.literal("map") }),
+  z.object({ kind: z.literal("spots"), repo: id.optional() }),
+  z.object({ kind: z.literal("keeper"), place: id }),
+  z.object({ kind: z.literal("crier") }),
+  z.object({ kind: z.literal("company") }),
   z.object({ kind: z.literal("card"), id }),
   z.object({ kind: z.literal("notices") }),
   z.object({ kind: z.literal("leaderboard"), guildId: id }),
@@ -161,6 +206,15 @@ export const ReplayEnemiesSchema = z.object({
   liches: z.array(z.object({ pr: z.number().int().positive(), title: z.string().max(1000), hp: z.number().int().nonnegative(), maxHp: z.number().int().nonnegative() })).max(1000),
 }) satisfies z.ZodType<ReplayEnemies>;
 
+/** Creature facts (Requirement 43), checked when the Server reads them back from storage. */
+export const CreatureFactsSchema = z.object({
+  pulls: z.record(
+    z.string().regex(/^\d{1,10}$/),
+    z.object({ number: z.number().int().positive(), title: z.string().max(300), url: z.string().max(500), author: z.string().max(100), open: z.boolean(), draft: z.boolean(), readyAt: z.number(), reviewedAt: z.number(), updatedAt: z.number(), version: z.string().max(3000) }),
+  ),
+  suite: z.object({ id: z.number().int().positive(), at: z.number(), failed: z.boolean() }).optional(),
+}) satisfies z.ZodType<CreatureFacts>;
+
 /* ---------------- GitHub webhooks (GitHub → Server, after the signature check) ---------------- */
 
 const ghId = z.number().int().positive();
@@ -203,8 +257,13 @@ export const GitHubWebhookSchema = z.object({
       head: z.object({ sha: ghSha }),
       html_url: z.string().max(500),
       updated_at: ghDate,
+      // For the creatures (Requirement 43): who opened it, when, and whether it is a draft.
+      created_at: ghDate.optional(),
+      draft: z.boolean().nullable().optional(),
+      user: z.object({ login: z.string().min(1).max(100) }).nullable().optional(),
     })
     .optional(),
+  review: z.object({ submitted_at: ghDate.nullable().optional() }).optional(),
   check_suite: z
     .object({
       id: ghId,
@@ -212,6 +271,7 @@ export const GitHubWebhookSchema = z.object({
       conclusion: z.string().max(40).nullable().optional(),
       head_branch: z.string().max(300).nullable().optional(),
       head_sha: ghSha.optional(),
+      updated_at: ghDate.optional(),
       pull_requests: z.array(z.object({ number: ghId })).max(500).optional(),
     })
     .optional(),
@@ -253,11 +313,25 @@ export const McpDispatchSchema = z.object({ room: z.string().max(300), reason: z
 export const McpReportProgressSchema = z.object({ message: z.string().trim().min(1).max(200), status: z.enum(["working", "blocked", "done"]).optional() }).strict();
 export const McpCommitDamageSchema = z.object({ repo: z.string().min(1).max(200), commitSha: z.string().trim().toLowerCase().regex(/^[0-9a-f]{40}$/, "use the full 40-character SHA (git rev-parse HEAD)") }).strict();
 
+/** A short note for a Guild's notice board (Requirement 46.3): lines of plain text. */
+export const McpPostNoticeSchema = z
+  .object({
+    guild: z.string().trim().min(1).max(100),
+    text: z
+      .string()
+      .trim()
+      .min(1)
+      .max(CONFIG.noticeMaxLen)
+      .regex(/^(?:\n|[^\p{Cc}\u2028\u2029])*$/u, "no control characters"),
+  })
+  .strict();
+
 export const MCP_TOOL_SCHEMAS = {
   get_dungeon_state: McpDungeonStateSchema,
   dispatch_agent_to_room: McpDispatchSchema,
   report_progress: McpReportProgressSchema,
   apply_commit_damage: McpCommitDamageSchema,
+  post_notice: McpPostNoticeSchema,
 } as const;
 export type McpToolName = keyof typeof MCP_TOOL_SCHEMAS;
 

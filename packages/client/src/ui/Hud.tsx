@@ -6,7 +6,7 @@ import { game } from "../game/Game.ts";
 import { useUi } from "../store/ui.ts";
 import { portraitUrl } from "./art.ts";
 import { MuteButton } from "./MuteButton.tsx";
-import { VoiceButton } from "./Voice.tsx";
+import { RoomVoiceSwitch, VoiceButton } from "./Voice.tsx";
 import { Icon, Kbd, Scroll } from "./Pixel.tsx";
 
 const LEVEL_XP = 120;
@@ -17,10 +17,11 @@ export function levelOf(xp: number): { level: number; pips: number } {
   return { level, pips };
 }
 
+const openMap = () => useUi.getState().set({ panel: { kind: "map", tab: "realm" } });
+
 export function TopLeft() {
   const hp = useUi((s) => s.hp);
   const xp = useUi((s) => s.xp);
-  const areaKind = useUi((s) => s.areaKind);
   const selfId = useUi((s) => s.selfId);
   const selfName = useUi((s) => s.selfName);
   const selfAppearance = useUi((s) => s.selfAppearance);
@@ -28,14 +29,17 @@ export function TopLeft() {
   const { level, pips } = levelOf(xp);
   const hearts = 6;
   const per = 100 / hearts;
-  const back = () => {
-    if (areaKind === "hall") useUi.getState().set({ screen: "title" });
-    else game.act({ type: "travel", to: { kind: "hall", id: "home" } });
-  };
   return (
-    <div className="pointer-events-auto absolute left-4 top-4 flex items-start gap-3">
-      <button onClick={back} className="mt-3 cursor-pointer border-0 bg-transparent p-0" aria-label={areaKind === "hall" ? "Back to the title screen" : "Back to your Guild Hall"} title={areaKind === "hall" ? "Title screen" : "Back to your Guild Hall"}>
-        <Icon name="back" size={36} />
+    // Only the Map button takes clicks; the rest lies over the world (name boards).
+    <div className="pointer-events-none absolute left-4 top-4 flex items-start gap-3">
+      <button onClick={openMap} data-tour="map" className="pointer-events-auto btn btn-wood mt-1 flex h-auto flex-col items-center !px-1.5 py-1" aria-label="Map (Tab)" title="The Realm Map: go anywhere you can enter (Tab)">
+        <span>
+          <span className="flex flex-col items-center gap-0.5">
+            <Icon name="map" size={30} />
+            <span className="ink-text-sm text-[14px] text-glint">Map</span>
+            <span className="ink-text-sm font-pixel text-[9px] text-parch-100">TAB</span>
+          </span>
+        </span>
       </button>
       <div className="frame frame-wood p-0" style={{ borderWidth: "calc(5 * var(--px))" }}>
         <img src={portraitUrl(selfId || "hero", lookFor(selfAppearance))} alt="Your Adventurer" className="pixel block" style={{ width: "calc(24 * var(--px) * 1.2)", height: "calc(24 * var(--px) * 1.2)" }} />
@@ -75,8 +79,9 @@ export function Counters() {
     { icon: "xp", value: xp, label: "Your XP" },
   ];
   return (
-    <div className="pointer-events-auto absolute right-4 top-4 flex flex-col items-end gap-1">
-      <div className="flex items-center gap-4 rounded-none bg-ink/55 px-3 py-1.5 shadow-[0_0_0_2px_#1a1220,inset_0_2px_0_rgb(255_246_216/0.08)]">
+    // Only the counters and the clock take clicks: the box around them lies over the world (name boards).
+    <div className="pointer-events-none absolute right-4 top-4 flex flex-col items-end gap-1">
+      <div className="pointer-events-auto flex items-center gap-4 rounded-none bg-ink/55 px-3 py-1.5 shadow-[0_0_0_2px_#1a1220,inset_0_2px_0_rgb(255_246_216/0.08)]">
         {items.map((it) => (
           <div key={it.icon} className="flex items-center gap-1.5" title={it.label} aria-label={`${it.label}: ${it.value}`}>
             <Icon name={it.icon} size={22} />
@@ -85,7 +90,12 @@ export function Counters() {
         ))}
       </div>
       <div className="ink-text-sm pr-1 font-pixel text-[10px] text-parch-300">{areaKind === "crypt" ? "IN THIS CRYPT" : "ACROSS YOUR GUILD'S CRYPTS"}</div>
-      <Clock />
+      <div className="pointer-events-auto">
+        <Clock />
+      </div>
+      <div className="pointer-events-auto">
+        <RoomVoiceSwitch />
+      </div>
     </div>
   );
 }
@@ -158,9 +168,10 @@ export function RoomLabel() {
 export function Prompt() {
   const prompt = useUi((s) => s.prompt);
   const panel = useUi((s) => s.panel);
+  const encounter = useUi((s) => !!s.encounter);
   if (!prompt || panel) return null;
   return (
-    <div className="pointer-events-auto absolute bottom-[26%] left-1/2 flex -translate-x-1/2 cursor-pointer items-center gap-2 bg-ink/80 px-3 py-1.5 shadow-[0_0_0_2px_#1a1220]" onClick={() => game.interact()} role="button" aria-label={prompt.label}>
+    <div className="pointer-events-auto absolute left-1/2 flex -translate-x-1/2 cursor-pointer items-center gap-2 bg-ink/80 px-3 py-1.5 shadow-[0_0_0_2px_#1a1220]" style={{ bottom: encounter ? "max(26%, 270px)" : "26%" }} onClick={() => game.interact()} role="button" aria-label={prompt.label}>
       <Kbd>{prompt.key}</Kbd>
       <span className="ink-text-sm text-[15px] font-semibold text-glint">{prompt.label}</span>
     </div>
@@ -169,6 +180,7 @@ export function Prompt() {
 
 export function Toasts() {
   const toasts = useUi((s) => s.toasts);
+  const card = useUi((s) => s.cards.length > 0);
   const [now, setNow] = useState(performance.now());
   useEffect(() => {
     const t = window.setInterval(() => setNow(performance.now()), 500);
@@ -177,7 +189,7 @@ export function Toasts() {
   // Calendar reminders stay a little longer: they're worth reading.
   const live = toasts.filter((t) => now - t.at < (t.open ? 9000 : 5200));
   return (
-    <div className="pointer-events-none absolute left-1/2 top-[70px] flex -translate-x-1/2 flex-col items-center gap-2" aria-live="polite">
+    <div className="pointer-events-none absolute left-1/2 flex -translate-x-1/2 flex-col items-center gap-2" style={{ top: card ? 250 : 70 }} aria-live="polite">
       {live.map((t) =>
         t.open ? (
           <button key={t.id} onClick={() => openAlmanac(t.open)} className="toast-anim frame frame-parchment pointer-events-auto flex cursor-pointer items-center gap-2 px-1 py-0 text-left font-ui text-[15px] font-semibold text-ink hover:brightness-105 focus-visible:outline-2 focus-visible:outline-gold-300" style={{ borderWidth: "calc(5 * var(--px))" }}>
@@ -196,14 +208,18 @@ export function Toasts() {
 }
 
 const ACTIONS: { key: string; icon: Parameters<typeof Icon>[0]["name"]; label: string; run: () => void; tone?: string }[] = [
-  { key: "T", icon: "waystone", label: "Waystone", run: () => useUi.getState().set({ panel: { kind: "directory" } }) },
+  { key: "T", icon: "waystone", label: "Guilds & people", run: () => useUi.getState().set({ panel: { kind: "map", tab: "people" } }) },
   { key: "B", icon: "bounty", label: "Bounty", run: () => useUi.getState().set({ panel: { kind: "bounty" } }) },
   { key: "Q", icon: "emote", label: "Emote", run: () => useUi.getState().set({ panel: { kind: "emotes" } }) },
   { key: "F", icon: "familiar", label: "Familiar", run: () => game.act({ type: "summon" }), tone: "spirit" },
   { key: "C", icon: "card", label: "Card", run: () => useUi.getState().set({ panel: { kind: "card", personId: "you" } }) },
+  { key: "Meet", icon: "meet", label: "Meet: gather people", run: () => useUi.getState().set({ panel: { kind: "meet" } }), tone: "moss" },
   { key: "K", icon: "calendar", label: "Almanac", run: openAlmanac },
-  { key: "Esc", icon: "gear", label: "Settings", run: () => useUi.getState().set({ panel: { kind: "settings" } }) },
+  // Your roles, teams, and what you manage (Requirement 58); no shortcut of its own.
+  { key: "Portal", icon: "door", label: "Portal: your roles and teams", run: () => useUi.getState().set({ panel: { kind: "map", tab: "company" } }) },
 ];
+
+const SETTINGS_ACTION: (typeof ACTIONS)[number] = { key: "Esc", icon: "gear", label: "Settings", run: () => useUi.getState().set({ panel: { kind: "settings" } }) };
 
 /** In a Crypt: the History_Slider (Requirement 34), on H. */
 const HISTORY_ACTION: (typeof ACTIONS)[number] = {
@@ -214,20 +230,57 @@ const HISTORY_ACTION: (typeof ACTIONS)[number] = {
   tone: "moss",
 };
 
+function HudButton({ a }: { a: (typeof ACTIONS)[number] }) {
+  return (
+    <div className="hud-named">
+      <button onClick={a.run} data-tour={a.key} className={`btn btn-${a.tone ?? "wood"} flex h-auto flex-col items-center !px-1 py-1`} style={{ width: "calc(22 * var(--px))" }} aria-label={a.key === "Meet" || a.key === "Portal" ? a.label : `${a.label} (${a.key})`}>
+        <span className="flex flex-col items-center gap-1">
+          <Icon name={a.icon} size={26} />
+          <span className="ink-text-sm font-pixel text-[9px] text-parch-100">{a.key}</span>
+        </span>
+      </button>
+      <span className="hud-name" aria-hidden>
+        {a.label}
+      </span>
+    </div>
+  );
+}
+
+/** Zoom in, back to you, zoom out (Requirement 61): for people without a trackpad or the + and - keys. */
+function ViewControls() {
+  const btn = "btn btn-wood flex flex-1 items-center justify-center !p-0 font-pixel text-[13px] leading-none text-parch-100";
+  const r = () => game.renderer;
+  return (
+    <div className="flex flex-col gap-0.5" style={{ width: "calc(14 * var(--px))" }} role="group" aria-label="View">
+      <button type="button" className={btn} onClick={() => r()?.setZoomBias(1)} aria-label="Zoom in (+)" title="Zoom in (+, or pinch)">
+        +
+      </button>
+      <button type="button" className={btn} onClick={() => r()?.recenter()} aria-label="Back to you" title="Back to you (drag or scroll to look around)">
+        ◎
+      </button>
+      <button type="button" className={btn} onClick={() => r()?.setZoomBias(-1)} aria-label="Zoom out (-)" title="Zoom out (-, or pinch)">
+        −
+      </button>
+    </div>
+  );
+}
+
+/** Things to do, then (apart) the system buttons. Every button shows its name on hover and focus (Requirement 39.1). */
 export function ActionBar() {
   const inCrypt = useUi((s) => s.areaKind === "crypt");
   return (
-    <div className="pointer-events-auto absolute bottom-4 right-4 flex gap-2" role="toolbar" aria-label="Actions">
-      {(inCrypt ? [HISTORY_ACTION, ...ACTIONS] : ACTIONS).map((a) => (
-        <button key={a.key} onClick={a.run} className={`btn btn-${a.tone ?? "wood"} flex h-auto flex-col items-center !px-1 py-1`} style={{ width: "calc(22 * var(--px))" }} title={`${a.label} (${a.key})`} aria-label={`${a.label} (${a.key})`}>
-          <span className="flex flex-col items-center gap-1">
-            <Icon name={a.icon} size={26} />
-            <span className="ink-text-sm font-pixel text-[9px] text-parch-100">{a.key}</span>
-          </span>
-        </button>
-      ))}
-      <VoiceButton />
-      <MuteButton />
+    <div className="pointer-events-auto absolute bottom-4 right-4 flex gap-5" role="toolbar" aria-label="Actions and system">
+      <div className="flex gap-2" role="group" aria-label="Actions">
+        {(inCrypt ? [HISTORY_ACTION, ...ACTIONS] : ACTIONS).map((a) => (
+          <HudButton key={a.key} a={a} />
+        ))}
+        <VoiceButton />
+      </div>
+      <div className="flex gap-2" role="group" aria-label="System">
+        <ViewControls />
+        <HudButton a={SETTINGS_ACTION} />
+        <MuteButton named />
+      </div>
     </div>
   );
 }

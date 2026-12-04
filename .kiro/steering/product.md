@@ -44,7 +44,7 @@ RepoRealm keeps the structure companies already use (GitHub organizations, teams
 
 ## Principles
 
-1. **No new permission system.** If you can't see a repository on GitHub, you can't enter its Crypt. Alliances never grant access.
+1. **Two keys, and GitHub's is never skipped.** If you can't see a repository on GitHub, you can't enter its Crypt. Alliances never grant access. Projects and roles made in RepoRealm organize people and can only narrow access, never widen it.
 2. **Fun, not surveillance.** XP only for finished work (tests fixed, issues closed, PRs merged), never for time online or activity. Encounters and location sharing are opt-in. Guildmasters see team progress, never individual activity logs. No location history is stored.
 3. **Real state only.** Every enemy comes from real repository state; Familiars and MCP calls can never change enemies directly.
 4. **Read-only on GitHub.** RepoRealm never writes to GitHub.

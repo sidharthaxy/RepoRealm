@@ -1,3 +1,4 @@
+import type { GoogleApi } from "../auth/google.ts";
 import cors from "cors";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { rateLimit } from "express-rate-limit";
@@ -13,8 +14,10 @@ import { webhookRoutes } from "../github/webhooks.ts";
 import type { Realms } from "../realms/Realms.ts";
 import { authRoutes } from "./auth.ts";
 import { calendarRoutes } from "./calendar.ts";
+import { companyRoutes } from "./company.ts";
 import { guildRoutes } from "./guilds.ts";
 import { mcpRoutes } from "../mcp/routes.ts";
+import { setupRoutes } from "./setup.ts";
 import { ingestRoutes } from "./ingest.ts";
 import { bearer, sendError } from "./util.ts";
 import { voiceRoutes } from "./voice.ts";
@@ -22,7 +25,7 @@ import { voiceRoutes } from "./voice.ts";
 export { bearer } from "./util.ts";
 
 /** Area ids: kind, then a Guild slug, a repository name, or a Realm id. */
-const AREA_ID = /^(hall|crypt|tavern|forest):[A-Za-z0-9._-]{1,100}$/;
+const AREA_ID = /^(hall|crypt|tavern|forest|warroom):[A-Za-z0-9._-]{1,100}$/;
 const REALM_ID = /^(demo|gh-\d{1,15})$/;
 
 export interface AppDeps {
@@ -33,6 +36,8 @@ export interface AppDeps {
   /** GitHub Realms need both; without them the Server runs the Demo_Realm only. */
   db?: Db | null;
   gh?: GitHubApi | null;
+  /** Sign in with Google (Requirement 56), when configured. */
+  google?: GoogleApi | null;
   device: DeviceFlow;
   loginCodes: LoginCodes;
 }
@@ -63,8 +68,11 @@ export function createApp(deps: AppDeps) {
     res.json({ token, name: claims.name, guild: claims.guildId });
   });
 
-  if (db && gh) app.use(authRoutes({ env, tokens, db, gh, realms, device: deps.device, loginCodes: deps.loginCodes, log }));
+  // Connect GitHub from the browser (Requirement 64.2).
+  app.use(setupRoutes({ env, log }));
+  if (db && gh) app.use(authRoutes({ env, tokens, db, gh, google: deps.google, realms, device: deps.device, loginCodes: deps.loginCodes, log }));
   if (db && gh) app.use(calendarRoutes({ tokens, db, realms, log }));
+  if (db && gh) app.use(companyRoutes({ tokens, db, realms, log }));
   if (db && gh) app.use(guildRoutes({ tokens, realms, log }));
   else {
     app.get("/auth/github/login", (_req, res) => {
@@ -98,7 +106,9 @@ export function createApp(deps: AppDeps) {
       res.setHeader("Cache-Control", "private, max-age=300");
       // The answer depends on the token, so caches must not reuse it for other credentials.
       res.setHeader("Vary", "Authorization, Origin");
-      res.json(sim.layout(id));
+      // A Hall's Portals name only repositories this Player can read (Requirement 50.5).
+      const viewer = sim.players.get(claims.sub);
+      res.json(viewer ? sim.layoutFor(sim.facts(viewer), id) : sim.layout(id));
     } catch (err) {
       next(err);
     }

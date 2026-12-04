@@ -1,0 +1,11 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "reporealm": {
+      "url": "${RR_SERVER_URL}/mcp",
+      "headers": {
+        "Authorization": "Bearer ${RR_TOKEN}"
+      }
+    }
+  }
+}

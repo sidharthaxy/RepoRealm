@@ -44,7 +44,7 @@ export class LocalSource implements WorldSource {
     this.route();
     const p = this.sim.players.get(SELF);
     if (!p || !this.h) return;
-    const changes = this.differ.diff(p.areaId, this.sim);
+    const changes = this.sim.changesFor(p, this.differ.diff(p.areaId, this.sim));
     if (!isEmpty(changes)) this.h.delta(toDelta(changes, ++this.seq, this.sim.time, p.lastSeq));
   }
 
@@ -56,7 +56,7 @@ export class LocalSource implements WorldSource {
     const snap = this.sim.snapshot(SELF, ++this.seq, toWire);
     if (!snap || !this.h) return;
     this.differ.reset(snap.areaId, this.sim);
-    this.h.enter(snap, this.sim.layout(snap.areaId));
+    this.h.enter(snap, this.sim.layoutFor(this.sim.facts(this.sim.players.get(SELF)!), snap.areaId));
   }
 
   private route(): void {

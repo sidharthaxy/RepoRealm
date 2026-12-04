@@ -25,9 +25,23 @@ export const CONFIG = {
   chatWindowMs: 10_000,
   inviteTtlMs: 2 * 60_000,
   flareTtlMs: 5 * 60_000,
+  /** People one Meet may call (Requirement 41.1). */
+  meetMaxPeople: 8,
   /** Two Players high-fiving each other within this window (and 1.5 tiles) get a joint high-five. */
   jointHighFiveMs: 3_000,
   noticeLimit: 30,
+
+  /** An open pull request without a review for this long has a Headless_Horseman (Requirement 43.1). */
+  reviewPeriodMs: 72 * 60 * 60_000,
+  /** Creatures drawn at once (Requirement 43.6); the Realm_Map counts them all. */
+  creaturesPerRoomMax: 3,
+  horsemenPerHallMax: 1,
+  /** The Town_Crier looks back this far (Requirement 46.1). */
+  crierWindowMs: 24 * 60 * 60_000,
+  /** A note posted to a Guild's notice board (Requirement 46.3). */
+  noticeMaxLen: 500,
+  /** How far ahead of its Player a Will_o_Wisp floats, along the path (Requirement 44.1). */
+  wispLeadTiles: 3,
 
   playerMaxHp: 100,
   spikeDamage: 5,
@@ -59,6 +73,10 @@ export const CONFIG = {
   voiceRadius: 10,
   voiceDropRadius: 11.5,
   voiceMaxPeers: 6,
+  /** A private call (Requirement 65): asked within `callRange` tiles, ended beyond `callEndRange`; a request lasts `callAskMs`. */
+  callRange: 3,
+  callEndRange: 8,
+  callAskMs: 30_000,
 
   forestEpochMs: 10 * 60_000,
   forestMaxCreatures: 12,

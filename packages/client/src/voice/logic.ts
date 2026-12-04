@@ -70,3 +70,9 @@ export function micErrorMessage(err: unknown): { status: "denied" | "error"; mes
   if (name === "Insecure") return { status: "error", message: "Voice needs a secure (https) page." };
   return { status: "error", message: "Couldn't start voice. Try again in a moment." };
 }
+
+/** What the Room voice switch says (Requirement 66): On hears and speaks, Off does neither. */
+export function roomVoiceHint(on: boolean, callWith?: string | null): string {
+  if (!on) return "Off: you can't hear or be heard. Turn on to talk with the people near you.";
+  return callWith ? `On: in a private call with ${callWith}. Turn off to hang up and close voice.` : "On: you hear the people near you, and they hear you. Turn off to close voice both ways.";
+}

@@ -5,6 +5,7 @@ import { applyDelta, mirrorFromSnapshot, type AreaDelta, type AreaSnapshot, type
 import { pino } from "pino";
 import { io as connect, type Socket } from "socket.io-client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { slow } from "./harness.ts";
 import { DeviceFlow, LoginCodes } from "../src/auth/device.ts";
 import { TokenService } from "../src/auth/tokens.ts";
 import { createDb, type Db } from "../src/db.ts";
@@ -35,7 +36,7 @@ let env: ReturnType<typeof loadEnv>;
 let tokens: TokenService;
 
 async function boot(): Promise<void> {
-  const log = pino({ level: "silent" });
+  const log = pino({ level: (process.env.TEST_LOG as "info" | undefined) ?? "silent" });
   realms = new Realms({ db, gh, log, allowDebug: true });
   http = createServer(createApp({ env, tokens, realms, log, db, gh, device: new DeviceFlow(), loginCodes: new LoginCodes() }));
   const io = attachRealtime(http, { env, tokens, realms, db, log });
@@ -109,6 +110,7 @@ class Client {
     return [...(this.mirror?.entities.values() ?? [])];
   }
   async until(ok: () => boolean, ms: number, what: string): Promise<void> {
+    ms = slow(ms);
     const end = Date.now() + ms;
     while (!ok()) {
       if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
@@ -159,7 +161,7 @@ describe.skipIf(!DB_URL)("Layer 2: GitHub Realms, Ghosts, and the CLI path (data
     env = loadEnv({ NODE_ENV: "test", GITHUB_FIXTURE: "1", GITHUB_WEBHOOK_SECRET: WEBHOOK_SECRET, CLIENT_ORIGIN: "http://client.test", JWT_SECRET: "test-secret-test-secret-test-secret-00" });
     tokens = new TokenService(env.JWT_SECRET);
     await boot();
-  }, 30_000);
+  }, slow(30_000));
 
   afterAll(async () => {
     await shutdown();
@@ -177,9 +179,11 @@ describe.skipIf(!DB_URL)("Layer 2: GitHub Realms, Ghosts, and the CLI path (data
       ["night-watch", "secret", "hidden", ["warden"]],
       ["web", "closed", "open", ["shared-runes", "spellbook-web"]],
     ]);
-    // The user-to-server token is never stored (Requirement 1.5): only these profile fields exist.
+    // The user-to-server token is never stored (Requirement 1.5): only these profile fields exist
+    // (`email` is a Google account's verified email, Requirement 57.6; a GitHub one has none).
     const p = await db.player.findFirstOrThrow({ where: { login: "mira" } });
-    expect(Object.keys(p).sort()).toEqual(["avatarUrl", "className", "createdAt", "githubId", "id", "login", "name", "settings"]);
+    expect(Object.keys(p).sort()).toEqual(["avatarUrl", "className", "createdAt", "email", "githubId", "googleSub", "id", "login", "name", "settings"]);
+    expect(p.email).toBeNull();
     // Guests can't open a GitHub Realm.
     const guest = ((await (await fetch(`${base}/auth/guest`, { method: "POST" })).json()) as { token: string }).token;
     const g = new Client(guest);
@@ -223,7 +227,7 @@ describe.skipIf(!DB_URL)("Layer 2: GitHub Realms, Ghosts, and the CLI path (data
     const res = await post("/api/test-runs", token, testRun("fail"));
     expect(res.status).toBe(202);
     await c.until(() => c.entities().some((e) => e.id === ghostId), 2000, "Ghost");
-    expect(Date.now() - t0).toBeLessThan(2000);
+    expect(Date.now() - t0).toBeLessThan(slow(2000));
     const ghost = c.entities().find((e) => e.id === ghostId) as Entity & { room: string; message: string };
     expect(ghost).toMatchObject({ kind: "ghost", room: "src/lib", message: "AssertionError: expected 120 to be 180" });
     expect(await db.ghost.count()).toBe(1);
@@ -313,7 +317,8 @@ describe.skipIf(!DB_URL)("Layer 2: GitHub Realms, Ghosts, and the CLI path (data
     const t0 = Date.now();
     expect((await webhook("membership", { action: "removed", installation: { id: 4242, account: { id: 9001 } }, organization: { id: 9001 } }, "d-2")).status).toBe(202);
     await c.until(() => c.area === "hall:api", 10_000, "moved home");
-    expect(Date.now() - t0).toBeLessThan(10_000);
+    // Within 10 s next to the database; stretched like every wait when it is far away.
+    expect(Date.now() - t0).toBeLessThan(slow(10_000));
     await c.until(() => c.notes.some((n) => n.kind === "toast" && /access/.test(n.text)), 2000, "notice");
     c.close();
   });

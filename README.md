@@ -8,7 +8,7 @@
 
 Your GitHub organization, turned into a haunted pixel-art world. Failing tests rise as Ghosts, a failing pull request summons the Merge Lich, and your Kiro agent works beside you as a Familiar. A **Kiroween 2026** hackathon entry in the **Frankenstein** category.
 
-**Live demo:** coming soon (a guest link, no sign-up). Until then, [run it locally](#-run-it-locally) in two commands.
+**Live demo:** `[APP URL]` (guest link, no sign-up; filled in at deploy). Until then, [run it locally](#-run-it-locally) in two commands.
 
 ![The Haunted Tavern at night: candles lit, the hearth burning, people at the feast table, chat on the left](docs/screenshots/tavern-night.png)
 
@@ -29,7 +29,7 @@ Your GitHub organization, turned into a haunted pixel-art world. Failing tests r
 
 ## Contents
 
-[The story](#-the-story) · [The pitch](#-the-pitch) · [Feature tour](#-feature-tour) · [Principles](#-principles-and-how-the-code-keeps-them) · [Tech stack](#-tech-stack) · [Run it locally](#-run-it-locally) · [CLI, Kiro and MCP](#-the-rr-cli-kiro-and-mcp) · [Testing](#-testing-and-the-16-correctness-properties) · [Built with Kiro](#-built-with-kiro) · [Status](#-status-and-roadmap) · [Licenses](#-licenses-and-credits)
+[The story](#-the-story) · [The pitch](#-the-pitch) · [How it differs](#-how-it-differs) · [Feature tour](#-feature-tour) · [Principles](#-principles-and-how-the-code-keeps-them) · [Tech stack](#-tech-stack) · [Run it locally](#-run-it-locally) · [CLI, Kiro and MCP](#-the-rr-cli-kiro-and-mcp) · [Testing](#-testing-and-the-16-correctness-properties) · [Built with Kiro](#-built-with-kiro) · [Status](#-status-and-roadmap) · [Licenses](#-licenses-and-credits)
 
 ---
 
@@ -45,7 +45,7 @@ RepoRealm adds the missing pieces, **presence, place, and play**, on top of the 
 - Each repository the team can read is a **Crypt** behind a Portal in the Hall. Each **folder is a Room**, with its own chat channel. Big files stand as Pillars, and files untouched for 90 days become Gravestones.
 - **Failing tests are Ghosts, issues are Gremlins, lint errors are spike traps**, and a **failing pull request summons the Merge Lich**, which seals the main-branch Vault until the tests pass. Haunted Rooms go dark and foggy. Clean Rooms get their torches back.
 - **The Haunted Tavern** is the company's common room. Everyone walks in through **one door**, so everyone arrives the same way and bumps into each other.
-- There's no giant continuous map. You walk around your own Hall and Crypts, walk to the Tavern, and **teleport by Waystone** to another Guild's Foyer from a searchable **Waystone Directory**. Teams come and go without re-laying the world.
+- There's no giant continuous map. You walk around your own Hall and Crypts, walk to the Tavern, and **teleport by Waystone** with the **Realm Map** (Tab): every place you can go, with what haunts it right now. Teams come and go without re-laying the world.
 - **The Haunted Forest** outside each Hall holds the small bugs a team has opened up to anyone (`help wanted`, `good first issue`, unclaimed Ghosts). Wander into them, or **Roll the Dice** at the Bounty Board. Guildmasters can call a **Blood Moon Hunt** (a bug bash).
 - **Familiars** are Kiro agents, drawn as the round white Kiro ghost with a purple glow. Their real actions, read over the Agent Client Protocol, become animations, and when Kiro needs permission it raises its hand so you can answer in the world.
 
@@ -88,7 +88,7 @@ It all runs as one game, with one serial event queue per Realm keeping the parts
 
 ### The demo, in order
 
-The **Demo guide** panel plays these moments in the guest Demo Realm, one button per step.
+A **guided tour** starts the first time you enter: a gold ring and an arrow show one thing at a time, and in the guest Demo Realm its **Show me** buttons play these moments. Take it again from Settings. Click any door's name board to go straight there.
 
 1. **Save a broken test.** A Kiro hook runs `rr test --changed`, a Ghost rises, and the Room goes dark.
 2. **Claim it and fix it.** Press **E** on the Ghost. When a passing run lands, the Ghost is banished and the torches light up.
@@ -112,8 +112,21 @@ The **Demo guide** panel plays these moments in the guest Demo Realm, one button
 
 6. **Walk through the Tavern door.** Bump into someone, swap Adventurer Cards (**C**), and high-five (**4**).
 7. **Roll the Dice in the Haunted Forest.** Open the Bounty Board (**B**) and let Morwen of the Wood pick your next small bug.
+8. **Open the Realm Map.** Press **Tab** to see every place you can go and what haunts it, then travel there.
+9. **Ask to join someone.** They get a Join Card, and nobody moves until they accept.
+10. **Answer a Meet.** Press **Y** to gather at a Spot, or **N** for not now.
 
 ![The Haunted Forest at night, with the path back to the Guild Hall, lanterns, a hut, and Morwen's campfire](docs/screenshots/haunted-forest-night.png)
+
+---
+
+## 🧩 How it differs
+
+| | What it does | What RepoRealm does differently |
+|---|---|---|
+| [**Gather**](https://www.gather.town/) | A virtual office: your avatar walks up to teammates to talk | The place is generated from your GitHub org. Rooms are folders, doors follow GitHub access, and the monsters are your real failing tests and pull requests |
+| [**Pixel Agents**](https://github.com/pablodelucca/pixel-agents) | A VS Code extension that shows your own AI agents as pixel characters in an office | The world is shared by the whole team. Agents and people stand in the same Room, you answer an agent's permission request there, and no agent can change an enemy |
+| [**CodeCity**](https://wettel.github.io/codecity.html) | Research from 2007: code as a 3D city, classes as buildings sized by metrics | It shows live state (tests, issues, PRs, reviews), not just structure, and you share it with other people |
 
 ---
 
@@ -121,7 +134,7 @@ The **Demo guide** panel plays these moments in the guest Demo Realm, one button
 
 ### The world
 
-The world follows your own clock. Windows show the sky outside (moon and snow at night, then dawn, day, and dusk), and the Haunted Forest brightens by day. Wherever daylight reaches, the hearth, candles, lanterns, and jack-o'-lanterns go out while the sun is up and light one by one at dusk. Crypts are underground with no windows, so their torches burn at every hour unless a Room is haunted. Click the clock under the counters to pick **Fast cycle** (a whole day every 4 minutes) or a fixed hour.
+Every place sits in ground that fits it: grass around the Forest, cobbles and puddles around the Tavern and Halls, rubble with glowing lava cracks around a Crypt. The world follows your own clock. Windows show the sky outside (moon and snow at night, then dawn, day, and dusk), and the Haunted Forest brightens by day. Wherever daylight reaches, the hearth, candles, lanterns, and jack-o'-lanterns go out while the sun is up and light one by one at dusk. Crypts are underground with no windows, so their torches burn at every hour unless a Room is haunted. Click the clock under the counters to pick **Fast cycle** (a whole day every 4 minutes) or a fixed hour.
 
 <table>
   <tr>
@@ -141,10 +154,15 @@ The world follows your own clock. Windows show the sky outside (moon and snow at
 
 | Enemy | Comes from | Goes away when |
 |---|---|---|
-| **Ghost** (cyan, tattered, angry) | A failing test in the latest run that included its file (`rr test`) | A later run shows the test passing |
+| **Ghost** (cyan, tattered, angry) | A failure GitHub Actions reported on the main branch, in its file's Room (or `.github/workflows` when the check named no file); optionally a local `rr test` run | The next run on main passes (or shows that test passing) |
 | **Gremlin** | An open GitHub issue, placed in a Room by an `area:<path>` label or the first path in the body | The issue closes |
 | **Merge Lich** | A pull request with failing tests (PR test runs, `check_suite` webhooks) | Its tests pass (HP 0) and the Vault opens |
 | **Spike trap** | Lint errors in a file (`rr lint`, ESLint or oxlint) | The file lints clean |
+| **Headless Horseman** | An open, non-draft pull request with no review for 72 hours (`pull_request`, `pull_request_review` webhooks) | A review, a draft, or a close |
+| **Mummy** | An open Dependabot or Renovate pull request | It merges or closes |
+| **Banshee** (green fog, tense music) | The latest check suite on the default branch failed | A later one succeeds |
+
+The last three are warnings, not fights: they stand in their own Crypt's Lobby with a sign naming the pull request (or "main is red"), **E** opens the pull request on GitHub, nobody gets XP, and each Player only sees them for repositories they can read. In the Guild Hall, walk up to a Portal to see what waits inside. At most one Horseman rides in a Hall and three creatures stand in a Room; the Realm Map counts them all. The crypt's Keeper hears about a new Horseman or Banshee when online. The map's **Bestiary** tab says what everything means.
 
 Haunted Rooms dim by up to 85 %, turn green, and fill with fog, and their torches go out. XP comes only from finished work: a claimed Ghost banished (25), Lich damage (15 per point, to the commit author), a Gremlin's issue closed (40), and opening a loot chest (5).
 
@@ -153,16 +171,25 @@ Haunted Rooms dim by up to 85 %, turn green, and fill with fog, and their torche
 - **The Haunted Tavern:** one door, a barkeep, a hearth, a notice board of recent wins, a feast table, and small Tables with topic signs. Sit at a Table to join its chat and voice group.
 - **Encounters** (opt-in): walk within 3 tiles of someone and you both get a prompt to Wave, Swap cards, High-five, or say Later. At most once per pair every 10 minutes.
 - **Adventurer Cards** (**C**): name, Class, Guild, local time, status line, current quest, and trophies. A quest in a repo the viewer can't read shows as "On a quest".
+- **Guides:** a **Will-o'-Wisp** floats ahead of you to what you claimed or to whoever's Join Card you accepted. Portals glow **green** for a clean Crypt and **purple** for a haunted one. The **Town Crier** by the Tavern's notice board and a **Scarecrow** by each Forest's Bounty Board are the faces of those boards. **Spookiness** in Settings (Low, Normal, Max) scales fog, bats, moonlight, and flicker; Low is the default when your browser asks for reduced motion.
+- **Town Crier:** the witch by the Tavern's notice board reads each Guild's last 24 hours: Ghosts risen and banished, Gremlins in and out, Liches summoned and defeated, and the creatures there now. Counts only, never names, over the repos you can read. An agent can pin a morning summary with the MCP tool `post_notice`.
 - **High-fives:** two people standing next to each other who both press **4** within 3 seconds get a joint high-five. **Q** opens the emotes (wave, cheer, dance, high-five) and the **Signal Flare**, which lets your Guild teleport to your side.
 - **Chat** (**Enter**): one channel per Crypt Room, Hall, Tavern, and Table, the last 50 messages on entry. A Guildmaster can add the Guild's Slack link to the Hall.
-- **Sealed Chamber:** focus mode from Settings. No encounters, invites, or flares reach you. The Almanac can seal you automatically during "Focus time" events.
-- **Foyers and Alliances:** visit another Guild's Foyer from the Waystone Directory (**T**). Guildmasters set it to open, knock, or hidden. Guilds that share a repo are allies, and Guildmasters can also form a manual Alliance with a **War Room**: a lantern-lit map room with a war table and a Bounty Board of issues carrying the Alliance's label.
-- **Proximity voice** (**V**, signed-in Players): WebRTC to the nearest people in the same Room or at the same Table (at most 6 peers, 10-tile radius), with volume that falls off with distance. Nothing about voice is stored.
+- **Getting together:** **Ask to join** someone from the Realm Map or their card (nothing moves until they accept), or **Call a Meet** at a Tavern Table, a Crypt Room, or a War Room for up to 8 people. Invites, flares, knocks, joins, and Meets all arrive as one **Join Card**: **Y** to accept, **N** for not now. GitHub access is checked again when a card is accepted.
+- **Sealed Chamber:** focus mode from Settings. No encounters, cards, or flares reach you. The Almanac can seal you automatically during "Focus time" events.
+- **Keepers:** every Crypt has at most one **Keeper**, the person to ask about it, shown on its Portal's signpost, the Lobby's plaque, and the Realm Map. The default is the first `*` user in CODEOWNERS who is in the Realm and can read the repo, else a team maintainer; a Guildmaster or an organization owner can change it. **Ask the Keeper** sends a Join Card. A Portal you can't read says only "Private repository" and whom to ask. A Keeper gets no extra access.
+- **Company and projects** (the **Portal**: its HUD button or the Realm Map's **Portal** tab): a company admin creates **projects** and chooses their **managers**; a manager founds **teams**, adds repositories they maintain on GitHub, and invites people with a **Raven**, a single-use link that works for any GitHub account. GitHub teams still sync on their own. **Two keys:** roles here organize people and can take access away, but a Crypt always needs read access on GitHub too (Property 22). Removing someone is private and immediate. In the Demo Realm every Guest gets their own copy to try.
+- **Company mode** (the default): connect GitHub once by installing the read-only RepoRealm App on your organization and choosing its repositories. Organization owners are the first admins. Admins and project managers put repositories into projects from the Portal, and being in a project (as a team member, manager, or admin) is what opens its Crypts. Nobody's own GitHub access is asked, so a designer in a project sees that project's code. `ACCESS_MODE=github` keeps v1's behaviour, where GitHub teams and each person's GitHub access decide.
+- **The Portal**, one tab per role: **Admin** (people, admins, who may sign in, every project, the change log), **Projects** for managers (their teams, repositories, invites, and who may sign in to their teams), **Team** for Guildmasters (members and invites), and **Me** for everyone (your roles, teams, managers, and Guildmasters).
+- **Sign in with Google** for people who don't use GitHub (designers, PMs, QA). Only people the company lets in can: an admin adds emails or the company's whole domain (`@yourcompany.com`, never `@gmail.com`), a project manager adds emails for their own teams, and an invite link works too. Everyone else is turned away and nothing is stored about them. They land in the team their entry names and get the Tavern, Halls, chat, Meets, and the Almanac. They never read code, because GitHub grants a Google account nothing. No passwords are stored.
+- **Name boards:** every door and Portal has its name painted on a wooden board above the lintel, so names never float over each other.
+- **Foyers and Alliances:** visit another Guild's Foyer from the Realm Map (**Tab**, or **T** for Guilds and people). Guildmasters set it to open, knock, or hidden. Guilds that share a repo are allies, and Guildmasters can also form a manual Alliance with a **War Room**: a lantern-lit map room with a war table and a Bounty Board of issues carrying the Alliance's label.
+- **Proximity voice** (**V**, signed-in Players): WebRTC to the nearest people in the same Room or at the same Table (at most 6 peers, 10-tile radius), with volume that falls off with distance. Press **V** or **Room voice** on a card to talk to everyone near you. For **one person only**, walk up to them and press **E** ("Call … privately"), or **Call privately** on their card: they get a card, and if they press **Talk**, only the two of you hear each other (others see a lock); a call bar shows the time and **Hang up**, and walking away ends it. A "Voice is on" banner and a breathing green ring on the microphone show when you can be heard; a badge over each character shows who is speaking. Nothing about voice is stored. It needs no keys: public STUN connects most people, and `TURN_URLS`/`TURN_SECRET` are only for strict networks.
 
 ### Work tools
 
 - **Familiars:** your Kiro agent in the world, summoned with **F** or from a Ghost, Gremlin, or Lich card. See [Kiro Familiars](#kiro-familiars).
-- **MCP server:** four tools Kiro can call from any session. See [MCP tools](#mcp-tools).
+- **MCP server:** five tools Kiro can call from any session. See [MCP tools](#mcp-tools).
 - **Terminal Streams** (`rr stream -- <command>`): share a command's live output, read-only and with secrets redacted, with everyone in your Room. Your character gets a red LIVE tag, and others press **E** next to you to watch in an xterm panel.
 - **Diff View:** open a PR's changed files from the Lich card, or "Latest change" from a Ghost or Pillar card. Everyone in the Room sees the same diff, which always links to GitHub.
 - **History Replay** (**H** in a Crypt): drag the slider (or press **,** and **.**) to see the Crypt as it was at an earlier commit, in sepia, with the enemies recorded back then. Only you see the memory, and **H** or **Esc** brings you back.
@@ -188,17 +215,23 @@ The Demo Realm runs the **same simulation and the same event paths** as a real R
 |---|---|
 | WASD / arrows, or click | Move |
 | E | Interact with what's in front of you (doors, Portals, enemies, windows, people) |
-| T | Waystone Directory (fast travel) |
+| Tab | Realm Map (fast travel) |
+| Y / N | Answer a Join Card (or a Familiar's permission request) |
+| T | Guilds and people (search, Foyers, Alliances) |
 | B | Bounty Board and Roll the Dice |
 | F | Summon your Kiro Familiar (in a Crypt) |
 | Q, 1–4 | Emotes: 1 wave, 2 cheer, 3 dance, 4 high-five |
 | C | Your Adventurer Card |
 | K | The Almanac (**N** inside it: new event) |
 | H | History Replay (in a Crypt; **,** / **.** step through commits) |
-| V | Proximity voice: join, then mute and unmute |
+| V, or the **Room voice** switch under the clock | Room voice (everyone near you): On hears and speaks, Off neither; V also mutes |
+| E next to a teammate | Ask for a private one-on-one call |
 | Y / N | Allow or deny a Familiar's permission request |
 | Enter | Chat |
-| + / − or mouse wheel | Zoom |
+| Click | Walk there, or up to someone or something |
+| Drag your character | Walk it to where you let go |
+| Drag anywhere else, two-finger scroll, or mouse wheel | Look around (walking brings the view back; ◎ beside Settings too) |
+| Pinch, + / −, or the + / − buttons beside Settings | Zoom |
 | M | Mute music and sound |
 | Esc | Close a panel, or open Settings |
 
@@ -208,7 +241,7 @@ The Demo Realm runs the **same simulation and the same event paths** as a real R
 
 | Principle | How it's enforced |
 |---|---|
-| **No new permission system.** If you can't see a repo on GitHub, you can't enter its Crypt. | Every entry, Transition, search result, card, and board goes through `canEnter` in `packages/shared/src/access.ts`. Alliances, knocks, and Foyers never grant Crypt access (Property 9). |
+| **Two keys, and GitHub's is never skipped.** If you can't see a repo on GitHub, you can't enter its Crypt. | Every entry, Transition, search result, card, and board goes through `canEnter` in `packages/shared/src/access.ts`. Alliances, knocks, Foyers, projects, roles, and invites never grant Crypt access (Properties 9 and 22). |
 | **Fun, not surveillance.** | XP only from finished work, through a ledger with unique event keys (Property 5). Encounters, location sharing, busy status, and the leaderboard are opt-in. Positions and presence live only in memory; no location history or time online is ever stored. |
 | **Real state only.** Familiars and MCP never change enemies. | The `familiar` and MCP modules may not import the ghost, gremlin, lich, or spike reducers (`packages/server/test/familiarImports.test.ts`), and Property 6 checks it over random interleavings. Damage comes only from a real passing test run. |
 | **Read-only on GitHub.** | The App manifest asks for read permissions only (`packages/server/scripts/setup-github-app.ts`). The server never writes to GitHub. |
@@ -318,20 +351,24 @@ flowchart LR
 
 ### The Sprite Forge
 
-There are no image files in this repo. About 5,500 lines of TypeScript in `packages/client/src/forge` draw every floor tile, wall, prop, character, monster, icon, and UI frame at start-up: a pixel buffer, an isometric box and cylinder rasterizer, material shaders that texture each pixel from world coordinates, wall decals, layered chibi characters with hats and poses, monsters (Ghost, Gremlin, Merge Lich, the Kiro Familiar, forest Creatures, the witch, bats), nine-slice UI frames, and an ink-outline pass. Noise comes from integer hashes, so the art is deterministic and can react to state (lit or unlit pumpkins, an open or sealed Vault). The renderer adds a multiply lightmap for candles, torches, and hearths, then scales by whole numbers so pixels stay crisp. See `design/art-direction.md` for the visual rules.
+There are no image files in this repo. About 7,000 lines of TypeScript in `packages/client/src/forge` draw every floor tile, wall, prop, character, monster, icon, and UI frame at start-up: a pixel buffer, an isometric box and cylinder rasterizer, material shaders that texture each pixel from world coordinates, wall decals, layered chibi characters with hats and poses, monsters (Ghost, Gremlin, Merge Lich, the Headless Horseman, the Mummy, the Banshee, the Kiro Familiar, forest Creatures, the witch, bats), nine-slice UI frames, and an ink-outline pass. Noise comes from integer hashes, so the art is deterministic and can react to state (lit or unlit pumpkins, an open or sealed Vault). The renderer adds a multiply lightmap for candles, torches, and hearths, then scales by whole numbers so pixels stay crisp. See `design/art-direction.md` for the visual rules.
 
 ### Repository layout
 
 ```
 .kiro/
-  specs/repo-realm/      requirements (36), design (16 properties), tasks
-  steering/              product, tech, and architecture rules
+  specs/repo-realm/      v1: requirements (1–36), design (16 properties), tasks
+  specs/realm-v2/        v2: requirements (37–53), design (Properties 17–22), tasks
+  agents/                ghost-hunter, lich-raider, realm-oracle
+  steering/              product, tech, architecture, and workflow rules
   hooks/                 rr test and rr lint on save (shell commands)
   settings/mcp.json      the reporealm MCP server for this workspace
 .github/workflows/       ci.yml, familiar.yml (headless Familiar), keepalive.yml
+CLAUDE.md                rules for Claude Code (v2); progress/PROGRESS.md is its status board
 design/                  tokens.css and art-direction.md
 assets/                  audio/music/ and LICENSES.md
-docs/                    screenshots/, devpost.md, kiro.md
+powers/reporealm/        the RepoRealm Kiro Power
+docs/                    screenshots/, devpost.md, kiro.md, testing-guide.md, crew/, proposals/
 scripts/                 dev-db.sh, screenshots.mjs, trim-mp3.mjs
 packages/
   shared/src/            types, schemas, protocol, config, access, calendar, diff;
@@ -346,6 +383,8 @@ packages/
 ---
 
 ## 🕯️ Run it locally
+
+**To use RepoRealm for your company, you don't run anything:** deploy it once from web dashboards with [docs/deploy.md](docs/deploy.md) (Vercel, Render, Neon, and a GitHub App made from the server's `/setup` page), then everyone just opens the link. This section is for working on RepoRealm itself.
 
 You need Node 20+ and pnpm (`corepack enable pnpm`).
 
@@ -378,13 +417,16 @@ The example `.env` sets `GITHUB_FIXTURE=1`, so **Sign in with GitHub** signs you
 |---|---|
 | **Real GitHub** | Remove `GITHUB_FIXTURE=1`, run `pnpm --filter @reporealm/server setup:github-app [--org <org>]` (it creates a read-only App from a manifest and writes its keys to `.env`), install the App on an organization, then run `pnpm --filter @reporealm/server webhooks` to forward webhooks from smee.io. |
 | **Google Calendar in the Almanac** | Create a Google OAuth client (Web) with the Calendar API enabled and `http://localhost:5173` as an authorised origin, then set `VITE_GOOGLE_CLIENT_ID` in `packages/client/.env.local` (see `packages/client/.env.example`). Without it, the Almanac shows the demo calendar. |
+| **Sign in with Google** | Create a Google OAuth client (Web) with `<SERVER_URL>/auth/google/callback` as a redirect URI and set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `packages/server/.env`. Or set `GOOGLE_FIXTURE=1` to sign in as a pretend Google account, Rosa Vale (`rosa@hollowmere.test`); add that email (or `@hollowmere.test`) in the Portal first, or she is turned away. |
 | **Voice across networks** | Public STUN works on most home networks. For a TURN relay, set `TURN_URLS` and `TURN_SECRET` in `packages/server/.env`. |
 
 ---
 
-## 🔮 The `rr` CLI, Kiro, and MCP
+## 🔮 Kiro, MCP, and the optional `rr` CLI
 
-In this repo, run the CLI with `pnpm rr <command>`. In another repository, use `node <path-to-RepoRealm>/packages/cli/bin/rr.mjs <command>`. Add `--server <url>` to point it at another server (default: your saved login, `RR_SERVER_URL`, or http://localhost:8787).
+**Web only (the default).** RepoRealm is a website: deploy it once ([docs/deploy.md](docs/deploy.md)), and people only open the link and sign in. Ghosts come from the repository's own GitHub Actions checks on the main branch, so nobody runs tests for RepoRealm. Kiro CLI is the one thing on a computer: **Portal → Me → Connect Kiro** makes a key and the config for `~/.kiro/settings/mcp.json`, and Kiro reaches the Server's `POST /mcp` (MCP over Streamable HTTP) directly. When Kiro reads a Crypt, your Familiar appears there and shows its progress; after 10 quiet minutes it goes home.
+
+**The `rr` CLI is optional**, for developers who want more: Ghosts from local test runs, lint spike traps, live terminal streams, and a Familiar whose actions you approve in the world. In this repo, run it with `pnpm rr <command>`. In another repository, use `node <path-to-RepoRealm>/packages/cli/bin/rr.mjs <command>`. Add `--server <url>` to point it at another server (default: your saved login, `RR_SERVER_URL`, or http://localhost:8787).
 
 | Command | What it does |
 |---|---|
@@ -392,6 +434,7 @@ In this repo, run the CLI with `pnpm rr <command>`. In another repository, use `
 | `rr logout` | Revokes this machine's token and forgets it |
 | `rr test [files…] [--changed <file>] [--ci] [--quiet]` | Runs Vitest and reports the results. Failing tests rise as Ghosts; with `--ci` it reads the PR number and head SHA from GitHub Actions and feeds the Merge Lich |
 | `rr lint [files…] [--linter eslint\|oxlint] [--quiet]` | Runs ESLint or oxlint and reports error counts as spike traps |
+| `rr note "<text>" [--status working\|blocked\|done]` | Your Familiar says one short line in the world (80 characters, scrubbed); `--quiet` for agent hooks |
 | `rr stream [--title <t>] -- <command…>` | Runs a command and shares its live, redacted output with your Room |
 | `rr familiar [--agent <command>]` | Brings your Kiro agent into the world as a Familiar (runs `kiro-cli acp` here) |
 | `rr familiar --headless …` | One target, one agent turn, then the target's tests (for CI) |
@@ -400,6 +443,7 @@ In this repo, run the CLI with `pnpm rr <command>`. In another repository, use `
 pnpm rr login                                     # approve the code in the browser
 pnpm rr test                                      # failing tests rise as Ghosts in your repo's Crypt
 pnpm rr lint                                      # lint errors become spike traps
+pnpm rr note "Tests are green" --status done      # your Familiar says it in the world
 pnpm rr stream -- pnpm build                      # everything after -- runs without a shell
 pnpm rr stream --title "nightly build" -- pnpm test --run
 pnpm rr stream -- sh -c "pnpm build && pnpm test" # a whole command line needs a shell
@@ -425,6 +469,8 @@ They stay silent until you run `pnpm rr login`. After that, if Kiro breaks a tes
 3. Press **F** in the Crypt (or **Summon Familiar** on a Ghost, Gremlin, or Merge Lich card). Kiro gets a prompt built from the target and starts working: reading shows as studying scrolls, edits as attacks, shell commands as spells.
 4. When Kiro needs permission, the Familiar raises its hand. Press **Y** or **N** in the world, or answer in the terminal. No answer in 2 minutes means no.
 
+Custom agents: if Kiro offers the workspace's `ghost-hunter` or `lich-raider` agent (`.kiro/agents/`) as a session mode, as the CLI's V3 engine can, a summon onto a Ghost or a Merge Lich switches to it; otherwise the summon runs as usual. On the V2 engine, start one yourself: `pnpm rr familiar --agent "kiro-cli acp --agent ghost-hunter"`.
+
 Only a summary (action kind, file path, a title of 80 characters or fewer, status) leaves your machine; your local path never does. To rehearse without Kiro, use the fake ACP agent:
 
 ```bash
@@ -437,12 +483,17 @@ pnpm rr familiar --agent "node node_modules/tsx/dist/cli.mjs packages/cli/src/ac
 
 | Tool | What it does |
 |---|---|
-| `get_dungeon_state { repo? }` | Rooms, Ghosts, Gremlins, Merge Liches, spike traps, and open Forest items of a repo you can read |
+| `get_dungeon_state { repo? }` | Rooms, Ghosts, Gremlins, Merge Liches, spike traps, creatures, open Forest items, and the last 24 hours in counts, of a repo you can read |
 | `dispatch_agent_to_room { room }` | Walks your Familiar to a Room of its Crypt |
 | `report_progress { message, status? }` | A chat line and a speech bubble above the Familiar |
+| `post_notice { guild, text }` | Pins a note (500 characters) to the notice board of one of your Guilds; 10 an hour |
 | `apply_commit_damage { repo, commitSha }` | Claims a commit for you, so when a PR test run for that SHA damages the Lich, the XP goes to you |
 
 None of the tools can hurt an enemy. Only a real test run does.
+
+### The RepoRealm Power
+
+`powers/reporealm/` is a Kiro Power: the MCP server, two skills (hunting Ghosts, fighting the Merge Lich), and the world's rules. In Kiro's **Powers** panel choose **Add Custom Power**, then **Import power from a folder** and pick `powers/reporealm` in your checkout, or **Import power from a repository URL**. Its MCP path is relative to this repository; in another repository, make the path in `mcp.json` absolute.
 
 ### Headless Familiar in CI
 
@@ -467,7 +518,7 @@ pnpm lint         # oxlint
 pnpm build
 ```
 
-The suite has **643 tests in 60 files**. Without `TEST_DATABASE_URL`, the database tests are skipped. CI (`.github/workflows/ci.yml`) runs typecheck, lint, tests against a Postgres 18 service, build, and the Playwright smoke test on every push and PR. `.github/workflows/keepalive.yml` pings the deployed server so it doesn't fall asleep (off until the `SERVER_URL` repository variable is set).
+The suite has **908 tests in 98 files**. Without `TEST_DATABASE_URL`, 100 of them (15 files) are skipped and the other 808 run. CI (`.github/workflows/ci.yml`) runs typecheck, lint, tests against a Postgres 18 service, build, and the Playwright smoke test on every push and PR. `.github/workflows/keepalive.yml` pings the deployed server so it doesn't fall asleep (off until the `SERVER_URL` repository variable is set).
 
 The design (`.kiro/specs/repo-realm/design.md`) names 16 correctness properties. Each one is a fast-check property test with at least 100 random runs (300 for Properties 1, 2, and 9).
 
@@ -492,17 +543,19 @@ The design (`.kiro/specs/repo-realm/design.md`) names 16 correctness properties.
 
 (Test paths are under `packages/`.)
 
+v2 (`.kiro/specs/realm-v2/design.md`) adds Properties 17–22, also fast-check tests (`packages/shared/test/*.property.test.ts`): the Realm Map, Join and Meet, creatures, the Town Crier, Keepers, and the two keys.
+
 ---
 
 ## 🤖 Built with Kiro
 
-RepoRealm was built spec-first in Kiro. `.kiro/specs/repo-realm/` holds 36 requirements, a design with the 16 properties above, and a task plan in six layers. `.kiro/steering/` gives every session the product, the stack, and 14 architecture rules, and the important rules have tests that enforce them. Kiro's own hooks report its test and lint runs into the world, and Kiro shows up in the world as a Familiar over ACP with the RepoRealm MCP tools. The full story is in [docs/kiro.md](docs/kiro.md), and the Devpost draft is in [docs/devpost.md](docs/devpost.md).
+The first version was built spec-first in Kiro. `.kiro/specs/repo-realm/` holds 36 requirements, a design with the 16 properties above, and a task plan in six layers. `.kiro/steering/` gives every session the product, the stack, and 14 architecture rules, and the important rules have tests that enforce them. Kiro's own hooks report its test and lint runs into the world, and Kiro shows up in the world as a Familiar over ACP with the RepoRealm MCP tools. Version 2 (the Realm Map, Join Cards, Keepers, creatures, the Town Crier) was built with Claude Code from a spec in the same format, `.kiro/specs/realm-v2/`, including its property tests and the custom agents, Power, and hooks made for Kiro. Who built what, and what hasn't been seen in real Kiro yet, is in [docs/kiro.md](docs/kiro.md), and the Devpost draft is in [docs/devpost.md](docs/devpost.md).
 
 ---
 
 ## 🧭 Status and roadmap
 
-**Built and tested locally** against the fixture GitHub org and a local Postgres: the diorama client and Sprite Forge, the multiplayer server and `RealmSim`, GitHub sign-in and sync, Ghosts, Gremlins, the Merge Lich, spike traps, XP, the social layer, Familiars over ACP (interactive and headless), the MCP server, Terminal Streams, Diff View, History Replay, War Rooms, loot, the leaderboard, voice, music, and the Almanac.
+**Built and tested locally** against the fixture GitHub org and a local Postgres: the diorama client and Sprite Forge, the multiplayer server and `RealmSim`, GitHub sign-in and sync, Ghosts, Gremlins, the Merge Lich, spike traps, XP, the social layer, Familiars over ACP (interactive and headless), the MCP server, Terminal Streams, Diff View, History Replay, War Rooms, loot, the leaderboard, voice, music, and the Almanac. From v2, checked in the offline Demo Realm and by unit tests (its database tests haven't run yet): the Realm Map, Join Cards and Meets, Keepers, the Headless Horseman, Mummy, and Banshee, Spookiness, the Town Crier, and companies with projects, teams, and invites.
 
 **Still to do** (Layer 6 in `.kiro/specs/repo-realm/tasks.md`):
 
@@ -512,6 +565,9 @@ RepoRealm was built spec-first in Kiro. `.kiro/specs/repo-realm/` holds 36 requi
 - [ ] A TURN relay for voice across networks
 - [ ] Deploy: Vercel (client), Render (server), Neon (database), plus the guest link and production setup in this README
 - [ ] The demo video (under 3 minutes) and the final Devpost submission
+- [ ] v2: run its four migrations and the database tests ([docs/testing-guide.md](docs/testing-guide.md)); try the agents, Power, hooks, and Crew job in real Kiro
+
+**Later, not in this entry:** a shared Hall per project, turning a synced GitHub team into a RepoRealm one, several GitHub organizations in one company, and sign-in for people without GitHub ([proposal](docs/proposals/company-hierarchy.md)).
 
 ---
 

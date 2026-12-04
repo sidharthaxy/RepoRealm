@@ -1,16 +1,23 @@
-import type { Appearance, AreaLayout, DayPhase, Prop } from "@reporealm/shared";
+import type { Appearance, AreaLayout, DayPhase, KeeperInfo, PortalHealth, Prop } from "@reporealm/shared";
 import { daylightAt, hashString, JACK_VARIANTS, lightIsBurning, skyAlphas } from "@reporealm/shared";
 import type { SkyKind } from "../forge/decals.ts";
-import { Application, ColorMatrixFilter, Container, Graphics, Rectangle, RenderTexture, Sprite, Texture } from "pixi.js";
+import { Application, ColorMatrixFilter, Container, Graphics, Rectangle, RenderTexture, Sprite, Texture, TilingSprite } from "pixi.js";
+import { surroundTile } from "../forge/surroundings.ts";
 import { bakeBackdrop, BAKED_PROPS, wallBlock } from "../forge/ground.ts";
 import { Forge, fogTexture, lightTexture, propArt, toTexture, type SpriteArt } from "../forge/index.ts";
 import { HH, HW, isoX, isoY } from "../forge/iso.ts";
+import { boardAt } from "./boards.ts";
 import { P } from "../forge/palette.ts";
 import { hex } from "../forge/color.ts";
-import { ambientFor, AMBIENT, blendColor, FLAME_KINDS, forestVoid, hasDaylight, layoutLights, WINDOW_LIGHT, type LightDef, type PhaseColors } from "./lights.ts";
+import { ambientFor, AMBIENT, blendColor, FLAME_KINDS, forestVoid, hasDaylight, layoutLights, PORTAL_GLOW, WINDOW_LIGHT, type LightDef, type PhaseColors } from "./lights.ts";
+import { batsIn, floorFog, shaftsOf } from "./ambience.ts";
+import { spookScale, type Spookiness } from "../store/prefs.ts";
 import type { Entity, FxEvent, WorldState } from "./model.ts";
 import { lookFor, POSE_FRAMES, type Look } from "../forge/characters.ts";
 import type { FamiliarPose } from "../forge/monsters.ts";
+
+/** How far the view may be pushed from the player, in world pixels (about 12 tiles). */
+const PAN_LIMIT = 400;
 
 const NATIVE_W = 480;
 const NATIVE_H = 270;
@@ -40,6 +47,8 @@ interface EntityView {
   voice?: Sprite;
   voiceKind?: string;
   ring?: Sprite;
+  /** Your character is being dragged: a green ring at its feet. */
+  grab?: Sprite;
   seed: number;
   /** The frame this view was last drawn in (views not drawn this frame are removed). */
   stamp: number;
@@ -53,6 +62,9 @@ const byDepth = (a: Tag, b: Tag) => b.wy! - a.wy!;
 /** Clear colour of the scene pass outside the forest. */
 const SCENE_CLEAR: [number, number, number, number] = [0.043, 0.039, 0.063, 1];
 const LIGHT_CLEAR: [number, number, number, number] = [0, 0, 0, 1];
+/** A colour moved part of the way to white. */
+const towardWhite = (c: number, k: number): number => [16, 8, 0].reduce((out, sh) => out | (Math.round(((c >> sh) & 255) + (255 - ((c >> sh) & 255)) * k) << sh), 0);
+const SURROUND_CLEAR: [number, number, number, number] = [0, 0, 0, 0];
 
 interface Particle {
   s: Sprite;
@@ -101,6 +113,10 @@ export class IsoRenderer {
   private lightRT!: RenderTexture;
   private view = new Container();
   private sceneSprite!: Sprite;
+  private surroundRT!: RenderTexture;
+  private surroundSprite!: Sprite;
+  /** The world's shape, erased from the ground so the ground shows only around it. */
+  private groundHole!: Sprite;
   private lightSprite!: Sprite;
   private glowLayer = new Container();
   private fogLayer = new Container();
@@ -108,6 +124,13 @@ export class IsoRenderer {
 
   private world = new Container();
   private backdrop = new Container();
+  /** The ground around the Area (Requirement 54), tiled under everything and moving with the world. */
+  private surround: TilingSprite | null = null;
+  /** A Crypt's lava, glowing on its own. */
+  private lavaGlow: TilingSprite | null = null;
+  private surroundLayer = new Container();
+  /** Ground tiles by theme, made once. */
+  private surroundTex = new Map<string, { ground: Texture; lava: Texture | null }>();
   private backFx = new Container();
   private objects = new Container();
   private lightLayer = new Container();
@@ -125,8 +148,9 @@ export class IsoRenderer {
   private lightSprites: Sprite[] = [];
   private glowSprites: Sprite[] = [];
   private flames: FlameView[] = [];
-  private overlays: { s: Sprite; frames: Texture[]; fps: number; sky?: SkyKind }[] = [];
-  private staticLabels: { s: Sprite; x: number; y: number; near?: { x: number; y: number; r: number } }[] = [];
+  private shafts: Sprite[] = [];
+  private overlays: { s: Sprite; frames: Texture[]; fps: number; sky?: SkyKind; portal?: { place: string; frames: (h: PortalHealth) => Texture[] } }[] = [];
+  private staticLabels: { s: Sprite; x: number; y: number; near?: { x: number; y: number; r: number }; board?: boolean; zone?: string }[] = [];
   private fog: { s: Sprite; x: number; y: number; room?: string; drift: number; base: number }[] = [];
   private entities = new Map<string, EntityView>();
   private particles: Particle[] = [];
@@ -147,7 +171,18 @@ export class IsoRenderer {
   camX = 0;
   camY = 0;
   private camInit = false;
-  reducedEffects = false;
+  /** Spookiness (Requirement 45.3). */
+  spookiness: Spookiness = "normal";
+
+  /** No ambience at all: Low. */
+  get reducedEffects(): boolean {
+    return this.spookiness === "low";
+  }
+
+  /** 0 draws no ambience, 1 the usual, more at Max. */
+  get spook(): number {
+    return spookScale(this.spookiness);
+  }
   /** The click-to-walk marker (in the glow layer, so it reads on dark floors). */
   private walkMarkerSprite: Sprite | null = null;
   showNames = true;
@@ -206,14 +241,66 @@ export class IsoRenderer {
 
     this.sceneRT = RenderTexture.create({ width: NATIVE_W + 2, height: NATIVE_H + 2, scaleMode: "nearest" });
     this.lightRT = RenderTexture.create({ width: NATIVE_W + 2, height: NATIVE_H + 2, scaleMode: "nearest" });
+    this.surroundRT = RenderTexture.create({ width: NATIVE_W + 2, height: NATIVE_H + 2, scaleMode: "nearest" });
+    // These are resized on every zoom and window change. A sprite only notices its texture
+    // changing size when the texture is dynamic: without it, the old size stayed, the scene was
+    // squeezed and cut at the right and bottom, black showed past the ground, and the name boards
+    // (drawn apart) no longer lined up with their doors.
+    for (const rt of [this.sceneRT, this.lightRT, this.surroundRT]) rt.dynamic = true;
+    this.surroundSprite = new Sprite(this.surroundRT);
     this.sceneSprite = new Sprite(this.sceneRT);
     this.lightSprite = new Sprite(this.lightRT);
     this.lightSprite.blendMode = "multiply";
+    // Lights darken the rooms, not the ground around them. The ground is laid over the lit scene
+    // with a hole where the world drew (`groundHole` erases it), so the lights multiply as they
+    // always did. A mask on the light layer did this before and dimmed every room: a masked
+    // sprite loses its multiply blend.
+    this.groundHole = new Sprite(this.sceneRT);
+    this.groundHole.blendMode = "erase";
     this.glowLayer.blendMode = "add";
-    this.view.addChild(this.sceneSprite, this.lightSprite, this.glowLayer, this.fogLayer, this.flyLayer, this.labelLayer);
+    this.view.addChild(this.sceneSprite, this.lightSprite, this.surroundSprite, this.glowLayer, this.fogLayer, this.flyLayer, this.labelLayer);
     this.app.stage.addChild(this.view);
     this.resize();
     window.addEventListener("resize", () => this.resize());
+    // The window isn't the only thing that resizes the world (a side pane, the browser's own zoom):
+    // without this the canvas kept its old size and the page's black showed at the right and bottom.
+    this.resizeObserver = new ResizeObserver(() => {
+      this.app.resize();
+      this.resize();
+    });
+    this.resizeObserver.observe(this.host);
+  }
+
+  private resizeObserver: ResizeObserver | null = null;
+
+  /* ---------------- Looking around (Requirement 61) ---------------- */
+
+  /** How far the view is pushed from the player, in world pixels. */
+  private panX = 0;
+  private panY = 0;
+  /** A drag is in progress: the view stays where the hand puts it. */
+  dragging = false;
+  /** Your character is picked up and being dragged (Requirement 61.5). */
+  selfGrabbed = false;
+  private lastSelf: { x: number; y: number } | null = null;
+
+  /** Move the view by a screen distance (a drag or a two-finger scroll). */
+  panBy(dxScreen: number, dyScreen: number): void {
+    const z = this.zoom;
+    const lim = PAN_LIMIT;
+    this.panX = Math.max(-lim, Math.min(lim, this.panX - dxScreen / z));
+    this.panY = Math.max(-lim, Math.min(lim, this.panY - dyScreen / z));
+  }
+
+  /** Back to the player. */
+  recenter(): void {
+    this.panX = 0;
+    this.panY = 0;
+  }
+
+  /** Whether the view has been moved away from the player. */
+  get panned(): boolean {
+    return Math.abs(this.panX) > 1 || Math.abs(this.panY) > 1;
   }
 
   private resize(): void {
@@ -225,6 +312,7 @@ export class IsoRenderer {
     this.viewW = Math.ceil(w / zoom) + 1;
     this.viewH = Math.ceil(h / zoom) + 1;
     this.sceneRT.resize(this.viewW + 2, this.viewH + 2);
+    this.surroundRT.resize(this.viewW + 2, this.viewH + 2);
     this.lightRT.resize(this.viewW + 2, this.viewH + 2);
     this.view.scale.set(zoom);
   }
@@ -263,6 +351,8 @@ export class IsoRenderer {
     this.vaultViews = [];
     this.chestViews.clear();
     this.camInit = false;
+    this.recenter();
+    this.lastSelf = null;
   }
 
   private buildArea(state: WorldState): void {
@@ -273,6 +363,20 @@ export class IsoRenderer {
     this.vaultOpen = state.vaultOpen;
     this.daylit = hasDaylight(layout);
     this.sun = this.daylit ? daylightAt(state.hour).sun : 0;
+
+    // The ground around it.
+    let tiles = this.surroundTex.get(layout.theme);
+    if (!tiles) {
+      const t = surroundTile(layout.theme);
+      tiles = { ground: toTexture(t.ground), lava: t.lava ? toTexture(t.lava) : null };
+      this.surroundTex.set(layout.theme, tiles);
+    }
+    this.surroundLayer.removeChildren().forEach((c) => c.destroy());
+    this.surround = new TilingSprite({ texture: tiles.ground, width: this.viewW + 2, height: this.viewH + 2 });
+    // The lava breathes on top of the ground, under the world, so it never shows through a floor.
+    this.lavaGlow = tiles.lava ? new TilingSprite({ texture: tiles.lava, width: this.viewW + 2, height: this.viewH + 2 }) : null;
+    if (this.lavaGlow) this.lavaGlow.blendMode = "add";
+    this.surroundLayer.addChild(this.surround, ...(this.lavaGlow ? [this.lavaGlow] : []));
 
     // Backdrop.
     const bd = bakeBackdrop(layout);
@@ -285,8 +389,21 @@ export class IsoRenderer {
       s.position.set(o.x - bd.ox, o.y - bd.oy);
       if (o.sky) s.alpha = 0;
       this.backFx.addChild(s);
-      this.overlays.push({ s, frames, fps: o.fps, sky: o.sky });
+      // A Portal's swirl in its health's colour, drawn the first time it is needed.
+      const byHealth: Partial<Record<PortalHealth, Texture[]>> = {};
+      const portal = o.portal && { place: o.portal.place, frames: (h: PortalHealth) => (byHealth[h] ??= o.portal!.recolor(`#${PORTAL_GLOW[h].toString(16).padStart(6, "0")}`).map((f) => toTexture(f))) };
+      this.overlays.push({ s, frames, fps: o.fps, sky: o.sky, ...(portal ? { portal } : {}) });
     }
+    // Moonlight through the windows.
+    this.shafts = shaftsOf(layout).map((m) => {
+      const art = this.forge.moonShaft(m.z, m.side === "i0");
+      const s = new Sprite(art.tex);
+      const [i, j] = m.side === "j0" ? [m.at, 0] : [0, m.at];
+      s.position.set(Math.round(isoX(i, j) - art.ax), Math.round(isoY(i, j) - art.ay));
+      s.alpha = 0;
+      this.backFx.addChild(s);
+      return s;
+    });
 
     // Free-standing wall blocks (crypt).
     for (let j = 0; j < layout.h; j++)
@@ -338,23 +455,26 @@ export class IsoRenderer {
       }
     }
 
-    // Static world labels: topic signs, Room signs, portals, doors.
+    // Static world labels: topic signs and Room signs (as you come near), signposts at doors, Portals, and exits (always).
     for (const p of layout.props) {
       if (p.kind === "sign" && p.label) {
         const [x, y] = p.facing ? [isoX(p.i + 0.5, p.j + 1), isoY(p.i + 0.5, p.j + 1, 32)] : [isoX(p.i + 0.5, p.j + 0.5), isoY(p.i + 0.5, p.j + 0.5, 30)];
-        this.addStaticLabel(p.label, x, y, p.facing ? hex("#ffd870") : P.glint, { x: p.i + 0.5, y: p.j + 0.5, r: p.facing ? 7 : 3.5 });
+        if (p.signpost) {
+          // The name on a board above its door or Portal, where neighbouring names can't run into each other.
+          const zone = layout.zones.find((z) => z.id === p.signpost);
+          const board = zone ? boardAt(zone) : { x, y: y - 6 };
+          this.addBoard(p.label, board.x, board.y, zone?.target ? zone.id : undefined);
+          // What waits inside this Portal's Crypt (Requirement 55.2).
+          const inside = state.portalHaunts?.[layout.zones.find((z) => z.id === p.signpost)?.target?.id ?? ""];
+          // Shown as you come near, so neighbouring Portals don't talk over each other.
+          if (inside) this.addStaticLabel(inside, x, y - 10, hex("#ffb444"), { x: p.i + 0.5, y: p.j + 0.5, r: 4 });
+          // Its Keeper's name, as you come near (Requirement 50.3).
+          const keeper = state.keepers[layout.zones.find((z) => z.id === p.signpost)?.target?.id ?? ""];
+          if (keeper) this.addKeeper(keeper, x, y + 11, { x: p.i + 0.5, y: p.j + 0.5, r: 4.5 }, 34);
+        } else if (p.plaque) this.addKeeper(state.keepers[layout.id.slice(6)], x, y, { x: p.i + 0.5, y: p.j + 0.5, r: 5 }, 12);
+        else this.addStaticLabel(p.label, x, y, p.facing ? hex("#ffd870") : P.glint, { x: p.i + 0.5, y: p.j + 0.5, r: p.facing ? 7 : 3.5 });
       }
-      if (p.kind === "archway" && p.label) this.addStaticLabel(p.label, isoX(p.i + 1, p.j + 1), isoY(p.i + 1, p.j + 1, 40), hex("#ffd870"), { x: p.i + 1, y: p.j + 1, r: 7 });
     }
-    for (const wall of layout.backWalls)
-      for (const d of wall.decor) {
-        if (!d.label) continue;
-        const mid = d.at + d.width / 2;
-        const [wi, wj] = wall.side === "j0" ? [mid, 0] : [0, mid];
-        // Door and portal names fade in as you approach, so they never crowd the HUD.
-        const nearPt = wall.side === "j0" ? { x: mid, y: 1.5, r: 7 } : { x: 1.5, y: mid, r: 7 };
-        this.addStaticLabel(d.label, isoX(wi, wj), isoY(wi, wj, d.z1 + 6), d.kind === "portal" ? hex("#9ad8ff") : hex("#ffd870"), nearPt);
-      }
 
     // Fog.
     const fogCount = layout.theme === "forest" ? 26 : layout.theme === "crypt" ? 0 : 0;
@@ -363,6 +483,7 @@ export class IsoRenderer {
       const j = (hashString(`${layout.id}:fog2:${k}`) % 1000) / 1000;
       this.addFog(isoX(i * layout.w, j * layout.h), isoY(i * layout.w, j * layout.h, 4), 0.16, undefined, k);
     }
+    floorFog(layout).forEach((f, k) => this.addFog(isoX(f.x, f.y), isoY(f.x, f.y, 3), 0.2, undefined, k));
     for (const r of layout.rooms) {
       for (let k = 0; k < 5; k++) {
         const h1 = (hashString(`${r.id}:f${k}`) % 1000) / 1000;
@@ -389,6 +510,61 @@ export class IsoRenderer {
     s.anchor.set(0.5, 1);
     this.labelLayer.addChild(s);
     this.staticLabels.push({ s, x, y, near });
+  }
+
+  /** A name board, always shown and always readable. */
+  private addBoard(text: string, x: number, y: number, zone?: string): void {
+    const s = new Sprite(this.forge.board(text).tex);
+    s.anchor.set(0.5, 0.5);
+    this.labelLayer.addChild(s);
+    this.staticLabels.push({ s, x, y, board: true, ...(zone ? { zone } : {}) });
+  }
+
+  /** The door or Portal whose name board is under a pointer position, if any (Requirement 59.4). */
+  pickBoard(cx: number, cy: number): string | null {
+    const zoom = this.zoom;
+    const nx = (cx - this.view.x) / zoom;
+    const ny = (cy - this.view.y) / zoom;
+    for (const l of this.staticLabels) {
+      if (!l.zone || !l.s.visible) continue;
+      const { width: w, height: h } = l.s.texture;
+      if (Math.abs(nx - l.s.x) <= w / 2 + 1 && Math.abs(ny - l.s.y) <= h / 2 + 1) return l.zone;
+    }
+    return null;
+  }
+
+  /** The name board nearest the middle of the screen, in canvas pixels (the tour points at it). */
+  nearestBoardRect(): { x: number; y: number; w: number; h: number } | null {
+    const zoom = this.zoom;
+    const cx = this.app.canvas.clientWidth / 2;
+    const cy = this.app.canvas.clientHeight / 2;
+    let best: { x: number; y: number; w: number; h: number; d: number } | null = null;
+    for (const l of this.staticLabels) {
+      if (!l.zone || !l.s.visible) continue;
+      const w = l.s.texture.width * zoom;
+      const h = l.s.texture.height * zoom;
+      const x = this.view.x + l.s.x * zoom - w / 2;
+      const y = this.view.y + l.s.y * zoom - h / 2;
+      const d = Math.hypot(x + w / 2 - cx, y + h / 2 - cy);
+      if (x < 0 || y < 0 || x + w > cx * 2 || y + h > cy * 2) continue;
+      if (!best || d < best.d) best = { x, y, w, h, d };
+    }
+    return best && { x: best.x, y: best.y, w: best.w, h: best.h };
+  }
+
+  /** Whether the pointer is over a name board (for the hand cursor). */
+  overBoard(cx: number, cy: number): boolean {
+    return this.pickBoard(cx, cy) !== null;
+  }
+
+  /** A Keeper's name, with their portrait `up` pixels above it. */
+  private addKeeper(keeper: KeeperInfo | undefined, x: number, y: number, near: { x: number; y: number; r: number }, up: number): void {
+    this.addStaticLabel(`Keeper: ${keeper?.name ?? "none yet"}`, x, y, P.glint, near);
+    if (!keeper) return;
+    const s = new Sprite(this.forge.keeperPortrait(keeper.id, lookFor(keeper.appearance)).tex);
+    s.anchor.set(0.5, 1);
+    this.labelLayer.addChild(s);
+    this.staticLabels.push({ s, x, y: y - up, near });
   }
 
   private propZ(p: Prop): number {
@@ -502,7 +678,7 @@ export class IsoRenderer {
     let v = this.entities.get(e.id);
     if (v) return v;
     const root = new Container();
-    const shadowW = e.kind === "lich" ? 30 : e.kind === "creature" && e.size === "L" ? 26 : e.kind === "spike" || e.kind === "chest" ? 0 : 14;
+    const shadowW = e.kind === "lich" || e.kind === "horseman" ? 30 : e.kind === "creature" && e.size === "L" ? 26 : e.kind === "spike" || e.kind === "chest" ? 0 : 14;
     const shadow = new Sprite(shadowW ? this.forge.shadow(shadowW).tex : Texture.EMPTY);
     shadow.alpha = 0.45;
     if (shadowW) shadow.position.set(-Math.floor(shadowW / 2), -Math.floor(shadowW * 0.21));
@@ -571,6 +747,19 @@ export class IsoRenderer {
               v.badge.pivot.set(arrowArt.ax, arrowArt.ay);
               this.labelLayer.addChild(v.badge);
             }
+            // Picked up to be dragged (Requirement 61.5): a pulsing green ring and a green glow.
+            const grabbed = this.selfGrabbed && e.id === state.selfId;
+            if (grabbed && !v.grab) {
+              v.grab = new Sprite(this.forge.grabRing(0).tex);
+              v.root.addChildAt(v.grab, 0);
+            }
+            if (v.grab) {
+              v.grab.visible = grabbed;
+              const g = this.forge.grabRing(Math.floor(t * 4));
+              v.grab.texture = g.tex;
+              v.grab.position.set(-g.ax, -g.ay);
+            }
+            v.body.tint = grabbed ? 0x7dff95 : 0xffffff;
             const marker = v.badge as Sprite & { wx?: number; wy?: number };
             marker.wx = px;
             marker.wy = py - 38 - (e.pose === "sit" ? -4 : 0) + Math.round(Math.sin(t * 4) * 1.5);
@@ -581,7 +770,7 @@ export class IsoRenderer {
           // Streaming a terminal: a small red LIVE tag on the other side of the head, pulsing gently.
           this.syncLive(v, !!e.live, px + 6, py - (e.pose === "sit" ? 18 : 22), t);
           // Proximity voice: a crossed-out microphone while muted or sealed, sound waves while speaking.
-          this.syncVoice(v, e.voice && (e.voice === "muted" || e.sealed) ? "muted" : e.voice && state.speaking?.has(e.id) ? "speaking" : undefined, px, py - (e.pose === "sit" ? 26 : 30));
+          this.syncVoice(v, e.call ? "private" : e.voice && (e.voice === "muted" || e.sealed) ? "muted" : e.voice && state.speaking?.has(e.id) ? "speaking" : undefined, px, py - (e.pose === "sit" ? 26 : 30));
           break;
         }
         case "ghost": {
@@ -630,6 +819,24 @@ export class IsoRenderer {
           labelColor = hex("#ffb444");
           labelZ = e.size === "L" ? 34 : 28;
           break;
+        case "horseman":
+          this.setBody(v, this.forge.haunt("horseman", Math.floor(t * 8) % 4, e.flip));
+          label = e.pulls.length > 1 ? `${e.pulls.length} PRs wait for review` : `PR #${e.pulls[0]?.pr ?? ""} waits for review`;
+          labelColor = hex("#ffb444");
+          labelZ = 62;
+          break;
+        case "mummy":
+          this.setBody(v, this.forge.haunt("mummy", Math.floor(t * 1.5 + v.seed) % 2, e.flip));
+          label = `PR #${e.pulls[0]?.pr ?? ""}: dependency update`;
+          labelColor = hex("#ece2c8");
+          break;
+        case "banshee":
+          this.setBody(v, this.forge.haunt("banshee", Math.floor(t * 5) % 4, e.flip), Math.sin(t * 1.8) * 2 - 6);
+          v.body.alpha = 0.92;
+          label = "main is red";
+          labelColor = hex("#9ccb52");
+          labelZ = 54;
+          break;
         case "chest": {
           let s = this.chestViews.get(e.id);
           const art = this.forge.prop(`chest:${e.opened}`, () => propArt({ id: e.id, kind: "chest", i: 0, j: 0 }, state.layout, { open: e.opened }));
@@ -672,7 +879,7 @@ export class IsoRenderer {
     }
   }
 
-  private syncVoice(v: EntityView, kind: "speaking" | "muted" | undefined, x: number, y: number): void {
+  private syncVoice(v: EntityView, kind: "speaking" | "muted" | "private" | undefined, x: number, y: number): void {
     if (!kind) {
       if (v.voice) v.voice.visible = false;
       return;
@@ -783,7 +990,7 @@ export class IsoRenderer {
 
   /** Particles glow (additive) by default; pass a normal-blend layer for smoke. */
   private spawnParticle(x: number, y: number, vx: number, vy: number, life: number, color: number, size = 1, opts: { layer?: Container; gravity?: number } = {}): void {
-    if (this.reducedEffects && this.particles.length > 40) return;
+    if (this.reducedEffects) return;
     if (this.particles.length > 260) return;
     // Spent particle sprites are kept for reuse rather than destroyed and made again.
     const s = this.particlePool.pop() ?? new Sprite(Texture.WHITE);
@@ -876,8 +1083,16 @@ export class IsoRenderer {
     // Camera follows the player with a little lag (a History_Replay has no player: its focus).
     const self = state.entities.get(state.selfId) ?? state.focus;
     if (self) {
-      const tx = isoX(self.x, self.y);
-      const ty = isoY(self.x, self.y) - 18;
+      // Walking brings the view back to the player; a drag holds it where it is.
+      const moved = this.lastSelf && Math.hypot(self.x - this.lastSelf.x, self.y - this.lastSelf.y) > 0.001;
+      this.lastSelf = { x: self.x, y: self.y };
+      if (moved && !this.dragging) {
+        const back = Math.exp(-dt * 4);
+        this.panX *= back;
+        this.panY *= back;
+      }
+      const tx = isoX(self.x, self.y) + this.panX;
+      const ty = isoY(self.x, self.y) - 18 + this.panY;
       if (!this.camInit) {
         this.camX = tx;
         this.camY = ty;
@@ -919,13 +1134,23 @@ export class IsoRenderer {
       }
     }
 
+    // Moonlight by night, brighter the spookier; none by day or at Low.
+    const moon = Math.min(1, (dl.weights.night + dl.weights.dusk * 0.4 + dl.weights.dawn * 0.3) * 0.75 * this.spook);
+    for (const s of this.shafts) {
+      s.alpha = moon;
+      s.visible = moon > 0.01;
+    }
     // Animated overlays; window glass crossfades through the sky keyframes.
     const skyA = skyAlphas(dl.weights);
     for (const o of this.overlays) {
       if (o.sky) {
         o.s.alpha = skyA[o.sky as Exclude<SkyKind, "night">] ?? 0;
         o.s.visible = o.s.alpha > 0.01;
-      } else o.s.texture = o.frames[Math.floor(t * o.fps) % o.frames.length]!;
+      } else {
+        const health = o.portal && state.portals[o.portal.place];
+        const frames = health ? o.portal!.frames(health) : o.frames;
+        o.s.texture = frames[Math.floor(t * o.fps) % frames.length]!;
+      }
     }
 
     // Room health drives fills, torches, and fog.
@@ -937,7 +1162,7 @@ export class IsoRenderer {
       let alpha = l.alpha;
       let radius = l.radius;
       let tint = l.color;
-      const flick = Math.sin(t * 9.1 + l.seed * 1.7) * 0.5 + Math.sin(t * 13.7 + l.seed) * 0.5;
+      const flick = (Math.sin(t * 9.1 + l.seed * 1.7) * 0.5 + Math.sin(t * 13.7 + l.seed) * 0.5) * this.spook;
       if (FLAME_KINDS.has(l.kind)) {
         alpha *= 0.9 + flick * 0.08;
         radius *= 0.97 + flick * 0.03;
@@ -949,6 +1174,12 @@ export class IsoRenderer {
             tint = 0xff5a20;
           } else alpha = 0;
         }
+      }
+      const health = l.portal !== undefined ? state.portals[l.portal] : undefined;
+      if (health) {
+        tint = PORTAL_GLOW[health];
+        alpha = 0.95;
+        radius *= 1.2;
       }
       if (l.kind === "magic" || l.kind === "portal") alpha *= 0.85 + Math.sin(t * 2 + l.seed) * 0.15;
       if (l.kind === "window") {
@@ -971,6 +1202,7 @@ export class IsoRenderer {
       if (gs.visible) {
         gs.position.set(Math.round(l.px + this.world.x), Math.round(l.py + this.world.y));
         gs.scale.set((radius * 0.7) / 128);
+        if (health) gs.tint = tint;
         gs.alpha = (l.glow ?? 0) * (0.85 + flick * 0.15) * (alpha / l.alpha);
       }
     }
@@ -1013,18 +1245,26 @@ export class IsoRenderer {
       if (e.kind === "ghost") this.dynLight(nDyn++, x + ox, y - 10 + oy, 40, 0x9ad8e8, 0.55);
       else if (e.kind === "familiar") this.dynLight(nDyn++, x + ox, y - 14 + oy, 56, 0x9046ff, 0.8);
       else if (e.kind === "lich") this.dynLight(nDyn++, x + ox, y - 30 + oy, 90, 0xb050e0, 0.7);
+      else if (e.kind === "horseman") this.dynLight(nDyn++, x + (e.flip ? -16 : 16) + ox, y - 48 + oy, 54, 0xff8a30, 0.75);
+      else if (e.kind === "banshee") this.dynLight(nDyn++, x + ox, y - 24 + oy, 60, 0x7ad4b0, 0.6);
       else if (e.kind === "creature" && e.size === "M") this.dynLight(nDyn++, x + ox, y - 10 + oy, 34, 0xff8a30, 0.6);
       // A Loot_Buff's golden aura, gently pulsing (Requirement 30.2).
       else if ((e.kind === "player" || e.kind === "npc") && e.buff === "loot" && (e.buffUntil ?? 0) > state.time) this.dynLight(nDyn++, x + ox, y - 14 + oy, 54, 0xffc840, 0.6 + Math.sin(t * 3) * 0.15);
       else if (e.kind === "player") this.dynLight(nDyn++, x + ox, y - 14 + oy, 46, 0xffe0b0, 0.28);
     }
+    if (state.wisp) this.dynLight(nDyn++, isoX(state.wisp.x, state.wisp.y) + ox, isoY(state.wisp.x, state.wisp.y) - 18 + oy, 58, 0x7ad4b0, 0.7);
     for (let k = nDyn; k < this.dynSprites.length; k++) this.dynSprites[k]!.visible = false;
 
     // Fog drift.
     for (const f of this.fog) {
       // Haunted Rooms fill with fog; the forest mist thins out in daylight.
-      const h = f.room !== undefined ? haunt.get(f.room) ?? 0 : 1 - this.sun * 0.75;
-      const target = this.reducedEffects ? 0 : f.base * h;
+      let h = f.room !== undefined ? haunt.get(f.room) ?? 0 : 1 - this.sun * 0.75;
+      if (f.room !== undefined) {
+        // A Banshee's green fog fills the whole Crypt while main is red.
+        h = Math.max(h, state.redMain ? 0.7 : 0.12);
+        f.s.tint = state.redMain ? 0x4ee07a : 0x9ad0a0;
+      }
+      const target = f.base * h * this.spook;
       f.s.alpha += (target - f.s.alpha) * Math.min(1, dt * 2);
       f.s.visible = f.s.alpha > 0.01;
       f.s.position.set(Math.round(f.x + Math.sin(t * 0.3 + f.drift) * 10 + this.world.x), Math.round(f.y + Math.cos(t * 0.23 + f.drift) * 4 + this.world.y));
@@ -1069,10 +1309,15 @@ export class IsoRenderer {
     }
     fl.length = live;
     this.drawWalkMarker(state, wx, wy);
+    this.drawWisp(state, wx, wy);
 
     // Labels follow the world offset.
+    const titleBand = (96 - this.view.y) / this.zoom;
     for (const l of this.staticLabels) {
-      l.s.position.set(Math.round(l.x + this.world.x), Math.round(l.y + this.world.y));
+      let y = l.y + this.world.y;
+      // A signpost's name (always shown) dips below the Area title instead of running through it.
+      if (!l.near && !l.board && y < titleBand && y > titleBand - 60) y = titleBand;
+      l.s.position.set(Math.round(l.x + this.world.x), Math.round(y));
       if (l.near) {
         const vis = !!self && Math.hypot(self.x - l.near.x, self.y - l.near.y) < l.near.r;
         l.s.alpha += ((vis ? 1 : 0) - l.s.alpha) * Math.min(1, dt * 6);
@@ -1091,11 +1336,57 @@ export class IsoRenderer {
     this.ambient.height = this.viewH + 2;
     this.ambient.tint = this.bloodMoon && layout.theme === "forest" ? 0x9a2a3a : ambientFor(layout.theme, this.daylit, dl.weights);
     const clearColor = layout.theme === "forest" ? forestVoid(dl.weights) : SCENE_CLEAR;
-    this.app.renderer.render({ container: this.world, target: this.sceneRT, clear: true, clearColor });
+    if (this.surround) {
+      // Drawn first, as the world moves, so the ground reads as going on past the room.
+      this.surround.width = this.viewW + 2;
+      this.surround.height = this.viewH + 2;
+      this.surround.tilePosition.set(Math.round(this.world.x), Math.round(this.world.y));
+    }
+    if (this.lavaGlow) {
+      this.lavaGlow.width = this.viewW + 2;
+      this.lavaGlow.height = this.viewH + 2;
+      this.lavaGlow.tilePosition.set(Math.round(this.world.x), Math.round(this.world.y));
+      // A slow breath; still at Low Spookiness.
+      this.lavaGlow.alpha = (0.3 + 0.25 * Math.sin(t * 0.9)) * this.spook;
+      this.lavaGlow.visible = this.lavaGlow.alpha > 0.01;
+    }
+    // The world on a clear background (outside it, the ground shows through).
+    this.app.renderer.render({ container: this.world, target: this.sceneRT, clear: true, clearColor: this.surround ? SURROUND_CLEAR : clearColor });
+    // The ground: its own soft light, half way between the Area's ambient and daylight, so it never
+    // goes black; with a hole where the world is, so it lies around the rooms and never over them.
+    this.surroundSprite.visible = !!this.surround;
+    if (this.surround) {
+      this.app.renderer.render({ container: this.surroundLayer, target: this.surroundRT, clear: true, clearColor: SURROUND_CLEAR });
+      this.app.renderer.render({ container: this.groundHole, target: this.surroundRT, clear: false });
+      // Lava rubble glows on its own: it stays close to the Crypt's dark, so it doesn't glare.
+      this.surroundSprite.tint = towardWhite(this.ambient.tint as number, layout.theme === "crypt" ? 0.12 : 0.45);
+    }
     this.app.renderer.render({ container: this.lightLayer, target: this.lightRT, clear: true, clearColor: LIGHT_CLEAR });
   }
 
   /** Where a mouse walk ends: it pops in, pulses while you walk, and fades once you arrive. */
+  private wispSprite: Sprite | null = null;
+
+  private drawWisp(state: WorldState, wx: number, wy: number): void {
+    const w = state.wisp;
+    let s = this.wispSprite;
+    if (!w) {
+      if (s) s.visible = false;
+      return;
+    }
+    if (!s) {
+      s = new Sprite();
+      this.glowLayer.addChild(s);
+      this.wispSprite = s;
+    }
+    const t = this.reducedEffects ? 0 : state.time;
+    const art = this.forge.wisp(Math.floor(t * 6) % 4);
+    s.texture = art.tex;
+    s.visible = true;
+    s.alpha = 0.95;
+    s.position.set(Math.round(isoX(w.x, w.y) - art.ax + wx + Math.sin(t * 2.3) * 2), Math.round(isoY(w.x, w.y) - art.ay + wy - 18 + Math.sin(t * 3.1) * 2));
+  }
+
   private drawWalkMarker(state: WorldState, wx: number, wy: number): void {
     const m = state.walkMarker;
     let s = this.walkMarkerSprite;
@@ -1148,7 +1439,7 @@ export class IsoRenderer {
     const kind = state.layout.kind;
     const night = w.night + w.dusk * 0.5 > 0.55;
     const showWitch = kind === "forest" && night && !this.reducedEffects;
-    const batCount = this.reducedEffects ? 0 : kind === "crypt" ? 3 : kind === "forest" && night ? 6 : 0;
+    const batCount = batsIn(kind, night, this.spookiness);
     if (this.flyers.length === 0) {
       // Her shadow on the ground sells the altitude; it lives in the scene so the lightmap dims it.
       const shadowArt = this.forge.shadow(18);

@@ -1,0 +1,12 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "familiar done",
+      "trigger": "Stop",
+      "description": "When Kiro stops, its Familiar says so in the world (Requirement 49.3). Silent until you run `pnpm rr login`.",
+      "action": { "type": "command", "command": "pnpm -s rr note \"Done\" --status done --quiet" },
+      "timeout": 30
+    }
+  ]
+}

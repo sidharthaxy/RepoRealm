@@ -13,7 +13,7 @@ import { createApp } from "../src/http/app.ts";
 import { iceServersFor, PUBLIC_STUN, TURN_TTL_SECONDS } from "../src/http/voice.ts";
 import type { RealmHost } from "../src/realms/RealmHost.ts";
 import { Realms } from "../src/realms/Realms.ts";
-import { Harness, type Client } from "./harness.ts";
+import { Harness, type Client, slow } from "./harness.ts";
 
 /**
  * Proximity voice on the Server (task 32, Requirement 25.2): `GET /api/voice/ice` gives
@@ -134,7 +134,7 @@ describe.skipIf(!DB_URL)("voice signalling relay (database)", () => {
     for (const c of [m, t, w]) c.act({ type: "voice", state: "on" });
     await m.until(() => peersOf(m).includes(idOf(t)), 3000, "Mira's peers");
     await t.until(() => peersOf(t).includes(idOf(m)), 3000, "Tobias's peers");
-  }, 30_000);
+  }, slow(30_000));
 
   afterAll(async () => {
     for (const s of extra) s.close();

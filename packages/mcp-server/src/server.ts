@@ -14,12 +14,12 @@ const TOOLS: Record<McpToolName, { title: string; description: string }> = {
   get_dungeon_state: {
     title: "Get dungeon state",
     description:
-      "Read the RepoRealm view of a repository: Rooms (folders) with their Ghosts (failing tests), Gremlins (open issues), spike traps (lint errors), and the Merge Lich if a pull request is failing. Use it to pick what to fix. `repo` is `owner/name`; it defaults to the repository your Familiar is bridged to.",
+      "Read the RepoRealm view of a repository: Rooms (folders) with their Ghosts (failing tests), Gremlins (open issues), spike traps (lint errors), and the Merge Lich if a pull request is failing. Use it to pick what to fix. `repo` is `owner/name` (the GitHub remote of the folder you work in). Call it first: it also brings your Familiar into that repository's Crypt so teammates see you working.",
   },
   dispatch_agent_to_room: {
     title: "Send the Familiar to a Room",
     description:
-      "Walk your Familiar to the Room for a folder (path relative to the repository root, `/` for the Lobby) so teammates can see where you are working. Needs `rr familiar` running and the Familiar in that repository's Crypt.",
+      "Walk your Familiar to the Room for a folder (path relative to the repository root, `/` for the Lobby) so teammates can see where you are working. Call get_dungeon_state for the repository first.",
   },
   report_progress: {
     title: "Report progress",
@@ -30,6 +30,11 @@ const TOOLS: Record<McpToolName, { title: string; description: string }> = {
     title: "Claim a commit for the Merge Lich fight",
     description:
       "Record that a commit you pushed (full 40-character SHA from `git rev-parse HEAD`; `repo` is `owner/name`) is your fix, so XP for damaging the Merge Lich is credited to you when its Test_Run passes. This does not damage the Lich by itself; only a Test_Run with passing tests does.",
+  },
+  post_notice: {
+    title: "Post a note to a Guild's notice board",
+    description:
+      "Pin a short note (500 characters or fewer) to the notice board of one of your own Guilds. `guild` is the GitHub team's slug. Counts and summaries only: never include names of people, file contents, secrets, or command output. It changes nothing else, and only a few notes an hour are accepted.",
   },
 };
 

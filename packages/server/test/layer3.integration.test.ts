@@ -1,6 +1,6 @@
 import type { Entity } from "@reporealm/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Harness, type Client } from "./harness.ts";
+import { Harness, type Client, slow } from "./harness.ts";
 
 /**
  * Layer 3 end to end (task 26), on a real database with the fixture organization:
@@ -66,7 +66,7 @@ describe.skipIf(!DB_URL)("Layer 3: Gremlins, the Merge Lich, XP, and the social 
     m = h.client(mira);
     await m.open();
     await m.goto(WEB, { type: "travel", to: { kind: "crypt", id: "spellbook-web" } });
-  }, 30_000);
+  }, slow(30_000));
 
   afterAll(async () => {
     m?.close();
@@ -171,8 +171,8 @@ describe.skipIf(!DB_URL)("Layer 3: Gremlins, the Merge Lich, XP, and the social 
   it("an invite brings someone beside you; a knock at a `knock` Foyer lets a visitor in when a member accepts", async () => {
     await m.goto("hall:web", { type: "travel", to: { kind: "hall", id: "home" } });
     m.act({ type: "invite", id: w.snapshot!.self.id });
-    await w.until(() => !!w.last("invite")?.invite, 3000, "invite");
-    w.act({ type: "invite:answer", inviteId: w.last("invite")!.invite!.id, accept: true });
+    await w.until(() => w.last("card")?.card?.kind === "invite", 3000, "invite");
+    w.act({ type: "card:answer", cardId: w.last("card")!.card!.id, accept: true });
     await w.until(() => w.area === "hall:web", 3000, "joined Mira");
     expect(w.snapshot!.visitor).toBe(true);
 
@@ -180,8 +180,8 @@ describe.skipIf(!DB_URL)("Layer 3: Gremlins, the Merge Lich, XP, and the social 
     expect((await h.post("/api/guilds/api/settings", wren, { realm: "gh-9001", foyer: "knock" }, "PATCH")).status).toBe(200);
     expect((await h.post("/api/guilds/api/settings", mira, { realm: "gh-9001", foyer: "open" }, "PATCH")).status).toBe(403);
     m.act({ type: "travel", to: { kind: "hall", id: "api" }, visitor: true });
-    await w.until(() => !!w.last("knock")?.knock, 5000, "knock prompt");
-    w.act({ type: "knock:answer", knockId: w.last("knock")!.knock!.id, accept: true });
+    await w.until(() => w.last("card")?.card?.kind === "knock", 5000, "knock prompt");
+    w.act({ type: "card:answer", cardId: w.last("card")!.card!.id, accept: true });
     await m.until(() => m.area === "hall:api", 3000, "admitted");
     expect(m.snapshot!.visitor).toBe(true);
   });

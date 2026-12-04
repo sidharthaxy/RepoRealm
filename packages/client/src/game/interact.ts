@@ -4,6 +4,11 @@ import { useUi } from "../store/ui.ts";
 import type { CharacterEntity, Entity } from "../world/model.ts";
 import type { Game } from "./Game.ts";
 
+import { personAction, personPrompt } from "./talk.ts";
+
+/** Proximity voice is for signed-in Players on the Server; Guests and the offline demo have none. */
+const voiceNow = () => ({ allowed: ui().entry?.kind === "player" && ui().connection !== "offline", inCall: !!ui().call });
+
 export interface Interaction {
   label: string;
   run: () => void;
@@ -21,13 +26,20 @@ function entityLabel(e: Entity): string | null {
       return `Inspect the Merge Lich (${e.hp}/${e.maxHp} HP)`;
     case "spike":
       return "Inspect spike trap";
+    case "horseman":
+      return e.pulls.length > 1 ? `${e.pulls.length} pull requests wait for a review` : `Headless Horseman: PR #${e.pulls[0]?.pr ?? ""} waits for a review`;
+    case "mummy":
+      return `Mummy: dependency update PR #${e.pulls[0]?.pr ?? ""}`;
+    case "banshee":
+      return "The Banshee wails: main is red";
     case "creature":
       return `Encounter: ${e.size} creature`;
     case "npc":
     case "player":
       // A LIVE character (Terminal_Stream, Requirement 32): E watches what they're running.
       if (e.live && ui().stream?.id !== e.live) return `Watch ${e.name}'s stream`;
-      return `Talk to ${e.kind === "npc" ? (RESIDENTS[e.id] ?? e.name) : e.name}`;
+      // E asks a teammate for a private call (Requirement 65); in a call already (or without voice) it opens their card.
+      return personPrompt(e.kind === "npc" ? (RESIDENTS[e.id] ?? e.name) : e.name, personAction(e, voiceNow()));
     case "chest":
       return e.opened ? null : "Open the loot chest";
     default:
@@ -38,13 +50,18 @@ function entityLabel(e: Entity): string | null {
 function zoneLabel(z: Zone): string | null {
   switch (z.kind) {
     case "waystone":
-      return "Use the Waystone";
+      return "Open the Realm Map";
+    case "crier":
+      return "Hear the Town Crier";
     case "board":
+      if (z.id === "forest-scarecrow") return "Ask the Scarecrow for a quest";
       return "Read the Bounty Board";
     case "table":
       return `Sit at ${z.label} · ${z.topic ?? "open"}`;
     case "notice":
       return "Read the notice board";
+    case "keeper":
+      return "Read the Keeper's plaque";
     case "leaderboard":
       return "Read the Guild leaderboard";
     case "vault":
@@ -52,6 +69,7 @@ function zoneLabel(z: Zone): string | null {
     case "door":
     case "portal":
     case "exit":
+      if (z.locked) return "Locked: private repository · Keeper";
       return z.target ? `Enter: ${z.label}` : null;
     default:
       return null;
@@ -65,13 +83,16 @@ function inZone(z: Zone, x: number, y: number, pad: number): boolean {
 /** The nearest thing the Player can act on, and what E does. Prompts are computed locally; effects go to the host. */
 export function describePrompt(game: Game, me: CharacterEntity): Interaction | null {
   const s = game.state;
+  // Standing at the Keeper's plaque, the plaque comes before the Lich looming beside it.
+  const plaque = s.layout.zones.find((z) => z.kind === "keeper" && inZone(z, me.x, me.y, 0.1));
+  if (plaque) return { label: "Read the Keeper's plaque", run: () => runZone(game, plaque) };
   // This runs every frame: find the winner first, and make its Interaction only once.
   let bestE: Entity | null = null;
   let bestLabel = "";
   let bestD = Infinity;
   for (const e of s.entities.values()) {
     if (e.id === me.id || e.kind === "familiar") continue;
-    const reach = e.kind === "lich" ? 2.6 : 1.6;
+    const reach = e.kind === "lich" || e.kind === "horseman" ? 2.6 : 1.6;
     const d = Math.hypot(e.x - me.x, e.y - me.y);
     if (d > reach) continue;
     if (bestE && d >= bestD) continue;
@@ -130,6 +151,13 @@ export function describePrompt(game: Game, me: CharacterEntity): Interaction | n
       if (Math.hypot(me.x - wx, me.y - wy) > 2) continue;
       return { label: "Look at the trophy wall", run: () => ui().set({ panel: { kind: "trophies" } }) };
     }
+  // A Portal's signpost, right beside it: the Crypt's Keeper (Requirement 50.3).
+  for (const p of s.layout.props) {
+    if (!p.signpost || Math.hypot(p.i + 0.5 - me.x, p.j + 0.5 - me.y) > 1.25) continue;
+    const place = s.layout.zones.find((z) => z.id === p.signpost && z.kind === "portal")?.target?.id;
+    const keeper = place === undefined ? undefined : s.keepers[place];
+    if (keeper) return { label: `Keeper: ${keeper.name}`, run: () => ui().set({ panel: { kind: "keeper", place: place! } }) };
+  }
   for (const z of s.layout.zones) {
     const pad = z.kind === "table" ? 0.4 : z.kind === "portal" || z.kind === "door" || z.kind === "exit" ? 0.6 : 0.2;
     if (!inZone(z, me.x, me.y, pad)) continue;
@@ -162,12 +190,27 @@ function runEntity(game: Game, e: Entity): void {
     game.act({ type: "talk", id: e.id });
     return;
   }
+  if (personAction(e, voiceNow()) === "call") {
+    game.act({ type: "call", id: e.id });
+    return;
+  }
   if (e.kind === "npc" || e.kind === "player") {
     ui().set({ panel: { kind: "card", personId: e.id } });
     return;
   }
   if (e.kind === "chest") {
     game.act({ type: "chest", id: e.id });
+    return;
+  }
+  if (e.kind === "horseman" || e.kind === "mummy") {
+    // A creature opens its pull request on GitHub (Requirement 43.5); a list when there are more.
+    const [only] = e.pulls;
+    if (e.pulls.length === 1 && only?.url) window.open(only.url, "_blank", "noopener,noreferrer");
+    else ui().set({ panel: { kind: "creature", creature: e.kind, pulls: e.pulls } });
+    return;
+  }
+  if (e.kind === "banshee") {
+    ui().toast(`The latest checks on ${e.repo}'s main branch failed. She leaves when they pass.`, "lich");
     return;
   }
   game.state.highlight = e.id;
@@ -177,7 +220,7 @@ function runEntity(game: Game, e: Entity): void {
 function runZone(game: Game, z: Zone): void {
   switch (z.kind) {
     case "waystone":
-      ui().set({ panel: { kind: "directory" } });
+      ui().set({ panel: { kind: "map", tab: "realm" } });
       break;
     case "board":
       ui().set({ panel: { kind: "bounty" } });
@@ -185,8 +228,14 @@ function runZone(game: Game, z: Zone): void {
     case "table":
       game.act({ type: "sit", zoneId: z.id });
       break;
+    case "crier":
+      ui().set({ panel: { kind: "crier" } });
+      break;
     case "notice":
       ui().set({ panel: { kind: "notices" } });
+      break;
+    case "keeper":
+      ui().set({ panel: { kind: "keeper", place: game.areaId.slice(6) } });
       break;
     case "leaderboard":
       ui().set({ panel: { kind: "leaderboard", guildId: game.areaId.startsWith("hall:") ? game.areaId.slice(5) : "" } });
@@ -196,6 +245,7 @@ function runZone(game: Game, z: Zone): void {
       else ui().toast("The Vault is sealed while the Merge Lich stands. Make the PR's tests pass.", "lich");
       break;
     default:
-      if (z.target) game.act({ type: "travel", to: z.target });
+      if (z.locked && z.target) ui().set({ panel: { kind: "keeper", place: z.target.id } });
+      else if (z.target) game.act({ type: "travel", to: z.target });
   }
 }

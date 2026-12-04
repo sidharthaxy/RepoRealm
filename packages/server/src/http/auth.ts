@@ -8,8 +8,12 @@ import { createRepoToken, listRepoTokens, revokeRepoToken, verifyRepoToken } fro
 import type { TokenService } from "../auth/tokens.ts";
 import type { Db } from "../db.ts";
 import type { Env } from "../env.ts";
+import type { GoogleApi } from "../auth/google.ts";
 import type { GitHubApi } from "../github/api.ts";
+import { GOOGLE_LOGIN_PREFIX, isGoogleLogin } from "../realms/world.ts";
 import { realmIdFor, upsertPlayer } from "../github/sync.ts";
+import { InviteCodeSchema } from "@reporealm/shared/schemas";
+import { inviteHash } from "../realms/company.ts";
 import type { Realms } from "../realms/Realms.ts";
 import { bearer, cookie, handleError, parseBody, requireSession, sendError, type SessionRequest } from "./util.ts";
 
@@ -22,12 +26,17 @@ const DevicePollSchema = z.object({ deviceCode: z.string().min(10).max(200) });
 const UserCodeSchema = z.object({ userCode: z.string().min(4).max(20) });
 const ApproveSchema = z.object({ userCode: z.string().min(4).max(20), realmId: z.string().min(1).max(100) });
 const LoginCodeSchema = z.object({ code: z.string().min(10).max(200) });
+const NewTokenSchema = z.object({ realmId: z.string().min(1).max(100), label: z.string().max(80).optional() });
+/** Live Repo_Tokens one Player may hold. */
+const MAX_TOKENS = 20;
 
 export interface AuthDeps {
   env: Env;
   tokens: TokenService;
   db: Db;
   gh: GitHubApi;
+  /** Sign in with Google (Requirement 56), when configured. */
+  google?: GoogleApi | null;
   realms: Realms;
   device: DeviceFlow;
   loginCodes: LoginCodes;
@@ -37,6 +46,7 @@ export interface AuthDeps {
 /** GitHub sign-in, sessions, `GET /api/me`, the device flow for `rr login`, and Repo_Token management. */
 export function authRoutes(deps: AuthDeps): Router {
   const { env, tokens, db, gh, realms, device, loginCodes, log } = deps;
+  const google = deps.google ?? null;
   const r = express.Router();
   const callbackUrl = `${env.SERVER_URL.replace(/\/$/, "")}/auth/github/callback`;
   const authLimit = rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: "draft-8", legacyHeaders: false });
@@ -82,6 +92,67 @@ export function authRoutes(deps: AuthDeps): Router {
     }
   });
 
+  /* ---------------- Google sign-in (Requirement 56) ---------------- */
+
+  const googleCallback = `${env.SERVER_URL.replace(/\/$/, "")}/auth/google/callback`;
+  const GOOGLE_NONCE = "rr_google";
+  /** The hash of an invite code brought to a Google sign-in: such an account may sign in (Requirement 57.3). */
+  const GOOGLE_INVITE = "rr_google_invite";
+  const cookieOpts = { httpOnly: true, sameSite: "lax" as const, secure: env.NODE_ENV === "production", maxAge: 10 * 60_000, path: "/auth/google" };
+
+  /** Which sign-ins this Server offers, for the title screen. */
+  r.get("/auth/providers", (_req, res) => {
+    res.json({ github: true, google: !!google });
+  });
+
+  r.get("/auth/google/login", authLimit, async (req, res) => {
+    if (!google) return res.redirect(302, back({ login_error: "not_configured" }));
+    const nonce = randomBytes(18).toString("base64url");
+    const state = await tokens.issueState(nonce);
+    res.cookie(GOOGLE_NONCE, nonce, cookieOpts);
+    const invite = typeof req.query.invite === "string" ? InviteCodeSchema.safeParse({ code: req.query.invite }) : null;
+    if (invite?.success) res.cookie(GOOGLE_INVITE, inviteHash(invite.data.code), cookieOpts);
+    else res.clearCookie(GOOGLE_INVITE, { path: "/auth/google" });
+    res.redirect(302, google.authorizeUrl(state, googleCallback));
+  });
+
+  r.get("/auth/google/callback", authLimit, async (req, res) => {
+    const code = typeof req.query.code === "string" ? req.query.code : "";
+    const state = typeof req.query.state === "string" ? req.query.state : "";
+    const nonce = cookie(req, GOOGLE_NONCE) ?? "";
+    const inviteCode = cookie(req, GOOGLE_INVITE) ?? "";
+    res.clearCookie(GOOGLE_NONCE, { path: "/auth/google" });
+    res.clearCookie(GOOGLE_INVITE, { path: "/auth/google" });
+    if (!google || !code || !(await tokens.verifyState(state, nonce))) return res.redirect(302, back({ login_error: "state" }));
+    try {
+      const u = await google.exchangeCode(code, googleCallback);
+      // Who may come in (Requirement 57.3): a member already, an allowed email, or someone holding an open invite.
+      const existing = await db.player.findUnique({ where: { googleSub: u.sub }, select: { id: true } });
+      const member = !!existing && (await db.orgMember.count({ where: { playerId: existing.id } })) > 0;
+      const entries = u.email ? await db.allowedEmail.findMany({ where: { pattern: { in: [u.email, u.email.slice(u.email.lastIndexOf("@"))] } }, select: { realmId: true }, take: 100 }) : [];
+      const invited = /^[0-9a-f]{64}$/.test(inviteCode) && !!(await db.invite.findFirst({ where: { codeHash: inviteCode, status: { in: ["open", "waiting"] }, expiresAt: { gt: new Date() } }, select: { id: true } }));
+      if (!member && entries.length === 0 && !invited) {
+        log.info("Google sign-in refused: not a member, not allowed, no invite");
+        return res.redirect(302, back({ login_error: "not_allowed" }));
+      }
+      // A Google account is never a GitHub account (Requirement 56.2).
+      const p = await db.player.upsert({
+        where: { googleSub: u.sub },
+        create: { googleSub: u.sub, login: `${GOOGLE_LOGIN_PREFIX}${u.sub}`, name: u.name, avatarUrl: u.picture, email: u.email },
+        update: { name: u.name, avatarUrl: u.picture, email: u.email },
+      });
+      for (const realmId of new Set(entries.map((e) => e.realmId))) {
+        const host = await realms.host(realmId).catch(() => null);
+        await host?.admitSignIn({ id: p.id, name: p.name || u.name, login: p.login }, u.email!).catch((err: unknown) => log.warn({ err, realmId }, "letting an allowed email in failed"));
+      }
+      const token = await tokens.issueSession({ id: p.id, login: p.login, name: p.name || u.name });
+      res.redirect(302, back({ login: loginCodes.issue(token) }));
+    } catch (err) {
+      log.warn({ err }, "Google sign-in failed");
+      res.redirect(302, back({ login_error: "google" }));
+    }
+  });
+
   /** The browser trades the one-time code from the redirect for its session token. */
   r.post("/auth/session", authLimit, (req, res) => {
     const body = parseBody(LoginCodeSchema, req, res);
@@ -103,7 +174,7 @@ export function authRoutes(deps: AuthDeps): Router {
         realmsOut.push({ id: m.realm.id, name: m.realm.name, login: m.realm.login, kind: m.realm.kind, guilds: guilds.map((g) => ({ id: g.guild.slug, name: g.guild.name, guildmaster: g.role === "maintainer" })) });
       }
       res.json({
-        player: { id: player.id, login: player.login, name: player.name ?? player.login, avatarUrl: player.avatarUrl },
+        player: { id: player.id, login: isGoogleLogin(player.login) ? "" : player.login, name: player.name ?? player.login, avatarUrl: player.avatarUrl, via: isGoogleLogin(player.login) ? "google" : "github" },
         realms: realmsOut.sort((a, b) => a.name.localeCompare(b.name)),
         installUrl: gh.installUrl(),
       });
@@ -160,6 +231,26 @@ export function authRoutes(deps: AuthDeps): Router {
   });
 
   /* ---------------- Repo_Tokens (revocable, Requirement 26.2) ---------------- */
+
+  /**
+   * Connect Kiro from the browser (Requirement 64.3): a new Repo_Token for one Realm the Player is
+   * in, shown once. It works for `POST /mcp` and everything `rr login` gave before.
+   */
+  r.post("/api/tokens", authLimit, session, async (req, res) => {
+    const body = parseBody(NewTokenSchema, req, res);
+    if (!body) return;
+    try {
+      const me = (req as SessionRequest).session;
+      const member = await db.orgMember.findUnique({ where: { realmId_playerId: { realmId: body.realmId, playerId: me.sub } }, include: { realm: true } });
+      if (!member?.realm.installationId) return sendError(res, 403, "no_access", "You aren't a member of that Realm.");
+      const live = await db.repoToken.count({ where: { playerId: me.sub, revokedAt: null } });
+      if (live >= MAX_TOKENS) return sendError(res, 429, "too_many_tokens", `You have ${MAX_TOKENS} keys. Revoke one you no longer use first.`);
+      const { token, id } = await createRepoToken(db, body.realmId, me.sub, body.label?.trim() || "Kiro");
+      res.json({ id, token, realmName: member.realm.name });
+    } catch (err) {
+      handleError(res, err, log);
+    }
+  });
 
   r.get("/api/tokens", session, async (req, res) => {
     try {

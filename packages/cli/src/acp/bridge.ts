@@ -8,7 +8,7 @@ import { io, type Socket } from "socket.io-client";
 import { toRepoPath } from "../git.ts";
 import { redactSecrets } from "../redact.ts";
 import { AcpMapper, clip, commandOf, inferKind, scrub, type AcpUpdate } from "./mapping.ts";
-import { promptFor } from "./prompts.ts";
+import { agentFor, modeFor, promptFor } from "./prompts.ts";
 
 /**
  * The Familiar_Bridge (`rr familiar`): runs a Kiro agent over ACP in this repository and
@@ -116,7 +116,7 @@ export class FamiliarBridge {
         if (!this.ctx) return ack({ accepted: false, reason: "Kiro is still starting. Try again in a moment." });
         ack({ accepted: true });
         this.log(`Summoned: ${describeTarget(target)}`);
-        void this.run(promptFor(target, this.o.rrCommand ?? RR_COMMAND));
+        void this.run(promptFor(target, this.o.rrCommand ?? RR_COMMAND), agentFor(target));
       });
       s.on("familiar:decision", ({ requestId, allow }) => this.answer(requestId, allow, "world"));
     });
@@ -156,8 +156,8 @@ export class FamiliarBridge {
   }
 
   /** Run one prompt in a new session, relaying its updates. */
-  async run(prompt: string): Promise<void> {
-    await this.turn(prompt);
+  async run(prompt: string, agent: string | null = null): Promise<void> {
+    await this.turn(prompt, agent);
   }
 
   /**
@@ -165,19 +165,36 @@ export class FamiliarBridge {
    * `cancelled`, …; `error` if the agent failed, `stopped` if the bridge stopped first,
    * `not_ready`/`busy` if it couldn't start the turn).
    */
-  async runOnce(prompt: string): Promise<{ stopReason: string }> {
+  async runOnce(prompt: string, agent: string | null = null): Promise<{ stopReason: string }> {
     if (!this.ctx) return { stopReason: "not_ready" };
     if (this.busy) return { stopReason: "busy" };
-    return Promise.race([this.turn(prompt), this.finished.then(() => ({ stopReason: "stopped" }))]);
+    return Promise.race([this.turn(prompt, agent), this.finished.then(() => ({ stopReason: "stopped" }))]);
   }
 
-  private async turn(prompt: string): Promise<{ stopReason: string }> {
+  /**
+   * Switch a new session to a custom agent when Kiro offers it (Requirement 48.3). Kept as it is
+   * when the developer picked an agent themselves (`--agent "kiro-cli acp --agent <name>"`, V2),
+   * when the agent isn't offered, or when the switch fails: the prompt works without it.
+   */
+  private async useAgent(agent: string | null, session: acp.NewSessionResponse): Promise<void> {
+    const modeId = this.o.agent?.includes("--agent") ? null : modeFor(agent, session.modes);
+    if (!modeId) return;
+    try {
+      await this.ctx!.request(acp.methods.agent.session.setMode, { sessionId: session.sessionId, modeId });
+      this.log(`Using the ${agent} agent.`);
+    } catch (err) {
+      this.log(`Couldn't switch to the ${agent} agent (${(err as Error).message}); going on without it.`);
+    }
+  }
+
+  private async turn(prompt: string, agent: string | null): Promise<{ stopReason: string }> {
     if (!this.ctx || this.busy) return { stopReason: "busy" };
     this.setBusy(true);
     const mapper = new AcpMapper(this.o.cwd);
     let stopReason = "error";
     try {
       stopReason = await this.ctx.buildSession(this.o.cwd).withSession(async (session) => {
+        await this.useAgent(agent, session.newSessionResponse);
         session.prompt(prompt);
         for (;;) {
           const m = await session.nextUpdate();

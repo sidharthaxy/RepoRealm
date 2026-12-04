@@ -64,6 +64,8 @@ export interface CharacterEntity extends Base {
   live?: string;
   /** In proximity voice (Requirement 25): `muted` while the microphone is off. Live presence only, never stored. */
   voice?: "on" | "muted";
+  /** In a private call (Requirement 65): others see a lock and hear nothing. Never who with. */
+  call?: true;
   // Simulation-only fields (stripped from the wire):
   vx: number;
   vy: number;
@@ -151,7 +153,15 @@ export interface ChestEntity extends Base {
   loot?: boolean;
 }
 
-export type Entity = CharacterEntity | GhostEntity | GremlinEntity | LichEntity | SpikeEntity | FamiliarEntity | CreatureEntity | ChestEntity;
+/** A Halloween creature (Requirement 43). The Client makes these itself from `AreaCreatures`; they never go over the wire. */
+export interface HauntEntity extends Base {
+  kind: "horseman" | "mummy" | "banshee";
+  repo: string;
+  pulls: { repo: string; pr: number; title: string; url: string }[];
+  flip: boolean;
+}
+
+export type Entity = CharacterEntity | GhostEntity | GremlinEntity | LichEntity | SpikeEntity | FamiliarEntity | CreatureEntity | ChestEntity | HauntEntity;
 
 export type FxKind = "banish" | "hit" | "teleport" | "sparkle" | "vault" | "highfive" | "fizzle" | "claim";
 

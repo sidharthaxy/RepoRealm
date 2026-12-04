@@ -1,6 +1,6 @@
 import type { AllianceProposal, Directory, Notify, PoolItem } from "@reporealm/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Harness, type Client } from "./harness.ts";
+import { Harness, type Client, slow } from "./harness.ts";
 
 /**
  * Manual Alliances and War_Rooms end to end (task 45, Requirement 31), on a real database with
@@ -50,7 +50,7 @@ describe.skipIf(!DB_URL)("War_Rooms: manual Alliances between Guilds (database)"
     o = h.client(oskar);
     for (const c of [m, w, t, o]) await c.open();
     miraId = m.snapshot!.self.id;
-  }, 30_000);
+  }, slow(30_000));
 
   afterAll(async () => {
     for (const c of [m, w, t, o]) c?.close();
@@ -120,7 +120,7 @@ describe.skipIf(!DB_URL)("War_Rooms: manual Alliances between Guilds (database)"
     expect(o.area).toBe("hall:night-watch");
     // An Alliance never opens a Crypt (Requirement 31.4): Mira still can't read grimoire-api.
     m.act({ type: "travel", to: { kind: "crypt", id: "grimoire-api" } });
-    await m.until(() => toasted(m, "GitHub doesn't give you access"), 3000, "Crypt refusal");
+    await m.until(() => toasted(m, "you don't have access"), 3000, "Crypt refusal");
     expect(m.area).toBe(area);
   });
 

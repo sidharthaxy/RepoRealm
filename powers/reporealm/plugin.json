@@ -1,0 +1,10 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "reporealm",
+  "version": "1.0.0",
+  "description": "See your repository as RepoRealm does: failing tests as Ghosts, failing pull requests as the Merge Lich, and your Kiro as a Familiar.",
+  "author": { "name": "RepoRealm", "url": "https://github.com/sidharthaxy/RepoRealm" },
+  "repository": "https://github.com/sidharthaxy/RepoRealm",
+  "license": "MIT",
+  "keywords": ["reporealm", "ghost", "failing test", "merge lich", "failing pull request", "flaky", "familiar", "dungeon", "crypt"]
+}

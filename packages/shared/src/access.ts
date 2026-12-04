@@ -73,6 +73,138 @@ export function canSeeGuild(f: AccessFacts, guildId: string): boolean {
   return f.realmMember && (f.foyer[guildId] ?? "hidden") !== "hidden";
 }
 
+/**
+ * Whether someone may change a Crypt's Keeper (Requirement 50.2): a Guildmaster of a Guild that
+ * can read the repository, or a Realm admin, and only for a Crypt they can enter themselves.
+ * Being a Keeper grants nothing: no rule here ever looks at who it is (Property 21).
+ */
+export function canSetKeeper(f: AccessFacts, who: { guildmasterOf: readonly string[]; realmAdmin: boolean }, repo: string, guildsOfRepo: readonly string[]): boolean {
+  if (!canEnter(f, { kind: "crypt", id: repo })) return false;
+  return who.realmAdmin || guildsOfRepo.some((g) => f.guildsOf.has(g) && who.guildmasterOf.includes(g));
+}
+
+/** Whether someone may post to a Guild's notice board (Requirement 46.3): its members only. Visiting a Foyer is not enough. */
+export function canPostNotice(f: AccessFacts, guildId: string): boolean {
+  if (f.isGuest || !f.realmMember) return false;
+  return f.guildsOf.has(guildId);
+}
+
+/* ---------------- Company, projects, and teams (Requirements 51–53) ---------------- */
+
+/** A Guild as the role rules see it. Only Guilds made in RepoRealm are managed here; a GitHub team is managed on GitHub. */
+export interface CompanyGuild {
+  id: string;
+  source: "github" | "realm";
+  projectId: string | null;
+}
+
+/** One Player's roles in a Realm. Guild and Project ids. */
+export interface CompanyRoles {
+  /** A Realm admin: an organization owner, or made one by another admin. */
+  admin: boolean;
+  /** An organization owner: an admin whom only GitHub can demote or remove. */
+  owner?: boolean;
+  managerOf: ReadonlySet<string>;
+  leadOf: ReadonlySet<string>;
+  memberOf: ReadonlySet<string>;
+}
+
+/**
+ * The two keys (Requirement 53.1): of the repositories GitHub lets a Player read, those they
+ * may enter in RepoRealm. A repository in a Project is only for that Project's people and
+ * Realm admins. The result is always a subset of what GitHub allows (Property 22).
+ */
+export function readableIn(githubReadable: Iterable<string>, projectOf: (repo: string) => string | null | undefined, inProjects: ReadonlySet<string>, admin: boolean): string[] {
+  return [...githubReadable].filter((r) => {
+    const project = projectOf(r);
+    return !project || admin || inProjects.has(project);
+  });
+}
+
+/**
+ * Company mode (Requirement 60): the company's GitHub App reads the code, so no one's own GitHub
+ * access is asked and the Project alone decides. A repository is for the people of its Project
+ * and for admins; one in no Project is for nobody until an admin or manager places it. Never more
+ * than the Realm's repositories (Property 23).
+ */
+export function readableInCompany(repos: Iterable<string>, projectOf: (repo: string) => string | null | undefined, inProjects: ReadonlySet<string>, admin: boolean): string[] {
+  return [...repos].filter((r) => {
+    const project = projectOf(r);
+    return !!project && (admin || inProjects.has(project));
+  });
+}
+
+/** The Projects someone belongs to: those they manage, and those of their Guilds. */
+export function projectsOf(r: Pick<CompanyRoles, "managerOf" | "memberOf">, guilds: readonly CompanyGuild[]): Set<string> {
+  const out = new Set(r.managerOf);
+  for (const g of guilds) if (g.projectId && r.memberOf.has(g.id)) out.add(g.projectId);
+  return out;
+}
+
+/** Realm admin 3, Project_Manager of the Guild's Project 2, its Guildmaster 1, anyone else 0. */
+export function rankIn(r: CompanyRoles, g: CompanyGuild): 0 | 1 | 2 | 3 {
+  return r.admin ? 3 : g.projectId && r.managerOf.has(g.projectId) ? 2 : r.leadOf.has(g.id) ? 1 : 0;
+}
+
+/** Create, rename, and archive Projects; see the whole company. */
+export const canManageCompany = (r: CompanyRoles): boolean => r.admin;
+
+/** Guilds and repositories of a Project. */
+export const canManageProject = (r: CompanyRoles, projectId: string): boolean => r.admin || r.managerOf.has(projectId);
+
+/** Rename and archive a Guild made in RepoRealm, and choose its Guildmasters. */
+export const canManageGuild = (r: CompanyRoles, g: CompanyGuild): boolean => g.source === "realm" && rankIn(r, g) >= 2;
+
+/** Invite people to a Guild made in RepoRealm, and remove them. */
+export const canManageMembers = (r: CompanyRoles, g: CompanyGuild): boolean => g.source === "realm" && rankIn(r, g) >= 1;
+
+/** Take someone out of a Guild: yourself (leaving), or someone of a lower rank (an admin: anyone). */
+export function canRemoveFromGuild(by: CompanyRoles, target: CompanyRoles, g: CompanyGuild, self: boolean): boolean {
+  if (g.source !== "realm") return false;
+  return self || (canManageMembers(by, g) && (by.admin || rankIn(by, g) > rankIn(target, g)));
+}
+
+/** Make a Guild member its Guildmaster, or not any more. Never yourself, never someone of a higher rank. */
+export function canSetLead(by: CompanyRoles, target: CompanyRoles, g: CompanyGuild, self: boolean): boolean {
+  return !self && canManageGuild(by, g) && target.memberOf.has(g.id) && (by.admin || rankIn(target, g) < 2);
+}
+
+/**
+ * Add or remove an allowed sign-in (Requirement 57): a whole domain, or an email for the Realm
+ * alone, only as an admin; an email for a Guild made in a Project as that Project's manager.
+ * Letting someone sign in never opens a repository: GitHub still decides that (Property 22).
+ */
+export function canAllowSignIn(by: CompanyRoles, entry: { domain: boolean; guild: CompanyGuild | null }): boolean {
+  if (by.admin) return true;
+  const g = entry.guild;
+  return !entry.domain && !!g && g.source === "realm" && !!g.projectId && by.managerOf.has(g.projectId);
+}
+
+/** Choose a Project's managers. */
+export const canSetManager = (by: CompanyRoles, self: boolean): boolean => by.admin && !self;
+
+/** Make a member a Realm admin, or not any more. An organization owner stops being one only on GitHub. */
+export const canSetAdmin = (by: CompanyRoles, target: CompanyRoles, self: boolean): boolean => by.admin && !self && !target.owner;
+
+/** Remove someone from the Realm. An organization owner is removed on GitHub. */
+export const canRemoveFromRealm = (by: CompanyRoles, target: CompanyRoles, self: boolean): boolean => by.admin && !self && !target.owner;
+
+/**
+ * Company mode (Requirement 60.2): an admin or the Project's manager places any repository the
+ * company's App can read; moving one out of another Project needs a say there too.
+ */
+export function canPlaceRepo(by: CompanyRoles, projectId: string, currentProject: string | null): boolean {
+  return canManageProject(by, projectId) && (!currentProject || canManageProject(by, currentProject));
+}
+
+/**
+ * Put a repository in a Project (Requirement 51.3): its manager, or an admin, whose own GitHub
+ * permission on it is maintain or admin. Moving one out of another Project needs a say there too.
+ */
+export function canAddRepo(by: CompanyRoles, projectId: string, githubLevel: string, currentProject: string | null): boolean {
+  return canManageProject(by, projectId) && (githubLevel === "admin" || githubLevel === "maintain") && (!currentProject || canManageProject(by, currentProject));
+}
+
 /** A RepoRealm calendar event as access sees it (Requirement 36.3). */
 export interface CalendarAccessTarget {
   scope: "me" | "guild";

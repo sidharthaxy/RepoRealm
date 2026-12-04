@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
-import { deviceApprove, deviceDeny, deviceLookup, fetchMe, LOGIN_ERRORS, redeemLogin, sessionToken, signInUrl, signOut, type DeviceInfo, type Me } from "../net/account.ts";
+import { acceptInvite, deviceApprove, deviceDeny, deviceLookup, fetchMe, LOGIN_ERRORS, redeemLogin, sessionToken, signInOptions, signInUrl, signOut, type DeviceInfo, type Me } from "../net/account.ts";
 import { useUi } from "../store/ui.ts";
+import { inviteCodeIn } from "./companyModel.ts";
 import { Btn, Panel } from "./Pixel.tsx";
 
 const AFTER_LOGIN = "reporealm.afterLogin";
+/** An invite link's code, kept for this tab through the GitHub sign-in. */
+const INVITE = "reporealm.invite";
 
 /** Load the signed-in Player into the store. */
 export async function refreshMe(): Promise<Me | null> {
@@ -19,8 +22,8 @@ export async function refreshMe(): Promise<Me | null> {
 }
 
 /** Go to GitHub, coming back to `returnTo` (a path on this site) afterwards. */
-export function startSignIn(returnTo?: string): void {
-  const url = signInUrl();
+export function startSignIn(returnTo?: string, via: "github" | "google" = "github"): void {
+  const url = signInUrl(via, sessionStorage.getItem(INVITE));
   if (!url) {
     useUi.getState().set({ notice: LOGIN_ERRORS.not_configured! });
     return;
@@ -29,9 +32,30 @@ export function startSignIn(returnTo?: string): void {
   location.href = url;
 }
 
-/** Handle `?login=`, `?login_error=`, `/device`, and `?guest=1` when the page opens. */
+/** Use an invite link's code once signed in; before that, say what to do. */
+async function openWaitingInvite(): Promise<void> {
+  const code = sessionStorage.getItem(INVITE);
+  if (!code) return;
+  if (!sessionToken() || !useUi.getState().me) {
+    useUi.getState().set({ notice: "You have an invite! Sign in with Google or GitHub to accept it. Any account works." });
+    return;
+  }
+  const r = await acceptInvite(code);
+  // A network hiccup keeps the invite for another try; an answer, good or bad, uses it up.
+  if (!r.ok && r.status === 0) return useUi.getState().set({ notice: r.message });
+  sessionStorage.removeItem(INVITE);
+  if (r.ok) await refreshMe();
+  useUi.getState().set({ notice: !r.ok ? r.message : r.data.outcome === "joined" ? `Welcome! You joined ${r.data.guildName} in ${r.data.realmName}.` : `Your invite to ${r.data.guildName} in ${r.data.realmName} is waiting for whoever sent it to confirm. Come back in a moment.` });
+}
+
+/** Handle `?login=`, `?login_error=`, `#invite=`, `/device`, and `?guest=1` when the page opens. */
 export async function bootAccount(): Promise<void> {
   const s = useUi.getState();
+  const invited = inviteCodeIn(location.hash);
+  if (invited) {
+    sessionStorage.setItem(INVITE, invited);
+    history.replaceState(null, "", `${location.pathname}${location.search}`);
+  }
   const params = new URLSearchParams(location.search);
   const code = params.get("login");
   const error = params.get("login_error");
@@ -49,6 +73,7 @@ export async function bootAccount(): Promise<void> {
     if (!problem && after?.startsWith("/") && !after.startsWith("//")) history.replaceState(null, "", after);
   }
   await refreshMe();
+  await openWaitingInvite();
   if (location.pathname === "/device") useUi.getState().set({ screen: "device" });
   else if (params.get("guest") === "1") useUi.getState().set({ entry: { kind: "guest" }, screen: "world" });
 }
@@ -64,21 +89,19 @@ export function AccountPanel() {
     set({ entry: { kind: "player", realmId, token }, screen: "world", notice: null });
   };
   if (status === "loading" || status === "unknown") return <div className="ink-text-sm text-center text-[14px] text-parch-300">Checking your sign-in…</div>;
-  if (!me)
-    return (
-      <Btn onClick={() => startSignIn()} title="Sign in with your GitHub account">
-        Sign in with GitHub
-      </Btn>
-    );
+  if (!me) return <SignInButtons />;
   const name = me.player.name || me.player.login;
   return (
     <div className="flex flex-col gap-2">
       <div className="ink-text-sm text-center text-[14px] text-parch-100">
-        Signed in as <b>{name}</b> (@{me.player.login})
+        Signed in as <b>{name}</b>
+        {me.player.login ? ` (@${me.player.login})` : " with Google"}
       </div>
-      {me.realms.length === 0 ? (
+      {me.realms.length === 0 && me.player.via === "google" ? (
+        <div className="ink-text-sm text-center text-[13px] text-parch-300">You aren't in a company yet. Ask your company admin or project manager to add your email, or to send you an invite link.</div>
+      ) : me.realms.length === 0 ? (
         <div className="flex flex-col gap-2 text-center">
-          <div className="ink-text-sm text-[13px] text-parch-300">None of your organizations has RepoRealm yet. Install the GitHub App on an organization (or your own account) to build its Realm.</div>
+          <div className="ink-text-sm text-[13px] text-parch-300">You aren't in a company here yet. If yours uses RepoRealm, ask your admin or project manager for an invite link. To start one, install the GitHub App on your organization (or your own account) and choose its repositories.</div>
           <a className="btn btn-moss inline-flex justify-center" href={me.installUrl} target="_blank" rel="noreferrer">
             Install RepoRealm on GitHub
           </a>
@@ -100,6 +123,33 @@ export function AccountPanel() {
       >
         Sign out
       </button>
+    </div>
+  );
+}
+
+/** GitHub for developers; Google for everyone else, when the Server offers it (Requirement 56). */
+function SignInButtons() {
+  const [google, setGoogle] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void signInOptions().then((o) => live && setGoogle(o.google));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return (
+    <div className="flex flex-col gap-2">
+      <Btn onClick={() => startSignIn()} title="Sign in with your GitHub account">
+        Sign in with GitHub
+      </Btn>
+      {google && (
+        <>
+          <Btn tone="moss" onClick={() => startSignIn(undefined, "google")} title="Sign in with your Google account">
+            Sign in with Google
+          </Btn>
+          <div className="ink-text-sm text-center text-[12px] text-parch-300">Not a developer? Google works with an invite. Code stays behind GitHub's own access.</div>
+        </>
+      )}
     </div>
   );
 }

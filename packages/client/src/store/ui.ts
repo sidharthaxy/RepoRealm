@@ -1,17 +1,27 @@
 import type { Entry } from "../net/connect.ts";
 import type { Me } from "../net/account.ts";
-import type { AllianceProposal, DiffFile, DiffView, Hunt, Invite, Knock, StreamInfo, WarRoomInfo } from "@reporealm/shared";
+import type { AllianceProposal, CreatureRef, DiffFile, DiffView, Hunt, JoinCard, KeeperInfo, StreamInfo, WarRoomInfo } from "@reporealm/shared";
 import type { Appearance, AreaKind, ClassName, CommitInfo } from "@reporealm/shared";
 import { create } from "zustand";
 import { loadAudioPrefs, saveAudioPrefs } from "../audio/prefs.ts";
 import type { CalendarEvent } from "../calendar/events.ts";
 import { googleClientId } from "../calendar/google.ts";
+import { loadSpookiness, saveSpookiness, type Spookiness } from "./prefs.ts";
 import { loadCalendarPrefs, saveCalendarPrefs } from "../calendar/prefs.ts";
 
 export type Panel =
   | { kind: "inspect"; id: string }
   | { kind: "card"; personId: string }
-  | { kind: "directory" }
+  /** The Realm_Map (Requirement 37). */
+  | { kind: "map"; tab: "realm" | "people" | "company" | "bestiary" }
+  /** A Crypt's Keeper (Requirement 50), by place: a repository, or a locked Portal's opaque id. */
+  | { kind: "keeper"; place: string }
+  /** A Headless_Horseman's or Mummy's pull requests (Requirement 43.5). */
+  | { kind: "creature"; creature: "horseman" | "mummy"; pulls: CreatureRef[] }
+  /** The Town_Crier (Requirement 46). */
+  | { kind: "crier" }
+  /** Gather people at a Spot (Requirement 41). */
+  | { kind: "meet" }
   | { kind: "bounty" }
   | { kind: "settings" }
   | { kind: "emotes" }
@@ -76,11 +86,11 @@ export interface Encounter {
 export type ClockMode = "local" | "cycle" | "fixed";
 
 export interface Settings {
-  reducedEffects: boolean;
+  /** How haunted the world is drawn, kept on this device (`rr.spookiness`). */
+  spookiness: Spookiness;
   encounters: boolean;
   shareLocation: boolean;
   names: boolean;
-  guide: boolean;
   /** local: follow this device's clock; cycle: a whole day every 4 minutes; fixed: `fixedHour`. */
   clock: ClockMode;
   fixedHour: number;
@@ -160,22 +170,32 @@ interface UiState {
   dice: DiceResult | null;
   claimed: string[];
   demoStep: number;
+  /** The guided tour's step, or null when it isn't showing (Requirement 62). */
+  tour: number | null;
   /** Time of day shown on the HUD clock. */
   hour: number;
   selfId: string;
   selfName: string;
   selfAppearance: Appearance;
   guildName: string;
-  /** Social prompts from the host. */
-  invite: Invite | null;
-  flare: Invite | null;
-  knock: Knock | null;
+  /** Join_Cards waiting for an answer, oldest first; one is shown at a time (Requirement 42.3). */
+  cards: JoinCard[];
+  /** Who could keep a Crypt, as the host last listed them. */
+  keeperList: { repo: string; people: KeeperInfo[] } | null;
+  /** Bumped when a Keeper changes, so an open panel asks again. */
+  keeperTick: number;
+  /** Counts changes of the company, so an open Company tab asks again. */
+  companyTick: number;
+  /** A new invite's code, in memory only and shown once. */
+  invite: { code: string; guildName: string; login: string | null } | null;
   /** An Alliance proposal for a Guild this Player leads (Requirement 31.1). */
   alliance: AllianceProposal | null;
   /** The War_Room the Player stands in, if any. */
   warRoom: WarRoomInfo | null;
   /** A Blood_Moon_Hunt in this Area's Guild; `endsAt` in game seconds. */
   hunt: (Hunt & { endsAtLocal: number }) | null;
+  /** Main is red in the Crypt the Player stands in (a Banshee, Requirement 43.3). */
+  redMain: boolean;
   /** The Hall's Slack link, if its Guild set one. */
   slack: string;
   guildmasterOf: string[];
@@ -208,6 +228,8 @@ interface UiState {
   diffFiles: { repo: string; pr: number; files: DiffFile[] | null } | null;
   /** Proximity voice (Requirement 25): this browser's side only; audio never goes through the store. */
   voice: VoiceUi;
+  /** A private call (Requirement 65): with whom and since when (epoch ms), or null. */
+  call: { withId: string; name: string; since: number } | null;
   set: (p: Partial<UiState>) => void;
   toast: (text: string, icon: Toast["icon"], open?: string) => void;
   say: (m: Omit<ChatMessage, "id">) => void;
@@ -220,9 +242,12 @@ let chatId = 1;
 export const useUi = create<UiState>((set) => ({
   screen: "title",
   entry: null,
+  cards: [],
+  redMain: false,
+  keeperList: null,
+  keeperTick: 0,
+  companyTick: 0,
   invite: null,
-  flare: null,
-  knock: null,
   alliance: null,
   warRoom: null,
   hunt: null,
@@ -255,7 +280,7 @@ export const useUi = create<UiState>((set) => ({
   chat: [],
   channel: "",
   chatFocus: false,
-  settings: { reducedEffects: false, encounters: true, shareLocation: true, names: true, guide: true, clock: "local", fixedHour: 21, ...loadAudioPrefs(), ...loadCalendarPrefs() },
+  settings: { spookiness: loadSpookiness(), encounters: true, shareLocation: true, names: true, clock: "local", fixedHour: 21, ...loadAudioPrefs(), ...loadCalendarPrefs() },
   replaying: false,
   history: null,
   stream: null,
@@ -264,6 +289,7 @@ export const useUi = create<UiState>((set) => ({
   diffHidden: "",
   diffFiles: null,
   voice: { status: "off", muted: false, peers: [], message: null, device: "", volume: 1 },
+  call: null,
   calendar: { status: googleClientId() ? "disconnected" : "unconfigured", events: [], source: "demo", lastUpdated: null, message: null },
   hour: 21,
   selfId: "",
@@ -274,6 +300,7 @@ export const useUi = create<UiState>((set) => ({
   dice: null,
   claimed: [],
   demoStep: 0,
+  tour: null,
   set: (p) => set(p),
   toast: (text, icon, open) =>
     set((s) => ({ toasts: [...s.toasts.slice(-3), { id: toastId++, text, icon, at: performance.now(), ...(open ? { open } : {}) }] })),
@@ -282,6 +309,7 @@ export const useUi = create<UiState>((set) => ({
     set((s) => {
       const settings = { ...s.settings, ...p };
       if ("musicVolume" in p || "effectsVolume" in p || "muted" in p) saveAudioPrefs(settings);
+      if (p.spookiness) saveSpookiness(p.spookiness);
       if ("calendarReminders" in p || "focusSeal" in p || "shareBusy" in p || "googleSync" in p) saveCalendarPrefs(settings);
       return { settings };
     }),
