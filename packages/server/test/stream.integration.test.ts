@@ -40,7 +40,7 @@ describe.skipIf(!DB_URL)("Terminal_Stream (database)", () => {
     });
     return s;
   };
-  const start = (s: Socket, title: string, resume?: string) => s.timeout(3000).emitWithAck("stream:start", { title, ...(resume ? { resume } : {}) }) as Promise<StreamStartAck>;
+  const start = (s: Socket, title: string, resume?: string) => s.timeout(slow(3000)).emitWithAck("stream:start", { title, ...(resume ? { resume } : {}) }) as Promise<StreamStartAck>;
   const miraEntity = (c: Client) => c.entity(m.snapshot!.self.id) as CharacterEntity | undefined;
   const simPlayer = (c: Client) => host.runtime.sim.players.get(c.snapshot!.self.id)!;
   const toRoom = async (c: Client, room: string) => {
@@ -96,7 +96,7 @@ describe.skipIf(!DB_URL)("Terminal_Stream (database)", () => {
     expect(r).toMatchObject({ ok: false });
     expect(r.message).toMatch(/Enter RepoRealm/);
     // Invalid payloads change nothing.
-    expect(await s.timeout(3000).emitWithAck("stream:start", { title: "x\u0007y" })).toMatchObject({ ok: false, message: "Invalid stream start." });
+    expect(await s.timeout(slow(3000)).emitWithAck("stream:start", { title: "x\u0007y" })).toMatchObject({ ok: false, message: "Invalid stream start." });
   });
 
   it("the same Room watches (backlog, then live output); another Room is refused; leaving stops it; the exit code shows", async () => {
@@ -135,7 +135,7 @@ describe.skipIf(!DB_URL)("Terminal_Stream (database)", () => {
     expect((await watch(id)).backlog).toBe("\u001b[32mone\u001b[0m\ntwo\nthree\n");
 
     from = t.notes.length;
-    expect(await s.timeout(3000).emitWithAck("stream:end", { code: 2 })).toEqual({ ok: true });
+    expect(await s.timeout(slow(3000)).emitWithAck("stream:end", { code: 2 })).toEqual({ ok: true });
     await t.until(() => streamsAfter(t, from).some((x) => x?.ended?.code === 2), 3000, "exit status");
     await t.until(() => miraEntity(t)?.live === undefined, 3000, "marker cleared");
     expect(host.streams.count()).toBe(0);
@@ -180,8 +180,9 @@ describe.skipIf(!DB_URL)("Terminal_Stream (database)", () => {
     expect(host.streams.count()).toBe(1);
   });
 
-  it("a dropped connection may resume within the grace period (here 0.4 s), then the stream ends", async () => {
-    host.streams.limits = { ...STREAM_HUB_LIMITS, graceMs: 400 };
+  it("a dropped connection may resume within the grace period (here 0.4 s, stretched for a far database), then the stream ends", async () => {
+    // Reconnecting signs in again, which reads the database: a far one needs a longer grace.
+    host.streams.limits = { ...STREAM_HUB_LIMITS, graceMs: slow(400) };
     const s1 = await streamSocket(miraToken);
     const id = (await start(s1, "pnpm dev")).streamId!;
     s1.emit("stream:data", { seq: 1, chunk: "a\n" });
@@ -196,7 +197,7 @@ describe.skipIf(!DB_URL)("Terminal_Stream (database)", () => {
     await t.until(() => dataAfter(t, from).join("") === "b\n", 3000, "resumed output");
     from = t.notes.length;
     s2.close();
-    await sleep(200);
+    await sleep(Math.min(200, slow(400) / 2));
     expect(streamsAfter(t, from)).toEqual([]);
     await t.until(() => streamsAfter(t, from).some((x) => x?.id === id && x.ended?.code === null), 3000, "ended after the grace period");
     // Too late to resume.
@@ -207,14 +208,17 @@ describe.skipIf(!DB_URL)("Terminal_Stream (database)", () => {
   it("`rr stream` end to end: the Room sees the redacted output and the exit code; nothing is stored", async () => {
     const dir = mkdtempSync(join(tmpdir(), "rr-stream-e2e-"));
     const script = join(dir, "build.mjs");
-    writeFileSync(script, `console.log("\\u001b[36mvite\\u001b[0m building in " + process.cwd()); setTimeout(() => { console.log("GITHUB_TOKEN=ghp_abcdefghijklmnopqrstuvwx from /etc/secrets/app.env"); process.exit(4); }, slow(1200));`);
+    // The command prints its second line once the test is watching (a `go` file appears), however far the database is.
+    const go = join(dir, "go");
+    writeFileSync(script, `import { existsSync } from "node:fs"; console.log("\\u001b[36mvite\\u001b[0m building in " + process.cwd()); const t = setInterval(() => { if (!existsSync(${JSON.stringify(go)})) return; clearInterval(t); console.log("GITHUB_TOKEN=ghp_abcdefghijklmnopqrstuvwx from /etc/secrets/app.env"); process.exit(4); }, 50);`);
     const logs: string[] = [];
     const sink = { write: () => true } as unknown as NodeJS.WritableStream;
-    const done = runStream({ argv: [process.execPath, script], title: "node build.mjs", cwd: dir, root: dir, env: { PATH: process.env.PATH }, server: h.base, token: miraToken, signals: false, stdout: sink, stderr: sink, log: (l) => logs.push(l) });
+    const done = runStream({ argv: [process.execPath, script], title: "node build.mjs", cwd: dir, root: dir, env: { PATH: process.env.PATH }, server: h.base, token: miraToken, signals: false, stdout: sink, stderr: sink, log: (l) => logs.push(l), limits: { ackMs: slow(5000), exitWaitMs: slow(5000) } });
     await t.until(() => typeof miraEntity(t)?.live === "string", 5000, "LIVE marker");
     const id = miraEntity(t)!.live!;
     const from = t.notes.length;
     const opened = await watch(id);
+    writeFileSync(go, "");
     expect(await done).toBe(4);
     await t.until(() => streamsAfter(t, from).some((x) => x?.ended?.code === 4), 5000, "exit status");
     const text = opened.backlog + dataAfter(t, from).join("");

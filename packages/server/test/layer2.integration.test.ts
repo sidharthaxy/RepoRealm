@@ -36,7 +36,7 @@ let env: ReturnType<typeof loadEnv>;
 let tokens: TokenService;
 
 async function boot(): Promise<void> {
-  const log = pino({ level: "silent" });
+  const log = pino({ level: (process.env.TEST_LOG as "info" | undefined) ?? "silent" });
   realms = new Realms({ db, gh, log, allowDebug: true });
   http = createServer(createApp({ env, tokens, realms, log, db, gh, device: new DeviceFlow(), loginCodes: new LoginCodes() }));
   const io = attachRealtime(http, { env, tokens, realms, db, log });
@@ -179,9 +179,11 @@ describe.skipIf(!DB_URL)("Layer 2: GitHub Realms, Ghosts, and the CLI path (data
       ["night-watch", "secret", "hidden", ["warden"]],
       ["web", "closed", "open", ["shared-runes", "spellbook-web"]],
     ]);
-    // The user-to-server token is never stored (Requirement 1.5): only these profile fields exist.
+    // The user-to-server token is never stored (Requirement 1.5): only these profile fields exist
+    // (`email` is a Google account's verified email, Requirement 57.6; a GitHub one has none).
     const p = await db.player.findFirstOrThrow({ where: { login: "mira" } });
-    expect(Object.keys(p).sort()).toEqual(["avatarUrl", "className", "createdAt", "githubId", "googleSub", "id", "login", "name", "settings"]);
+    expect(Object.keys(p).sort()).toEqual(["avatarUrl", "className", "createdAt", "email", "githubId", "googleSub", "id", "login", "name", "settings"]);
+    expect(p.email).toBeNull();
     // Guests can't open a GitHub Realm.
     const guest = ((await (await fetch(`${base}/auth/guest`, { method: "POST" })).json()) as { token: string }).token;
     const g = new Client(guest);
@@ -315,7 +317,8 @@ describe.skipIf(!DB_URL)("Layer 2: GitHub Realms, Ghosts, and the CLI path (data
     const t0 = Date.now();
     expect((await webhook("membership", { action: "removed", installation: { id: 4242, account: { id: 9001 } }, organization: { id: 9001 } }, "d-2")).status).toBe(202);
     await c.until(() => c.area === "hall:api", 10_000, "moved home");
-    expect(Date.now() - t0).toBeLessThan(10_000);
+    // Within 10 s next to the database; stretched like every wait when it is far away.
+    expect(Date.now() - t0).toBeLessThan(slow(10_000));
     await c.until(() => c.notes.some((n) => n.kind === "toast" && /access/.test(n.text)), 2000, "notice");
     c.close();
   });

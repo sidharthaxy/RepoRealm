@@ -44,7 +44,7 @@ const pull = (number: number, head: string, extra: Record<string, unknown> = {})
 const issue = (number: number, state: "open" | "closed") => ({ number, title: `Issue ${number}`, state, labels: [{ name: "bug" }], body: "", html_url: `https://github.com/crypt-keepers/spellbook-web/issues/${number}`, updated_at: new Date(Date.UTC(2026, 10, 26, 0, 0, number + (state === "closed" ? 30 : 0))).toISOString() });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function eventually(ok: () => Promise<boolean>, what: string, ms = 5000): Promise<void> {
-  const end = Date.now() + ms;
+  const end = Date.now() + slow(ms);
   while (!(await ok())) {
     if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
     await sleep(50);
@@ -59,7 +59,7 @@ describe.skipIf(!DB_URL)("Security review (database)", () => {
   let m: Client;
   const sockets: Socket[] = [];
   const open = (path: string, auth: Record<string, unknown>) => {
-    const s = connect(`${h.base}${path}`, { auth, transports: ["websocket"], reconnection: false, forceNew: true });
+    const s = connect(`${h.base}${path}`, { auth, transports: ["websocket"], reconnection: false, forceNew: true, timeout: slow(20_000) });
     sockets.push(s);
     return s;
   };
@@ -173,7 +173,7 @@ describe.skipIf(!DB_URL)("Security review (database)", () => {
 
   it("MCP tool names are own properties only: /api/mcp/constructor is a 404, not a hang", async () => {
     for (const name of ["constructor", "__proto__", "toString", "hasOwnProperty"]) {
-      const res = await fetch(`${h.base}/api/mcp/${name}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: "{}", signal: AbortSignal.timeout(3000) });
+      const res = await fetch(`${h.base}/api/mcp/${name}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: "{}", signal: AbortSignal.timeout(slow(3000)) });
       expect(res.status, name).toBe(404);
     }
   });
@@ -183,8 +183,9 @@ describe.skipIf(!DB_URL)("Security review (database)", () => {
     expect(await Promise.all(bridges.map(outcome))).toEqual(Array(MAX_BRIDGES_PER_PLAYER).fill("connected"));
     expect(await outcome(open("/familiar", { token }))).toBe("too_many_bridges");
     // Hellos read the database and GitHub: a burst of three, then refused.
-    const hello = () => bridges[0]!.timeout(2000).emitWithAck("familiar:hello", { repo: REPO }) as Promise<{ ok: boolean; message: string }>;
-    const acks = [await hello(), await hello(), await hello(), await hello()];
+    const hello = () => bridges[0]!.timeout(slow(2000)).emitWithAck("familiar:hello", { repo: REPO }) as Promise<{ ok: boolean; message: string }>;
+    // Sent together, so a far database's slower answers don't refill the bucket in between.
+    const acks = await Promise.all([hello(), hello(), hello(), hello()]);
     expect(acks.slice(0, 3).every((a) => a.ok)).toBe(true);
     expect(acks[3]).toMatchObject({ ok: false, message: expect.stringMatching(/Too many hellos/) });
     // A bridge that leaves frees its place.
