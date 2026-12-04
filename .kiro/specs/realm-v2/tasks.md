@@ -213,6 +213,7 @@ Starts when development is done, and no later than 4 Dec, 2 PM IST. The env chec
 - [x] 5.17 `[Claude]` Share a local run through one tunnel: the Vite dev server passes the Server's paths to localhost:8787 and accepts `*.devtunnels.ms` [P0]
 - [x] 5.18 `[Claude]` New pull requests show at once: `reviewPeriodMs` defaults to 0, so every open, non-draft PR waiting for review has a Headless Horseman until reviewed, drafted, or closed [P0]
 - [x] 5.19 `[Claude]` Click a creature to open GitHub in a new tab (signed in): Gremlin → issue, Merge Lich / Horseman / Mummy → PR (a list for several), Banshee → Actions; github.com only; hand cursor on hover [P0]
+- [x] 5.20 `[Claude]` Creatures feel alive: Gremlins, Ghosts, Mummies, the Banshee, and the Lich wander near their spot and stop for a while (drawing only; still on Spookiness Low, while claimed, or replaying); Forest creatures walk and rest on their own beat [P0]
 
 ## Notes
 

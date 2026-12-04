@@ -6,7 +6,7 @@ import { applyTestRun, claimGhost, EMPTY_GHOSTS, releaseGhost, type GhostChanges
 import { digest, ghostNews, gremlinNews, inCrierWindow, lichNews, type CrierEvent, type Digest } from "../domain/crier.ts";
 import { NO_CREATURES, type Creatures } from "../domain/creatures.ts";
 import { applyCompany, companyView, type CompanyChange, type CompanyState, type CompanyView } from "../domain/company.ts";
-import { forestCreatures, openPool } from "../domain/forest.ts";
+import { forestBeat, forestCreatures, openPool } from "../domain/forest.ts";
 import { demoCompany } from "../demo/company.ts";
 import type { GremlinChanges, IssueRec } from "../domain/gremlins.ts";
 import type { LichChanges, PrRec } from "../domain/lich.ts";
@@ -481,7 +481,11 @@ export class RealmSim {
         }
       } else if (e.kind === "creature") {
         const phase = hashString(e.id) % 1000;
-        const ang = t * 0.35 + phase;
+        // Walk for a while, then stand still for a while, each creature on its own beat. Its path
+        // goes on from where it stopped (walked time, not clock time).
+        const beat = forestBeat(t, phase);
+        if (beat.resting) continue;
+        const ang = beat.walked * 0.35 + phase;
         const tx = e.home.x + Math.cos(ang) * 1.2;
         const ty = e.home.y + Math.sin(ang * 1.3) * 1.2;
         const r = moveCircle(grid, e.x, e.y, (tx - e.x) * dt * 1.2, (ty - e.y) * dt * 1.2, 0.25);

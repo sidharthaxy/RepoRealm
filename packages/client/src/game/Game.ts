@@ -40,6 +40,7 @@ import { addCard, removeCard } from "../ui/joinCards.ts";
 import { Input } from "./input.ts";
 import { describePrompt, type Interaction } from "./interact.ts";
 import { creatureLink, openInNewTab } from "./links.ts";
+import { newWander, stepWander, WANDER_KINDS, WANDER_STYLES, type Wander, type WanderStyle } from "../world/wander.ts";
 import { buildReplayState, type ReplayView } from "./replay.ts";
 import { checkLiveOffers, resetStreams, streamNotified } from "./stream.ts";
 import { nearPath, pointAhead, wispTarget } from "./wisp.ts";
@@ -572,6 +573,7 @@ export class Game {
     const m = this.mirror;
     if (!m) return;
     const k = 1 - Math.exp(-dt * 14);
+    const style = this.wanderStyle();
     const out = this.state.entities;
     out.clear();
     for (const [id, src] of m.entities) {
@@ -591,6 +593,12 @@ export class Game {
         d.view.y = y;
       }
       const v = d.view;
+      // A wandering creature is smoothed from its real position; the wander is added after.
+      const wander = this.wanderOf(id, v, style);
+      if (wander) {
+        v.x -= wander.ox;
+        v.y -= wander.oy;
+      }
       if (id === this.state.selfId && v.kind === "player") {
         v.x = this.me.x;
         v.y = this.me.y;
@@ -609,11 +617,38 @@ export class Game {
           v.y += (src.y - v.y) * k;
         }
       }
+      if (wander && style) {
+        stepWander(wander, dt, v, this.grid, style, Math.random, WANDER_KINDS.get(v.kind) ?? 1);
+        v.x += wander.ox;
+        v.y += wander.oy;
+        if (wander.to) (v as { flip: boolean }).flip = wander.flip;
+      }
       out.set(id, v);
     }
-    this.syncCreatures(out);
+    this.syncCreatures(out, dt, style);
+    for (const id of this.wanders.keys()) if (!out.has(id)) this.wanders.delete(id);
     // Deleting the current key while iterating a Map is safe.
     for (const id of this.display.keys()) if (!m.entities.has(id)) this.display.delete(id);
+  }
+
+  /** Creatures wandering around where the host put them (drawing only). */
+  private wanders = new Map<string, Wander>();
+
+  /** How creatures wander on this device: not at all on Spookiness Low, or while replaying. */
+  private wanderStyle(): WanderStyle | null {
+    const s = ui().settings.spookiness;
+    return s === "low" || this.replay ? null : WANDER_STYLES[s];
+  }
+
+  /** This entity's wander, when it is a creature that wanders and nobody has claimed it. */
+  private wanderOf(id: string, e: Entity, style: WanderStyle | null): Wander | null {
+    if (!style || !WANDER_KINDS.has(e.kind) || ("claimant" in e && e.claimant)) {
+      this.wanders.delete(id);
+      return null;
+    }
+    let w = this.wanders.get(id);
+    if (!w) this.wanders.set(id, (w = newWander(Math.random, style)));
+    return w;
   }
 
   private creatures: AreaCreatures = NO_AREA_CREATURES;
@@ -633,13 +668,21 @@ export class Game {
   }
 
   /** The Halloween creatures (Requirement 43): placed here, from facts the host sent for this viewer alone. */
-  private syncCreatures(out: Map<string, Entity>): void {
+  private syncCreatures(out: Map<string, Entity>, dt: number, style: WanderStyle | null): void {
     const c = this.creatures;
     if (c.horsemen.length + c.mummies.length === 0 && !c.banshee) return;
     const layout = this.state.layout;
-    // A rider moves every frame; what stands in a Crypt is placed once.
+    // A rider moves every frame; what stands in a Crypt is placed once, and wanders around that spot.
     if (this.placed?.of !== c || this.placed.layout !== layout) this.placed = { of: c, layout, list: drawnCreatures(layout, c, this.state.time).map((p) => ({ ...p, id: `haunt:${p.id}` })) };
-    for (const e of this.placed.list) out.set(e.id, e);
+    for (const e of this.placed.list) {
+      const w = this.wanderOf(e.id, e, style);
+      if (!w || !style) {
+        out.set(e.id, e);
+        continue;
+      }
+      stepWander(w, dt, e, this.grid, style, Math.random, WANDER_KINDS.get(e.kind) ?? 1);
+      out.set(e.id, { ...e, x: e.x + w.ox, y: e.y + w.oy, flip: w.to ? w.flip : e.flip });
+    }
   }
 
   /** The person whose Join_Card this Player accepted, until they stand beside them. */

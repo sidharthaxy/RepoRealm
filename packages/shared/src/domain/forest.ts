@@ -62,3 +62,19 @@ export function forestCreatures(pool: readonly PoolItem[], guildId: string, epoc
     .map((x) => x.p)
     .sort(byKey);
 }
+
+/** A Forest creature's beat: it walks for `walk` seconds, then stands still for `rest` seconds. */
+export const FOREST_BEAT = { walk: 5.5, rest: 3.5 } as const;
+
+/**
+ * Where a Forest creature is in its beat at time `t` (seconds), offset by its own `phase`: whether
+ * it is standing still, and how many seconds it has walked in all (so its path never jumps).
+ */
+export function forestBeat(t: number, phase: number, beat: { walk: number; rest: number } = FOREST_BEAT): { resting: boolean; walked: number } {
+  const cycle = beat.walk + beat.rest;
+  // Golden-ratio steps spread the creatures' beats evenly over the cycle.
+  const c = Math.max(0, t + ((phase * 0.6180339887) % 1) * cycle);
+  const n = Math.floor(c / cycle);
+  const into = c - n * cycle;
+  return { resting: into >= beat.walk, walked: n * beat.walk + Math.min(into, beat.walk) };
+}
