@@ -18,7 +18,7 @@
 | 4 | Town Crier, `post_notice`, Crew job | P1 | ✅ Built: 4.1, 4.3 (4.2, 4.4 are in the Kiro queue) | 4 Dec, 2 PM |
 | 4b | Company, projects, teams (Req 51–53) | P1 | ✅ Built and unit tested; database parts wait for the teammate | 4 Dec, 11 AM |
 | 4c | Themed surroundings, creatures in their Crypt, Google sign-in (Req 54–56) | P1 | ✅ Built; Google sign-in needs a real client to test | 4 Dec, 1 PM |
-| 5 | Keys, live checks, push, deploy, recording, write-up, video, submit | P0 | 🟨 Docs first (5.7, 5.8); the rest waits for keys | 4 Dec, 10 PM |
+| 5 | Keys, live checks, push, deploy, recording, write-up, video, submit | P0 | 🟨 Neon connected; migrations applied; database tests running (5.2) | 4 Dec, 10 PM |
 
 Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked · ✂️ cut
 
@@ -52,7 +52,7 @@ All built by Claude Code. The teammate checks them in real Kiro (`docs/testing-g
 |---|---|---|
 | Push `feat/realm-map` so the teammate can pull it (branch only, no merge) | now, then after each phase | ⬜ |
 | 2.10 One task in Kiro Web with a custom agent as a sub-agent | after 2.5 | ⬜ |
-| 5.1 Neon branches and `.env` | start of Phase 5 | ⬜ |
+| 5.1 Neon branches and `.env` | start of Phase 5 | ✅ one Neon project: `neondb` (app) and `reporealm_test` (tests) on the same server; `packages/server/.env` filled in |
 | 5.3 GitHub test org, dev App, live check | Phase 5 | ⬜ |
 | 5.4 Push and merge | Phase 5 | ⬜ |
 | 5.5 Deploy (Render, Vercel, variables, secrets) | Phase 5 | ⬜ |
@@ -143,6 +143,8 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 3 Dec | The Crier counts only repositories its reader can read | Property 21 |
 | 3 Dec | Claude Code builds the `[Kiro]` tasks too; the teammate only tests and brings free-tier keys | Owner's choice; `docs/kiro.md` must say so |
 | 3 Dec | Companies, projects, and RepoRealm-made teams, with two keys: GitHub read is always required for a Crypt; RepoRealm can only narrow it | Owner's choice; replaces "admin-built Guilds are roadmap only" |
+| 4 Dec | Database tests use a second database (`reporealm_test`) on the same Neon server, never `neondb` | The tests empty every table; one Neon project is enough |
+| 4 Dec | Database tests stretch their time limits ×20 for a remote database (`DB_TIME_SCALE`) | Neon is ~0.4 s a query from this laptop; the limits were written for a local database |
 | 4 Dec | Sign-in with Google beside GitHub; no email and password | No password storage or reset emails (no new service); invites gate who joins |
 | 4 Dec | Creatures stand only in their own Crypt, with signs; Halls show a marker on the Portal | A Horseman riding a shared Hall didn't say which repository it meant |
 | 3 Dec | Category stays Frankenstein | Matches the story |
@@ -155,6 +157,9 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 3 Dec | Map `here` counts leave out Players who hide their location; a Guild's unreadable Crypt shows only "Private repository" with an opaque id | A count of 1 would reveal a hidden Player; matches Property 21 |
 
 ## Risks
+
+- **The Neon password was pasted into a chat.** Reset it in the Neon console after the hackathon and update `.env`, Render, and CI.
+- **Speed from India:** every database query is ~0.4 s from this laptop to Neon US-East, so a company change takes ~10 s here. Render (US) is much closer; pick the Render region nearest the Neon one.
 
 - **GitHub App event:** a dev App made before Phase 3 must add the `pull_request_review` event by hand (the manifest has it now). Horsemen leave on reviews only with it.
 - **Red main with several CI apps:** the Banshee follows the latest finished suite on the default branch, so one app's later success hides another's failure (Req 43.3 as written).
@@ -222,3 +227,4 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 4 Dec, 10:44 | 4.15 | Horsemen, Mummies, Banshee only in their own Crypt's Lobby with signs; a Hall's Portal says what waits inside as you come near; Bestiary says where; checked offline | (this commit) |
 | 4 Dec, 10:46 | 4.16 | Google sign-in on the Server: code flow with openid email profile, ID token issuer/audience/expiry checked, pretend Google (GOOGLE_FIXTURE=1), Players without GitHub never asked about on GitHub; migration v2_google (not run) | (this commit) |
 | 4 Dec, 10:48 | 4.17 | Sign in with Google on the title screen when the Server offers it, Google wording for invites; README, Devpost, testing guide, render.yaml, env checklist | (this commit) |
+| 4 Dec, 11:45 | 5.2 | Neon: migrations applied to `neondb` and `reporealm_test`; full stack checked (GitHub and Google sign-in, Company tab, invite with confirmation); fixed: players wait up to 90 s for a Realm, Company tab retries; company and creature database tests pass; the rest running | (this commit) |

@@ -25,7 +25,7 @@ describe.skipIf(!url)("company on the Server", () => {
     const pip = await player("pip");
     await h.db.orgMember.deleteMany({ where: { realmId: Harness.REALM, playerId: pip } });
     await h.db.removedMember.create({ data: { realmId: Harness.REALM, playerId: pip } });
-    await h.db.orgMember.update({ where: { realmId_playerId: { realmId: Harness.REALM, playerId: await player("mira") } }, data: { adminGrant: true } });
+    await h.db.orgMember.update({ where: { realmId_playerId: { realmId: Harness.REALM, playerId: await player("oskar") } }, data: { adminGrant: true } });
 
     await syncRealm(h.db, h.gh, h.gh.org.installationId);
 
@@ -33,7 +33,7 @@ describe.skipIf(!url)("company on the Server", () => {
     expect(await h.db.guildMember.count({ where: { guildId: guild.id, playerId: outsider.id } })).toBe(1);
     expect(await h.db.orgMember.count({ where: { realmId: Harness.REALM, playerId: outsider.id } })).toBe(1);
     expect(await h.db.orgMember.count({ where: { realmId: Harness.REALM, playerId: pip } })).toBe(0);
-    expect((await h.db.orgMember.findFirstOrThrow({ where: { realmId: Harness.REALM, player: { login: "mira" } } })).adminGrant).toBe(true);
+    expect((await h.db.orgMember.findFirstOrThrow({ where: { realmId: Harness.REALM, player: { login: "oskar" } } })).adminGrant).toBe(true);
   });
 
   it("a GitHub team that takes a RepoRealm Guild's slug gets another one", async () => {

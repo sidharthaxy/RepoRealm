@@ -159,7 +159,7 @@ Owner's decisions, 4 Dec, 1:50 AM IST: visuals first, then sign-in; Google only,
 
 Starts when development is done, and no later than 4 Dec, 2 PM IST. The env checklist is in `progress/PROGRESS.md`.
 
-- [ ] 5.1 `[You]` Neon project with branches `dev`, `test`, `main`; fill `packages/server/.env` and `TEST_DATABASE_URL` [P0]
+- [x] 5.1 `[You]` Neon project with branches `dev`, `test`, `main`; fill `packages/server/.env` and `TEST_DATABASE_URL` [P0]
 - [ ] 5.2 `[Claude]` Apply migrations to `dev` and `test`; run the database integration tests; fix what fails [P0]
 - [ ] 5.3 `[You]` GitHub test organization (3 teams, 3 repos, one shared, a CODEOWNERS file); dev GitHub App with `setup:github-app --org <org>`; live check of sign-in, sync, webhooks, `rr login`, `rr test`, `rr lint` with `GITHUB_FIXTURE` off [P0]
 - [ ] 5.4 `[You]` Push `feat/realm-map` (`ALLOW_PUSH=1 git push -u origin feat/realm-map`) and merge to `main` after review [P0]
