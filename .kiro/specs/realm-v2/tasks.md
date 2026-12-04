@@ -165,7 +165,7 @@ boards over doors. Before the owner adds the GitHub and Google keys.
   - _Requirements: 59.1–59.3_
 - [x] 4.20 `[Claude]` Allowed sign-ins: reducer, table, Google gate, admission at sign-in [P1]
   - _Requirements: 57.1–57.6_
-- [ ] 4.21 `[Claude]` Portal panel with Admin, Projects, Team, and Me; docs [P1]
+- [x] 4.21 `[Claude]` Portal panel with Admin, Projects, Team, and Me; docs [P1]
   - _Requirements: 58.1–58.3, 57.1, 57.2_
 
 ### Phase 5: Keys and launch [P0]

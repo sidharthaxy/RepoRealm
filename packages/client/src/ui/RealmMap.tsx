@@ -151,7 +151,7 @@ function RealmPlaces({ view, onRooms }: { view: MapView; onRooms?: () => void })
 const TABS = [
   { id: "realm", label: "Realm" },
   { id: "people", label: "Guilds & People" },
-  { id: "company", label: "Company" },
+  { id: "company", label: "Portal" },
   { id: "bestiary", label: "Bestiary" },
 ] as const;
 export type MapTab = (typeof TABS)[number]["id"];

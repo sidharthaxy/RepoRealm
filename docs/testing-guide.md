@@ -80,13 +80,15 @@ pnpm dev
 ```
 
 **Sign in with GitHub** signs you in as `mira`. Add `GOOGLE_FIXTURE=1` to `.env` and **Sign in with Google** appears; it signs
-you in as Rosa Vale, a Google account that isn't on GitHub. To be someone else, set `GITHUB_FIXTURE_LOGIN` in `.env`, restart the server, and
+you in as Rosa Vale (`rosa@hollowmere.test`), a Google account that isn't on GitHub. She is turned away until someone lets her in:
+an admin or a project manager adds her email in the **Portal**, or she opens an invite link. To be someone else, set `GITHUB_FIXTURE_LOGIN` in `.env`, restart the server, and
 sign in from another browser profile: `tobias` (organization owner), `wren`, `oskar`, `pip`, or `nia` (not in the organization).
 
 | Check | Expected |
 |---|---|
 | As `mira`, open the map | Her Guild and Crypts; unreadable ones say "Private repository" |
-| As `tobias`, Company tab: create project **Beacon**, make Mira its manager | Mira sees it without reloading |
+| Open the **Portal** (HUD button, or the Realm Map's Portal tab) as each person | `tobias`: Admin and Me; `mira` after the next step: Projects and Me; a Guildmaster: Team and Me; everyone else: Me only |
+| As `tobias`, Portal → Admin: create project **Beacon**, make Mira its manager | Mira sees it without reloading |
 | As `mira`, found a team and send a Raven for `nia` | A link, shown once |
 | Open that link in a new profile with `GITHUB_FIXTURE_LOGIN=nia`, sign in | "Welcome! You joined…", and Nia lands in the team's Hall |
 | As Nia, walk into a Crypt | Refused: being in a project doesn't open code |
@@ -94,7 +96,12 @@ sign in from another browser profile: `tobias` (organization owner), `wren`, `os
 | Send a Raven with no username; open it as `pip` | Mira is told, and must press **Let in** |
 | As `tobias`, remove Nia from the company while she is online | She is out at once, and can't come back with the old link or a new one from Mira |
 | As `mira`, try to make herself manager of another project, or change the GitHub team "Web" | Not offered |
-| As Rosa (Google), open a Raven Mira sent with no username | Mira confirms her; Rosa gets the Hall, Tavern, and chat, and every Crypt says "Private repository" |
+| Sign in with Google (Rosa) before anyone has added her | "That Google account isn't on your company's list…"; no Player is made |
+| As `tobias`, Portal → Admin → Who may sign in: add `@gmail.com` | Refused: anyone can get an address there |
+| As `mira`, Portal → Projects: add `@hollowmere.test` | Refused: only an admin can allow a whole domain |
+| As `mira`, add `rosa@hollowmere.test` for her Beacon team; sign in with Google as Rosa | Rosa lands in Mira's team's Hall; the entry says "let in 1"; every Crypt says "Private repository" |
+| As `mira`, take Rosa out of the team; Rosa signs in again | She stays in the company but isn't put back in the team (an entry works once per person) |
+| As Rosa (Google), open a Raven Mira sent with no username | Mira confirms her; Rosa gets the Hall, Tavern, and chat |
 | Restart the server | Projects, teams, and members are still there |
 
 ## 4. Real GitHub (60 minutes)
@@ -123,7 +130,8 @@ The App must only ask for **read** permissions. If GitHub shows any write permis
 In Google Cloud Console make an OAuth client of type **Web application** with the redirect URI
 `http://localhost:8787/auth/google/callback` (and later the Render URL plus `/auth/google/callback`). Put `GOOGLE_CLIENT_ID` and
 `GOOGLE_CLIENT_SECRET` in `.env` and remove `GOOGLE_FIXTURE`. The consent screen may stay in **Testing** with your test users
-added. Check: sign in with a Gmail account, open a Raven, and confirm no Crypt opens.
+added. Check: sign in with a Gmail account that isn't on the list (turned away), add its address in the Portal, sign in again
+(let in, into the team you picked), and confirm no Crypt opens. Google must say the email is verified; an unverified one is never matched.
 
 ## 5. Kiro (45 minutes, about 60 credits)
 

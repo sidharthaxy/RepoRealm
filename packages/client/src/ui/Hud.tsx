@@ -208,6 +208,8 @@ const ACTIONS: { key: string; icon: Parameters<typeof Icon>[0]["name"]; label: s
   { key: "C", icon: "card", label: "Card", run: () => useUi.getState().set({ panel: { kind: "card", personId: "you" } }) },
   { key: "Meet", icon: "meet", label: "Meet: gather people", run: () => useUi.getState().set({ panel: { kind: "meet" } }), tone: "moss" },
   { key: "K", icon: "calendar", label: "Almanac", run: openAlmanac },
+  // Your roles, teams, and what you manage (Requirement 58); no shortcut of its own.
+  { key: "Portal", icon: "door", label: "Portal: your roles and teams", run: () => useUi.getState().set({ panel: { kind: "map", tab: "company" } }) },
 ];
 
 const SETTINGS_ACTION: (typeof ACTIONS)[number] = { key: "Esc", icon: "gear", label: "Settings", run: () => useUi.getState().set({ panel: { kind: "settings" } }) };
@@ -224,7 +226,7 @@ const HISTORY_ACTION: (typeof ACTIONS)[number] = {
 function HudButton({ a }: { a: (typeof ACTIONS)[number] }) {
   return (
     <div className="hud-named">
-      <button onClick={a.run} className={`btn btn-${a.tone ?? "wood"} flex h-auto flex-col items-center !px-1 py-1`} style={{ width: "calc(22 * var(--px))" }} aria-label={a.key === "Meet" ? a.label : `${a.label} (${a.key})`}>
+      <button onClick={a.run} className={`btn btn-${a.tone ?? "wood"} flex h-auto flex-col items-center !px-1 py-1`} style={{ width: "calc(22 * var(--px))" }} aria-label={a.key === "Meet" || a.key === "Portal" ? a.label : `${a.label} (${a.key})`}>
         <span className="flex flex-col items-center gap-1">
           <Icon name={a.icon} size={26} />
           <span className="ink-text-sm font-pixel text-[9px] text-parch-100">{a.key}</span>

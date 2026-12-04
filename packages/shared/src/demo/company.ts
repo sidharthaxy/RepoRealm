@@ -19,12 +19,22 @@ export function demoCompany(you: { id: string; name: string }): CompanyState {
     made("night-forge", "Night Forge", "demo-forge", [pick("platform", 1), pick("backend", 0)]),
   );
   teams.find((t) => t.id === "frontend")!.members.push({ id: you.id, lead: false });
+  // The Guest also manages Night Forge and leads its team, so every tab of the Portal has something to show (Requirement 58.3).
+  teams.find((t) => t.id === "night-forge")!.members.unshift({ id: you.id, lead: true });
+  for (const m of teams.find((t) => t.id === "night-forge")!.members.slice(1)) m.lead = false;
+  const manager = pick("frontend", 2);
   return {
     ...EMPTY_COMPANY,
     people,
     projects: {
-      "demo-lantern": { id: "demo-lantern", name: "Lantern Launch", archived: false, managers: [pick("frontend", 2)] },
-      "demo-forge": { id: "demo-forge", name: "Night Forge", archived: false, managers: [pick("platform", 0)] },
+      "demo-lantern": { id: "demo-lantern", name: "Lantern Launch", archived: false, managers: [manager] },
+      "demo-forge": { id: "demo-forge", name: "Night Forge", archived: false, managers: [pick("platform", 0), you.id] },
+    },
+    // Who may sign in with Google (Requirement 57): a whole domain, and one person for a team.
+    allowed: {
+      "demo-allow-domain": { id: "demo-allow-domain", pattern: "@hollowmere.test", guildId: null, addedById: you.id, at: 0, usedBy: [] },
+      "demo-allow-rosa": { id: "demo-allow-rosa", pattern: "rosa@hollowmere.test", guildId: "lantern-crew", addedById: manager, at: 0, usedBy: [] },
+      "demo-allow-ike": { id: "demo-allow-ike", pattern: "ike@nightforge.test", guildId: "night-forge", addedById: you.id, at: 0, usedBy: [] },
     },
     teams: Object.fromEntries(teams.map((t) => [t.id, t])),
     repos: Object.fromEntries(Object.keys(REPOS).map((name) => [name, { name, projectId: name === "hollowmere-web" ? "demo-lantern" : name === "hollowmere-infra" ? "demo-forge" : null }])),

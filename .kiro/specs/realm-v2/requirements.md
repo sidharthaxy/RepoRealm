@@ -402,7 +402,7 @@ people who aren't developers can join without an invite link, and nobody else ca
 
 #### Acceptance Criteria
 
-1. A Portal panel SHALL open from a HUD button and from the Realm Map's Company tab (no new shortcut). It SHALL show
+1. The Portal SHALL be the Realm Map's Company tab, renamed Portal, also opened by a HUD button (no new shortcut). It SHALL show
    one tab per role the viewer has: Admin (people, admins, allowed sign-ins including domains, every Project, the
    change log), Projects (the Projects they manage: teams, repositories, allowed emails for their Guilds, invites),
    Team (the Guilds they lead: members, invites), and Me (their Projects, Guilds, managers and Guildmasters, and how

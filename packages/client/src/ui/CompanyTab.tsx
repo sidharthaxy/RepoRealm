@@ -1,15 +1,16 @@
-import type { CompanyChange, CompanyView, CompanyViewProject, CompanyViewTeam } from "@reporealm/shared";
+import { cleanSignIn, type CompanyChange, type CompanyView, type CompanyViewProject, type CompanyViewTeam } from "@reporealm/shared";
 import { useEffect, useState, type ReactNode } from "react";
 import { game } from "../game/Game.ts";
 import { useUi } from "../store/ui.ts";
-import { addableRepos, companyRole, inviteLink, notIn, timeLeft } from "./companyModel.ts";
+import { addableRepos, allowedOn, companyRole, inviteLink, ledTeams, managedProjects, myRoles, myTeams, notIn, PORTAL_TAB_LABELS, portalTabs, timeLeft, type PortalTab } from "./companyModel.ts";
 import { useRequest } from "./Panels.tsx";
 import { Btn, Icon, Label } from "./Pixel.tsx";
 
 /**
- * The Company tab of the Realm Map (Requirements 51–53): projects, their managers, teams, and
- * repositories, invites, and people. Buttons appear only for who may use them; the Server decides
- * again. Nothing here opens a repository: GitHub's read access is always needed.
+ * The Portal, the Realm Map's Company tab (Requirements 51–53, 57, 58): one tab per role the
+ * viewer has (Admin, Projects, Team) and Me for everyone. Projects, managers, teams, repositories,
+ * invites, people, and who may sign in. Buttons appear only for who may use them; the Server
+ * decides again. Nothing here opens a repository: GitHub's read access is always needed.
  */
 
 const send = (change: CompanyChange) => game.act({ type: "company", change });
@@ -252,23 +253,11 @@ function NewInvite() {
   );
 }
 
-export function CompanyTab() {
-  const tick = useUi((s) => s.companyTick);
-  const [v, loading, again] = useRequest<CompanyView>(() => game.request({ kind: "company" }), [tick]);
-  const [showPeople, setShowPeople] = useState(false);
-  // Right after entering, the world may not have answered yet: ask again a few times before giving up.
-  const [tries, setTries] = useState(0);
-  useEffect(() => {
-    if (v || loading || tries >= 5) return;
-    const t = window.setTimeout(() => (setTries((n) => n + 1), again()), 1200);
-    return () => window.clearTimeout(t);
-  }, [v, loading, tries, again]);
-  if (!v) return <p className="px-2 py-3 text-[15px]">{loading || tries < 5 ? "Opening the charter…" : "There's no company to show here."}</p>;
+function Invites({ v }: { v: CompanyView }) {
+  if (!v.invites.length) return null;
   return (
-    <div className="max-h-[62vh] overflow-auto pr-1 scrollbar-pixel">
-      <p className="mb-2 mt-0 text-[14px]">{companyRole(v)}</p>
-      <NewInvite />
-      {v.invites.length > 0 && <Label>Ravens in flight</Label>}
+    <>
+      <Label>Ravens in flight</Label>
       {v.invites.map((i) => (
         <div key={i.id} className="mb-2 flex flex-wrap items-center gap-2 bg-parch-50 px-2 py-2 text-[14px]">
           <span className="min-w-0 flex-1 break-words">
@@ -294,58 +283,250 @@ export function CompanyTab() {
           {i.status === "open" && <Btn onClick={() => send({ t: "invite:revoke", inviteId: i.id })}>Cancel</Btn>}
         </div>
       ))}
-      {(v.projects.length > 0 || v.admin) && <Label>Projects</Label>}
+    </>
+  );
+}
+
+/** Who may sign in with Google (Requirement 57): the list, and a form to add to it. */
+function AllowList({ v, tab }: { v: CompanyView; tab: PortalTab }) {
+  const admin = tab === "admin";
+  const entries = allowedOn(v, tab);
+  const teams = admin ? v.allowTo : v.allowTo.filter((t) => managedProjects(v).some((p) => p.teams.some((x) => x.id === t.id)));
+  const [pattern, setPattern] = useState("");
+  const [guild, setGuild] = useState("");
+  const pick = teams.some((t) => t.id === guild) ? guild : admin ? "" : (teams[0]?.id ?? "");
+  const clean = cleanSignIn(pattern);
+  const ok = !!clean && (admin || (!clean.domain && !!pick));
+  if (!admin && !teams.length) return null;
+  return (
+    <section className="mb-3 border-[3px] border-ink bg-parch-200 px-2 py-2" aria-label="Who may sign in">
+      <h3 className="m-0 flex items-center gap-2 text-[17px] font-bold">
+        <Icon name="google" size={18} /> Who may sign in with Google
+      </h3>
+      <p className="my-1 text-[13px]">
+        {admin
+          ? "Add one email, or your company's whole domain like @yourcompany.com. People on the list sign in with Google and land in the team you pick. Everyone else is turned away."
+          : "Add the email of someone who should join one of your teams. They sign in with Google and land in that team."}
+      </p>
+      <ul className="m-0 flex list-none flex-col gap-1 p-0">
+        {entries.map((a) => (
+          <li key={a.id} className="flex flex-wrap items-center gap-2 bg-parch-50 px-2 py-1 text-[14px]">
+            <span className="min-w-0 flex-1 break-words">
+              <b className="font-mono text-[13px]">{a.pattern}</b> → {a.guildName ?? "the company, no team"}
+              <span className="text-[12px] text-parch-700">
+                {" "}
+                · added by {a.by}
+                {a.used ? ` · let in ${a.used}` : ""}
+                {a.live ? "" : " · no longer works"}
+              </span>
+            </span>
+            <Sure ask="Remove" title="Stops new sign-ins with it; nobody already in is removed" onYes={() => send({ t: "allow:remove", allowId: a.id })}>
+              Remove
+            </Sure>
+          </li>
+        ))}
+        {entries.length === 0 && <li className="text-[13px] text-parch-700">Nobody is on the list yet.</li>}
+      </ul>
+      <form
+        className="mt-2 flex flex-wrap gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!ok) return;
+          send({ t: "allow:add", pattern: clean.pattern, guildId: pick || null });
+          setPattern("");
+        }}
+      >
+        <input value={pattern} maxLength={254} onChange={(e) => setPattern(e.target.value)} placeholder={admin ? "name@company.com or @company.com" : "name@company.com"} aria-label="Email to allow" className={field} type="text" inputMode="email" autoComplete="off" />
+        <select value={pick} onChange={(e) => setGuild(e.target.value)} aria-label="Team they land in" className={field}>
+          {admin && <option value="">The company, no team</option>}
+          {teams.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </select>
+        <Btn tone="moss" disabled={!ok}>
+          Allow
+        </Btn>
+      </form>
+      {clean?.domain && !admin && <p className="mt-1 text-[12px] text-crimson-700">Only a company admin can allow a whole domain.</p>}
+    </section>
+  );
+}
+
+function People({ v }: { v: CompanyView }) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="mt-3">
+      <Btn onClick={() => setShow(!show)} aria-expanded={show}>
+        {show ? "Hide people" : `People (${v.people.length})`}
+      </Btn>
+      {show && (
+        <ul className="m-0 mt-2 flex list-none flex-col gap-1 p-0">
+          {v.people.map((p) => (
+            <li key={p.id} className="flex flex-wrap items-center gap-2 bg-parch-50 px-2 py-1 text-[14px]">
+              <span className="min-w-0 flex-1 break-words">
+                {p.name}
+                {p.admin && <span className="font-semibold text-parch-700"> · company admin</span>}
+              </span>
+              {p.can.admin && <Btn onClick={() => send({ t: "admin:set", playerId: p.id, on: !p.admin })}>{p.admin ? "Not admin" : "Make admin"}</Btn>}
+              {p.can.remove && (
+                <Sure ask="Remove from company" onYes={() => send({ t: "member:remove", playerId: p.id })}>
+                  Remove
+                </Sure>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {show && <p className="mt-1 text-[12px] text-parch-700">Removing someone is private and takes effect at once here. Remember to remove their access on GitHub too: RepoRealm never changes GitHub.</p>}
+    </div>
+  );
+}
+
+function Log({ v }: { v: CompanyView }) {
+  if (!v.log.length) return null;
+  return (
+    <div className="mt-3">
+      <Label>Latest changes</Label>
+      <ul className="m-0 list-none p-0 text-[13px] text-parch-700">
+        {v.log.slice(0, 10).map((l, k) => (
+          <li key={k}>
+            {l.by} {l.text}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function AdminTab({ v }: { v: CompanyView }) {
+  return (
+    <>
+      <p className="mb-2 mt-0 text-[14px]">{v.sandbox ? companyRole(v) : "You're a company admin: you set up projects, choose their managers and admins, and decide who may sign in."}</p>
+      <NewInvite />
+      <Invites v={v} />
+      <AllowList v={v} tab="admin" />
+      <Label>Projects</Label>
       {v.projects.map((p) => (
         <Project key={p.id} v={v} p={p} />
       ))}
-      {v.admin && <NameForm label="New project's name" button="Create project" onSend={(name) => send({ t: "project:create", name })} />}
-      {v.github.length > 0 && (
-        <div className="mt-3">
-          <Label>Your GitHub teams</Label>
-          {v.github.map((t) => (
-            <Team key={t.id} v={v} team={t} />
-          ))}
-        </div>
-      )}
-      {v.admin && (
-        <div className="mt-3">
-          <Btn onClick={() => setShowPeople(!showPeople)} aria-expanded={showPeople}>
-            {showPeople ? "Hide people" : `People (${v.people.length})`}
-          </Btn>
-          {showPeople && (
-            <ul className="m-0 mt-2 flex list-none flex-col gap-1 p-0">
-              {v.people.map((p) => (
-                <li key={p.id} className="flex flex-wrap items-center gap-2 bg-parch-50 px-2 py-1 text-[14px]">
-                  <span className="min-w-0 flex-1 break-words">
-                    {p.name}
-                    {p.admin && <span className="font-semibold text-parch-700"> · company admin</span>}
-                  </span>
-                  {p.can.admin && <Btn onClick={() => send({ t: "admin:set", playerId: p.id, on: !p.admin })}>{p.admin ? "Not admin" : "Make admin"}</Btn>}
-                  {p.can.remove && (
-                    <Sure ask="Remove from company" onYes={() => send({ t: "member:remove", playerId: p.id })}>
-                      Remove
-                    </Sure>
-                  )}
-                </li>
-              ))}
-            </ul>
+      <NameForm label="New project's name" button="Create project" onSend={(name) => send({ t: "project:create", name })} />
+      <People v={v} />
+      <Log v={v} />
+    </>
+  );
+}
+
+function ProjectsTab({ v }: { v: CompanyView }) {
+  return (
+    <>
+      <p className="mb-2 mt-0 text-[14px]">You manage {managedProjects(v).map((p) => p.name).join(", ")}: you found its teams, add its repositories, invite people, and decide who may sign in to its teams.</p>
+      <NewInvite />
+      <Invites v={v} />
+      <AllowList v={v} tab="projects" />
+      {managedProjects(v).map((p) => (
+        <Project key={p.id} v={v} p={p} />
+      ))}
+      {!v.admin && <Log v={v} />}
+    </>
+  );
+}
+
+function TeamTab({ v }: { v: CompanyView }) {
+  return (
+    <>
+      <p className="mb-2 mt-0 text-[14px]">You lead {ledTeams(v).map((t) => t.name).join(", ")}: you invite people and remove them. Your project manager decides who may sign in.</p>
+      <NewInvite />
+      <Invites v={v} />
+      {ledTeams(v).map((t) => (
+        <Team key={t.id} v={v} team={t} />
+      ))}
+    </>
+  );
+}
+
+function MeTab({ v }: { v: CompanyView }) {
+  const me = useUi((s) => s.me);
+  const teams = myTeams(v);
+  return (
+    <>
+      <p className="mb-2 mt-0 text-[14px]">{v.sandbox ? "You're a guest in the Demo Realm." : me ? `Signed in ${me.player.via === "google" ? "with Google" : `with GitHub as @${me.player.login}`}.` : ""}</p>
+      <Label>Your roles</Label>
+      <ul className="m-0 mb-3 flex list-none flex-col gap-1 p-0 text-[15px]">
+        {myRoles(v).map((r) => (
+          <li key={r} className="bg-parch-50 px-2 py-1">
+            {r}
+          </li>
+        ))}
+      </ul>
+      <Label>Your teams</Label>
+      {teams.length === 0 && <p className="text-[14px]">You aren't in a team yet. Ask a project manager to add you or to send you an invite.</p>}
+      {teams.map(({ team, project }) => (
+        <div key={team.id} className="mb-2 bg-parch-50 px-2 py-2 text-[14px]">
+          <div className="flex items-center gap-2 text-[16px] font-semibold">
+            <Icon name="flag" size={18} />
+            {team.name}
+            <span className="text-[13px] font-normal text-parch-700">{project ? ` · in ${project.name}` : " · from GitHub"}</span>
+          </div>
+          {project && (
+            <div>
+              <b>Managers:</b> {project.managers.map((m) => m.name).join(", ") || "none yet"}
+            </div>
           )}
-          {showPeople && <p className="mt-1 text-[12px] text-parch-700">Removing someone is private and takes effect at once here. Remember to remove their access on GitHub too: RepoRealm never changes GitHub.</p>}
+          <div>
+            <b>Guildmasters:</b> {team.members.filter((m) => m.lead).map((m) => m.name).join(", ") || "none yet"}
+          </div>
+          <div className="text-parch-700">
+            <b>Members:</b> {team.members.map((m) => (m.id === v.you ? "you" : m.name)).join(", ")}
+          </div>
+          {project && project.repos.length > 0 && (
+            <div>
+              <b>Crypts:</b> {project.repos.join(", ")}
+            </div>
+          )}
         </div>
-      )}
-      {v.log.length > 0 && (
-        <div className="mt-3">
-          <Label>Latest changes</Label>
-          <ul className="m-0 list-none p-0 text-[13px] text-parch-700">
-            {v.log.slice(0, 10).map((l, k) => (
-              <li key={k}>
-                {l.by} {l.text}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      <p className="mt-2 text-[12px] text-parch-700">Roles here organize people. They never open a repository: a Crypt always needs read access on GitHub too.</p>
+      ))}
+    </>
+  );
+}
+
+export function CompanyTab() {
+  const tick = useUi((s) => s.companyTick);
+  const [v, loading, again] = useRequest<CompanyView>(() => game.request({ kind: "company" }), [tick]);
+  const [chosen, setChosen] = useState<PortalTab | null>(null);
+  // Right after entering, the world may not have answered yet: ask again a few times before giving up.
+  const [tries, setTries] = useState(0);
+  useEffect(() => {
+    if (v || loading || tries >= 5) return;
+    const t = window.setTimeout(() => (setTries((n) => n + 1), again()), 1200);
+    return () => window.clearTimeout(t);
+  }, [v, loading, tries, again]);
+  if (!v) return <p className="px-2 py-3 text-[15px]">{loading || tries < 5 ? "Opening the charter…" : "There's no company to show here."}</p>;
+  const tabs = portalTabs(v);
+  const tab = chosen && tabs.includes(chosen) ? chosen : tabs[0]!;
+  return (
+    <div>
+      <div role="tablist" aria-label="Your portal" className="mb-2 flex flex-wrap gap-1 border-b-[3px] border-ink/30 pb-2">
+        {tabs.map((t) => (
+          <button
+            key={t}
+            type="button"
+            role="tab"
+            id={`portal-tab-${t}`}
+            aria-selected={t === tab}
+            aria-controls="portal-panel"
+            onClick={() => setChosen(t)}
+            className={`cursor-pointer border-[3px] border-ink px-3 py-0.5 font-ui text-[14px] font-semibold text-ink focus-visible:outline-2 focus-visible:outline-gold-300 ${t === tab ? "bg-gold-300" : "bg-parch-100 hover:bg-parch-50"}`}
+          >
+            {PORTAL_TAB_LABELS[t]}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" id="portal-panel" aria-labelledby={`portal-tab-${tab}`} className="max-h-[58vh] overflow-auto pr-1 scrollbar-pixel">
+        {tab === "admin" ? <AdminTab v={v} /> : tab === "projects" ? <ProjectsTab v={v} /> : tab === "team" ? <TeamTab v={v} /> : <MeTab v={v} />}
+        <p className="mt-2 text-[12px] text-parch-700">Roles here organize people. They never open a repository: a Crypt always needs read access on GitHub too.</p>
+      </div>
     </div>
   );
 }
