@@ -104,7 +104,7 @@ TypeScript, Node.js, Express, Socket.io, Prisma, PostgreSQL, Neon, Zod, pino, Oc
 
 ## Try it out
 
-- App (guest mode, no sign-up): `https://repo-realm.vercel.app`
+- App (guest Demo Realm in the browser, no sign-up): `https://repo-realm.vercel.app`. The full version (GitHub organization, sign-in, voice, Kiro) is self-hosted on a company's own infrastructure; the video shows it running on a real organization.
 - Repository: https://github.com/sidharthaxy/RepoRealm
 - Video: `[VIDEO URL]`
 

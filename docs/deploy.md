@@ -1,44 +1,25 @@
 # Deploying RepoRealm (web only)
 
-RepoRealm is a website. You set it up once in four web dashboards; after that, people only open a
+RepoRealm is self-hosted: each company runs it on its own infrastructure. You set it up once in four web dashboards; after that, people only open a
 link and sign in. Nobody installs anything or runs a script, except **Kiro CLI** for those who want
 their agent in the world (step 6).
 
 | Piece | Where | Cost |
 |---|---|---|
 | Website (the game in the browser) | Vercel | free |
-| Game server (live world, sign-in, webhooks) | a Hugging Face Space (Docker), or Render | free, no card (Render may ask for one) |
+| Game server (live world, sign-in, webhooks) | your own server, or Render | your infrastructure; Render's free plan may ask for a card |
 | Database | Neon | free |
 | Reading your repositories | a read-only GitHub App you create from the server's setup page | free |
 
 Vercel can't run the game server itself: the world needs connections that stay open, which Vercel's
-functions don't keep. That's why the server runs on its own: on a Hugging Face Space (step 2a, free,
-no card) or on Render (step 2).
+functions don't keep. That's why the server runs on its own: on the company's own infrastructure (any
+machine with Node 24 that GitHub can reach), or on Render (step 2). The public link at
+https://repo-realm.vercel.app serves the guest Demo Realm, which needs no server.
 
 ## 1. Database (Neon), 5 minutes
 
 Create a Neon project. Copy two connection strings: the **pooled** one (`DATABASE_URL`) and the
 **direct** one (`DIRECT_URL`).
-
-## 2a. Game server on a Hugging Face Space (free, no card), 10 minutes
-
-The two files are in `deploy/huggingface/`. The Space downloads this (public) repository from GitHub
-and builds it on Hugging Face's machines; nothing is installed on your computer.
-
-1. huggingface.co → **New Space** → name `reporealm-server` · SDK **Docker** · template **Blank** ·
-   hardware **CPU basic (free)** · visibility **Public** (GitHub's webhooks and the website must reach it).
-2. **Files** → **+ Add file → Create a new file**: `Dockerfile`, paste `deploy/huggingface/Dockerfile`,
-   commit. Then open `README.md` in the Space, replace it with `deploy/huggingface/README.md`, commit.
-3. **Settings → Variables and secrets** → **New secret** for each (same names as in step 2 below):
-   `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET` (run `openssl rand -hex 32`), `SERVER_URL` =
-   `https://<user>-reporealm-server.hf.space` (the address under **⋮ → Embed this Space → Direct URL**),
-   `CLIENT_ORIGIN` = your Vercel address, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`.
-4. The Space builds (5–10 minutes; **Logs** shows it) and starts. Open `SERVER_URL/healthz`: it says ok.
-   Changing a secret restarts the Space. New code on GitHub `main`: **Settings → Factory rebuild**.
-5. Free Spaces sleep after about two days without visitors; the first visit wakes them.
-
-Then continue with step 3. In step 4, paste the six GitHub values as six **secrets** in the Space
-(the private key as one line with `\n`, exactly as shown).
 
 ## 2. Game server (Render), 10 minutes
 
