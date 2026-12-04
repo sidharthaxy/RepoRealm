@@ -113,7 +113,8 @@ export class IsoRenderer {
   private sceneSprite!: Sprite;
   private surroundRT!: RenderTexture;
   private surroundSprite!: Sprite;
-  private lightMask!: Sprite;
+  /** The world's shape, erased from the ground so the ground shows only around it. */
+  private groundHole!: Sprite;
   private lightSprite!: Sprite;
   private glowLayer = new Container();
   private fogLayer = new Container();
@@ -243,11 +244,14 @@ export class IsoRenderer {
     this.sceneSprite = new Sprite(this.sceneRT);
     this.lightSprite = new Sprite(this.lightRT);
     this.lightSprite.blendMode = "multiply";
-    // Lights darken the rooms, not the ground around them: they are masked by where the world drew.
-    this.lightMask = new Sprite(this.sceneRT);
-    this.lightSprite.mask = this.lightMask;
+    // Lights darken the rooms, not the ground around them. The ground is laid over the lit scene
+    // with a hole where the world drew (`groundHole` erases it), so the lights multiply as they
+    // always did. A mask on the light layer did this before and dimmed every room: a masked
+    // sprite loses its multiply blend.
+    this.groundHole = new Sprite(this.sceneRT);
+    this.groundHole.blendMode = "erase";
     this.glowLayer.blendMode = "add";
-    this.view.addChild(this.surroundSprite, this.sceneSprite, this.lightMask, this.lightSprite, this.glowLayer, this.fogLayer, this.flyLayer, this.labelLayer);
+    this.view.addChild(this.sceneSprite, this.lightSprite, this.surroundSprite, this.glowLayer, this.fogLayer, this.flyLayer, this.labelLayer);
     this.app.stage.addChild(this.view);
     this.resize();
     window.addEventListener("resize", () => this.resize());
@@ -1287,14 +1291,17 @@ export class IsoRenderer {
       this.lavaGlow.alpha = (0.3 + 0.25 * Math.sin(t * 0.9)) * this.spook;
       this.lavaGlow.visible = this.lavaGlow.alpha > 0.01;
     }
-    // The ground: its own soft light, half way between the Area's ambient and daylight, so it never goes black.
-    this.surroundSprite.visible = !!this.surround;
-    if (this.surround) {
-      this.app.renderer.render({ container: this.surroundLayer, target: this.surroundRT, clear: true, clearColor });
-      this.surroundSprite.tint = towardWhite(this.ambient.tint as number, 0.45);
-    }
     // The world on a clear background (outside it, the ground shows through).
     this.app.renderer.render({ container: this.world, target: this.sceneRT, clear: true, clearColor: this.surround ? SURROUND_CLEAR : clearColor });
+    // The ground: its own soft light, half way between the Area's ambient and daylight, so it never
+    // goes black; with a hole where the world is, so it lies around the rooms and never over them.
+    this.surroundSprite.visible = !!this.surround;
+    if (this.surround) {
+      this.app.renderer.render({ container: this.surroundLayer, target: this.surroundRT, clear: true, clearColor: SURROUND_CLEAR });
+      this.app.renderer.render({ container: this.groundHole, target: this.surroundRT, clear: false });
+      // Lava rubble glows on its own: it stays close to the Crypt's dark, so it doesn't glare.
+      this.surroundSprite.tint = towardWhite(this.ambient.tint as number, layout.theme === "crypt" ? 0.12 : 0.45);
+    }
     this.app.renderer.render({ container: this.lightLayer, target: this.lightRT, clear: true, clearColor: LIGHT_CLEAR });
   }
 
