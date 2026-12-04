@@ -206,6 +206,8 @@ Starts when development is done, and no later than 4 Dec, 2 PM IST. The env chec
 - [ ] 5.10 `[You]` Submission checklist: public repo, MIT, `.kiro/` committed, app URL, video, category Frankenstein, bonus prizes; submit by 4 Dec, 10 PM IST [P0]
 - [x] 5.11 `[Claude]` Stop tracking the local-only `CLAUDE.md`; keep its local ignored copy [P0]
 - [x] 5.12 `[Claude]` Stop tracking the local-only `.claude/` folder; keep its local ignored copy [P0]
+- [x] 5.13 `[Claude]` The GitHub App from `/setup` is public, so any company connects its own organization from the Portal (general-purpose demo) [P0]
+- [x] 5.14 `[Claude]` Render free plan: migrations run in the start command (no pre-deploy step on free); region Ohio, next to Neon [P0]
 
 ## Notes
 

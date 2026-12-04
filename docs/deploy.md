@@ -26,7 +26,8 @@ Create a Neon project. Copy two connection strings: the **pooled** one (`DATABAS
    - `DATABASE_URL`, `DIRECT_URL`: from Neon.
    - `CLIENT_ORIGIN`: your Vercel address (step 3), e.g. `https://reporealm.vercel.app`. You can come back and set it.
    - `SERVER_URL`: this service's own address, e.g. `https://reporealm-server.onrender.com`.
-   - Leave the `GITHUB_APP_*` and `GOOGLE_*` values empty for now.
+   - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`: your Google OAuth client (optional; Sign in with Google).
+   - Leave the `GITHUB_APP_*` values empty: step 4 makes them.
 3. Deploy. The database tables are created on the first deploy. Open `SERVER_URL/healthz`: it says ok.
 
 ## 3. Website (Vercel), 5 minutes
@@ -46,6 +47,11 @@ The guest Demo Realm already works: open the Vercel link and click **Enter as Gu
    **Environment** → **Add from .env**, paste, and save. Render redeploys by itself.
 4. Open `SERVER_URL/setup` again and click **Install it on your organization**. Choose
    **Only select repositories** and tick the ones RepoRealm may read.
+
+You create the App **once** for the whole deployment. It is public and read-only, so any other
+company (or a reviewer) connects their own organization from the Portal with **Install it**: no
+keys, no Render changes. (An App made by an earlier version of `/setup` is private: on GitHub, open the App →
+**Advanced** → **Make public**.)
 
 ## 5. Sign in and set up the company, 10 minutes
 
