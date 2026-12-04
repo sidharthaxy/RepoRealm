@@ -9,9 +9,17 @@ const H = 3_600_000;
 const T0 = 1_800_000_000_000;
 const pull = (over: Partial<PullFactEvent> = {}): PullFactEvent => ({ number: 7, title: "Add lanterns", url: "https://github.com/o/r/pull/7", author: "ada", open: true, draft: false, createdAt: T0, updatedAt: T0, ...over });
 const facts = (...es: PullFactEvent[]) => es.reduce(applyPullFact, EMPTY_CREATURES);
-const horsemen = (s: CreatureFacts, hours: number) => creaturesAt(s, T0 + hours * H).horsemen.map((x) => x.pr);
+/** With a 72-hour review period, to check the timing rules. */
+const horsemen = (s: CreatureFacts, hours: number) => creaturesAt(s, T0 + hours * H, { reviewPeriodMs: 72 * H }).horsemen.map((x) => x.pr);
 
 describe("a Headless_Horseman", () => {
+  it("by default comes as soon as a pull request waits for review, so new ones show", () => {
+    const s = facts(pull());
+    expect(creaturesAt(s, T0).horsemen.map((x) => x.pr)).toEqual([7]);
+    expect(creaturesAt(facts(pull({ draft: true })), T0).horsemen).toEqual([]);
+    expect(creaturesAt(applyReview(s, { number: 7, submittedAt: T0 + 1 }), T0 + 2).horsemen).toEqual([]);
+  });
+
   it("comes after the review period, not before", () => {
     const s = facts(pull());
     expect(horsemen(s, 71.99)).toEqual([]);

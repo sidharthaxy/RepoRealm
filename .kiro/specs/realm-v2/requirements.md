@@ -49,7 +49,7 @@ paid services, anything that writes to GitHub, per-person activity data.
 - **Spot**: A place to meet: a Tavern Table, a Room of a Crypt, or a War_Room.
 - **Will_o_Wisp**: A small floating light that leads a Player along a path; decoration with a job.
 - **Headless_Horseman**: A creature for a ready-for-review pull request with no submitted review
-  for the review period (default 72 hours).
+  for the review period (default 0: from the moment it waits for review).
 - **Mummy**: A creature for an open dependency-update pull request opened by Dependabot or Renovate.
 - **Banshee**: A creature for a failing latest check suite on a repository's default branch.
 - **Town_Crier**: A Guild-level daily digest on the Tavern notice board, read by the Witch.
@@ -166,7 +166,7 @@ and a red main branch, in the same playful way as Ghosts.
 #### Acceptance Criteria
 
 1. THE Server SHALL keep a Headless_Horseman for each open, non-draft pull request that has had no
-   submitted review for the review period (default 72 hours) since it was opened or marked ready;
+   submitted review for the review period (default 0, so a new pull request shows at once) since it was opened or marked ready;
    it SHALL leave when a review is submitted, the pull request becomes a draft, or it closes.
 2. THE Server SHALL keep a Mummy for each open pull request opened by `dependabot[bot]` or
    `renovate[bot]`; it SHALL leave when the pull request closes or merges.

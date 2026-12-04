@@ -105,7 +105,7 @@ export function InspectPanel({ id }: { id: string }) {
                 Claim
               </Btn>
             )}
-            <Btn tone="spirit" onClick={() => (game.act({ type: "summon", ghostId: e.id }), close())}>
+            <Btn tone="spirit" onClick={() => (game.summonFamiliar(e.id), close())}>
               Summon Familiar
             </Btn>
             <LatestChangeButton repo={e.repo} path={e.testFile} onDone={close} />
@@ -212,7 +212,7 @@ export function InspectPanel({ id }: { id: string }) {
 function SummonButton({ id, close }: { id: string; close: () => void }) {
   if (useUi.getState().realmId === "demo") return null;
   return (
-    <Btn tone="spirit" onClick={() => (game.act({ type: "summon", ghostId: id }), close())}>
+    <Btn tone="spirit" onClick={() => (game.summonFamiliar(id), close())}>
       Summon Familiar
     </Btn>
   );

@@ -67,5 +67,15 @@ export default defineConfig({
   server: {
     port: 5173,
     fs: { allow: ["../.."] },
+    // Sharing a local run through one tunnel (VS Code port forwarding, `*.devtunnels.ms`): the dev
+    // server passes the Server's paths on to localhost:8787, so a teammate needs only this address.
+    // Set VITE_SERVER_URL (client) and SERVER_URL / CLIENT_ORIGIN (server) to the tunnel address.
+    allowedHosts: [".devtunnels.ms"],
+    proxy: Object.fromEntries(
+      ["/api", "/auth", "/healthz", "/mcp", "/setup", "/webhooks", "/socket.io"].map((path) => [
+        path,
+        { target: "http://localhost:8787", ws: path === "/socket.io" },
+      ]),
+    ),
   },
 });

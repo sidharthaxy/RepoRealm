@@ -26,7 +26,7 @@ The **Haunted Tavern** is the company's common room, entered through one door. I
 
 Also built: the **Almanac** (an in-world calendar with optional Google Calendar), **War Rooms** for allied Guilds, **Terminal Streams** (redacted, read-only `rr stream` output), a shared **Diff View**, **History Replay** (a Crypt at a past commit, in sepia), proximity **voice**, and a music loop per Area.
 
-**New in version 2.** The **Realm Map** (Tab) shows every place you can go and what haunts it, and travels there. **Join Cards** put every invite behind one prompt: **Ask to join** someone, or call a **Meet**, and nobody moves until they accept. Each Crypt has a **Keeper**, the person to ask about that repository, taken from CODEOWNERS; it's a label, never a permission. A pull request with no review for 72 hours brings the **Headless Horseman**, an open dependency update a **Mummy**, and a red main branch a **Banshee**. The **Town Crier** reads each Guild's last 24 hours as counts, never names. A **Spookiness** setting keeps it calm. Every place now sits in ground that fits it (grass, cobbles, lava-cracked rubble), and creatures stand in their own Crypt with a sign saying which pull request they mean.
+**New in version 2.** The **Realm Map** (Tab) shows every place you can go and what haunts it, and travels there. **Join Cards** put every invite behind one prompt: **Ask to join** someone, or call a **Meet**, and nobody moves until they accept. Each Crypt has a **Keeper**, the person to ask about that repository, taken from CODEOWNERS; it's a label, never a permission. A pull request waiting for review brings the **Headless Horseman**, an open dependency update a **Mummy**, and a red main branch a **Banshee**. The **Town Crier** reads each Guild's last 24 hours as counts, never names. A **Spookiness** setting keeps it calm. Every place now sits in ground that fits it (grass, cobbles, lava-cracked rubble), and creatures stand in their own Crypt with a sign saying which pull request they mean.
 
 **Company and projects.** A company admin creates projects and chooses project managers. A manager founds teams, adds repositories they maintain on GitHub, and invites anyone with a single-use link (a **Raven**). People who don't use GitHub sign in with Google. There are **two keys**: RepoRealm decides who is in which project, and GitHub decides who can read the code. A role here can take access away but never open a repository GitHub keeps closed (Property 22).
 
@@ -104,7 +104,7 @@ TypeScript, Node.js, Express, Socket.io, Prisma, PostgreSQL, Neon, Zod, pino, Oc
 
 ## Try it out
 
-- App (guest mode, no sign-up): `https://repo-realm.vercel.app`
+- App (guest Demo Realm in the browser, no sign-up): `https://repo-realm.vercel.app`. The full version (GitHub organization, sign-in, voice, Kiro) is self-hosted on a company's own infrastructure; the video shows it running on a real organization.
 - Repository: https://github.com/sidharthaxy/RepoRealm
 - Video: `[VIDEO URL]`
 

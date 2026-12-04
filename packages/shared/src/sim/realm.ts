@@ -6,7 +6,8 @@ import { applyTestRun, claimGhost, EMPTY_GHOSTS, releaseGhost, type GhostChanges
 import { digest, ghostNews, gremlinNews, inCrierWindow, lichNews, type CrierEvent, type Digest } from "../domain/crier.ts";
 import { NO_CREATURES, type Creatures } from "../domain/creatures.ts";
 import { applyCompany, companyView, type CompanyChange, type CompanyState, type CompanyView } from "../domain/company.ts";
-import { forestCreatures, openPool } from "../domain/forest.ts";
+import { forestBeat, forestCreatures, openPool } from "../domain/forest.ts";
+import { roomAt, summonOrder } from "./summonPick.ts";
 import { demoCompany } from "../demo/company.ts";
 import type { GremlinChanges, IssueRec } from "../domain/gremlins.ts";
 import type { LichChanges, PrRec } from "../domain/lich.ts";
@@ -481,7 +482,11 @@ export class RealmSim {
         }
       } else if (e.kind === "creature") {
         const phase = hashString(e.id) % 1000;
-        const ang = t * 0.35 + phase;
+        // Walk for a while, then stand still for a while, each creature on its own beat. Its path
+        // goes on from where it stopped (walked time, not clock time).
+        const beat = forestBeat(t, phase);
+        if (beat.resting) continue;
+        const ang = beat.walked * 0.35 + phase;
         const tx = e.home.x + Math.cos(ang) * 1.2;
         const ty = e.home.y + Math.sin(ang * 1.3) * 1.2;
         const r = moveCircle(grid, e.x, e.y, (tx - e.x) * dt * 1.2, (ty - e.y) * dt * 1.2, 0.25);
@@ -2395,7 +2400,11 @@ export class RealmSim {
     const repo = a.id.slice(6);
     const fullName = this.world.repos[repo]?.fullName ?? repo;
     const ents = [...a.entities.values()];
-    const pick = (targetId ? ents.find((e) => e.id === targetId) : undefined) ?? ents.find((e) => e.kind === "ghost" && (!e.claimant || e.claimant === p.id)) ?? ents.find((e) => e.kind === "gremlin" && (!e.claimant || e.claimant === p.id)) ?? ents.find((e) => e.kind === "lich");
+    // Unnamed: the nearest open Ghost (the Player's own Room first), then Gremlin, then the Lich.
+    const me = a.entities.get(p.id);
+    const open = (e: Entity) => (e.kind === "ghost" || e.kind === "gremlin") && (!e.claimant || e.claimant === p.id);
+    const near = <T extends Entity>(list: T[]): T | undefined => (me ? summonOrder(list as (T & { room?: string })[], me, roomAt(a.layout.rooms, me))[0] : list[0]);
+    const pick = (targetId ? ents.find((e) => e.id === targetId) : undefined) ?? near(ents.filter((e) => e.kind === "ghost" && open(e))) ?? near(ents.filter((e) => e.kind === "gremlin" && open(e))) ?? ents.find((e) => e.kind === "lich");
     if (!pick) return null;
     if (pick.kind === "ghost") return { kind: "ghost", repo: fullName, testId: pick.testId, testFile: pick.testFile, message: pick.message, room: pick.room };
     if (pick.kind === "gremlin") return { kind: "gremlin", repo: fullName, number: pick.number, title: pick.title, labels: pick.labels, room: pick.room, ...(pick.url ? { url: pick.url } : {}) };
@@ -2416,8 +2425,8 @@ export class RealmSim {
     if (!target) return toast("Nothing to fight here: no Ghosts, Gremlins, or Merge Liches in this Crypt.");
     r.busy = true;
     this.outbox.push({ to: "host", event: { kind: "summon", playerId: p.id, target } });
-    const e = targetId ? this.areas.get(p.areaId)?.entities.get(targetId) : undefined;
-    if (e) p.familiar.goToRoom((e as { room?: string }).room ?? "");
+    // The Familiar heads for the target's Room (a Ghost's or Gremlin's), wherever it was.
+    if (target.kind === "ghost" || target.kind === "gremlin") p.familiar.goToRoom(target.room);
     toast("Kiro heard you. It's on its way.");
   }
 

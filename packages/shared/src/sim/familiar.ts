@@ -5,7 +5,15 @@ import type { BridgeAction, BridgePermission } from "../protocol.ts";
 import { moveCircle } from "../physics/movement.ts";
 import { findPath } from "../physics/path.ts";
 import type { AreaState, RealmSim, SimPlayer } from "./realm.ts";
+import { roomAt, summonOrder } from "./summonPick.ts";
 import { shortTest } from "./util.ts";
+
+/** Walking to work, the Familiar stops and waits when its owner falls this far behind (tiles)… */
+export const FAMILIAR_WAIT_TILES = 6;
+/** …and walks on once they are this close again. */
+export const FAMILIAR_RESUME_TILES = 3.5;
+/** Its walking pace (tiles a second): a little slower than a Player, so it can be followed. */
+export const FAMILIAR_WALK_SPEED = 3.9;
 
 interface Step {
   action: FamiliarAction;
@@ -168,6 +176,7 @@ export class FamiliarBrain {
     const spot = roomSlot(area.layout, room.id, `familiar:${this.player.id}`, new Set());
     fam.room = room.id;
     fam.path = findPath(area.layout, fam.x, fam.y, spot.x, spot.y);
+    if (fam.path.length > 0) fam.action = "walk";
     return true;
   }
 
@@ -220,25 +229,52 @@ export class FamiliarBrain {
       this.sim.notify(this.player.id, { kind: "toast", text: r.via === "kiro" ? "Kiro went quiet, so your Familiar went home." : "Kiro left: the rr familiar bridge is gone.", icon: "familiar" });
       return;
     }
-    if (fam.path && fam.path.length > 0) {
-      const wp = fam.path[0]!;
-      const dx = wp.x - fam.x;
-      const dy = wp.y - fam.y;
-      const d = Math.hypot(dx, dy);
-      if (d < 0.2) fam.path.shift();
-      else {
-        const sp = 4.6 * dt;
-        fam.x += (dx / d) * Math.min(sp, d);
-        fam.y += (dy / d) * Math.min(sp, d);
-        fam.flip = dx - dy < 0;
-      }
-      return;
-    }
+    if (this.walkPath(dt, fam, me)) return;
+    // Arrived: at work in its Room until the agent says otherwise.
+    if (fam.action === "walk") fam.action = "channel";
     // Working: hold position in its Room. Idle: follow the owner.
     if (r.lostUntil !== undefined || t < r.actionUntil || r.busy) return;
     fam.room = undefined;
     fam.title = undefined;
     this.follow(dt, fam, me);
+  }
+
+  /** Owner fell behind on the way: the Familiar waits ("This way!") until they catch up. */
+  private waiting = false;
+
+  /**
+   * One step along the Familiar's path, if it has one (true while there is a path). It walks a
+   * little slower than a Player and waits for its owner when they fall behind, so it never
+   * walks off out of sight.
+   */
+  private walkPath(dt: number, fam: FamiliarEntity, me: { x: number; y: number }): boolean {
+    if (!fam.path || fam.path.length === 0) {
+      this.waiting = false;
+      return false;
+    }
+    const behind = Math.hypot(me.x - fam.x, me.y - fam.y);
+    if (this.waiting ? behind > FAMILIAR_RESUME_TILES : behind > FAMILIAR_WAIT_TILES) {
+      if (!this.waiting) {
+        this.waiting = true;
+        fam.bubble = { kind: "alert", until: this.sim.time + 2.5 };
+        this.say("This way!");
+      }
+      fam.flip = me.x - fam.x - (me.y - fam.y) < 0;
+      return true;
+    }
+    this.waiting = false;
+    const wp = fam.path[0]!;
+    const dx = wp.x - fam.x;
+    const dy = wp.y - fam.y;
+    const d = Math.hypot(dx, dy);
+    if (d < 0.2) fam.path.shift();
+    else {
+      const sp = FAMILIAR_WALK_SPEED * dt;
+      fam.x += (dx / d) * Math.min(sp, d);
+      fam.y += (dy / d) * Math.min(sp, d);
+      fam.flip = dx - dy < 0;
+    }
+    return true;
   }
 
   private follow(dt: number, fam: FamiliarEntity, me: { x: number; y: number }): void {
@@ -293,7 +329,10 @@ export class FamiliarBrain {
       return false;
     }
     const ghosts = [...a.entities.values()].filter((e): e is GhostEntity => e.kind === "ghost" && (!e.claimant || e.claimant === this.player.id));
-    const target = (ghostId ? ghosts.find((g) => g.id === ghostId) : undefined) ?? ghosts[0];
+    // The named Ghost, else the one nearest the owner (their own Room first), not the Crypt's first.
+    const me = a.entities.get(this.player.id);
+    const order = me ? summonOrder(ghosts, me, roomAt(a.layout.rooms, me)) : ghosts;
+    const target = (ghostId ? ghosts.find((g) => g.id === ghostId) : undefined) ?? order[0];
     if (!target) {
       toast("No unclaimed Ghosts here. The Crypt is clean!");
       return false;
@@ -364,20 +403,7 @@ export class FamiliarBrain {
     const t = this.sim.time;
     if (this.pending && t >= this.pending.expiresAt) this.decide(this.pending.requestId, false);
 
-    if (fam.path && fam.path.length > 0) {
-      const wp = fam.path[0]!;
-      const dx = wp.x - fam.x;
-      const dy = wp.y - fam.y;
-      const d = Math.hypot(dx, dy);
-      if (d < 0.2) fam.path.shift();
-      else {
-        const sp = 4.6 * dt;
-        fam.x += (dx / d) * Math.min(sp, d);
-        fam.y += (dy / d) * Math.min(sp, d);
-        fam.flip = dx - dy < 0;
-      }
-      return;
-    }
+    if (this.walkPath(dt, fam, me)) return;
 
     if (this.busy && this.steps.length > 0) {
       if (this.stepT < 0) {

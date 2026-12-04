@@ -39,6 +39,9 @@ import type { IsoRenderer } from "../world/renderer.ts";
 import { addCard, removeCard } from "../ui/joinCards.ts";
 import { Input } from "./input.ts";
 import { describePrompt, type Interaction } from "./interact.ts";
+import { creatureLink, openInNewTab } from "./links.ts";
+import { followStep, startFollow, type FollowState } from "./followFamiliar.ts";
+import { newWander, stepWander, WANDER_KINDS, WANDER_STYLES, type Wander, type WanderStyle } from "../world/wander.ts";
 import { buildReplayState, type ReplayView } from "./replay.ts";
 import { checkLiveOffers, resetStreams, streamNotified } from "./stream.ts";
 import { nearPath, pointAhead, wispTarget } from "./wisp.ts";
@@ -219,6 +222,29 @@ export class Game {
 
   act(a: ClientAction): void {
     this.source?.act(a);
+  }
+
+  /** Following your Familiar to where it was summoned; null when not. */
+  private followFam: FollowState | null = null;
+
+  /** Summon your Familiar (F, the HUD, a Ghost or Lich card), and walk along behind it. */
+  summonFamiliar(ghostId?: string): void {
+    this.act(ghostId ? { type: "summon", ghostId } : { type: "summon" });
+    this.followFam = this.replay ? null : startFollow(this.state.time);
+  }
+
+  /** Each frame while following: walk after Kiro until it is at work and you stand beside it. */
+  private updateFollow(): void {
+    const f = this.followFam;
+    if (!f) return;
+    const selfId = this.state.selfId;
+    let fam: Entity | undefined;
+    for (const e of this.state.entities.values()) if (e.kind === "familiar" && e.owner === selfId) fam = e;
+    const wasWalking = f.walked;
+    const step = followStep(f, this.state.time, this.me, fam?.kind === "familiar" ? fam : null);
+    if (!wasWalking && f.walked) ui().toast("Following Kiro. Move or click to stop.", "familiar");
+    if (step.kind === "end") this.followFam = null;
+    else if (step.kind === "walk") this.walkTo(step.x, step.y, false, this.state.layout.w * this.state.layout.h);
   }
 
   request<K extends Request["kind"]>(r: Extract<Request, { kind: K }>): Promise<ResponseOf[K] | null> {
@@ -544,6 +570,7 @@ export class Game {
     // The keys always win over a mouse walk.
     if (keyed) {
       if (me.path || this.walk.pending) this.cancelWalk();
+      this.followFam = null;
     } else if (me.path && me.path.length > 0) dir = this.steer(me.path);
     me.vx = easeVelocity(me.vx, dir.x * MOVE.speed, dt);
     me.vy = easeVelocity(me.vy, dir.y * MOVE.speed, dt);
@@ -571,6 +598,7 @@ export class Game {
     const m = this.mirror;
     if (!m) return;
     const k = 1 - Math.exp(-dt * 14);
+    const style = this.wanderStyle();
     const out = this.state.entities;
     out.clear();
     for (const [id, src] of m.entities) {
@@ -590,6 +618,12 @@ export class Game {
         d.view.y = y;
       }
       const v = d.view;
+      // A wandering creature is smoothed from its real position; the wander is added after.
+      const wander = this.wanderOf(id, v, style);
+      if (wander) {
+        v.x -= wander.ox;
+        v.y -= wander.oy;
+      }
       if (id === this.state.selfId && v.kind === "player") {
         v.x = this.me.x;
         v.y = this.me.y;
@@ -608,11 +642,38 @@ export class Game {
           v.y += (src.y - v.y) * k;
         }
       }
+      if (wander && style) {
+        stepWander(wander, dt, v, this.grid, style, Math.random, WANDER_KINDS.get(v.kind) ?? 1);
+        v.x += wander.ox;
+        v.y += wander.oy;
+        if (wander.to) (v as { flip: boolean }).flip = wander.flip;
+      }
       out.set(id, v);
     }
-    this.syncCreatures(out);
+    this.syncCreatures(out, dt, style);
+    for (const id of this.wanders.keys()) if (!out.has(id)) this.wanders.delete(id);
     // Deleting the current key while iterating a Map is safe.
     for (const id of this.display.keys()) if (!m.entities.has(id)) this.display.delete(id);
+  }
+
+  /** Creatures wandering around where the host put them (drawing only). */
+  private wanders = new Map<string, Wander>();
+
+  /** How creatures wander on this device: not at all on Spookiness Low, or while replaying. */
+  private wanderStyle(): WanderStyle | null {
+    const s = ui().settings.spookiness;
+    return s === "low" || this.replay ? null : WANDER_STYLES[s];
+  }
+
+  /** This entity's wander, when it is a creature that wanders and nobody has claimed it. */
+  private wanderOf(id: string, e: Entity, style: WanderStyle | null): Wander | null {
+    if (!style || !WANDER_KINDS.has(e.kind) || ("claimant" in e && e.claimant)) {
+      this.wanders.delete(id);
+      return null;
+    }
+    let w = this.wanders.get(id);
+    if (!w) this.wanders.set(id, (w = newWander(Math.random, style)));
+    return w;
   }
 
   private creatures: AreaCreatures = NO_AREA_CREATURES;
@@ -632,13 +693,21 @@ export class Game {
   }
 
   /** The Halloween creatures (Requirement 43): placed here, from facts the host sent for this viewer alone. */
-  private syncCreatures(out: Map<string, Entity>): void {
+  private syncCreatures(out: Map<string, Entity>, dt: number, style: WanderStyle | null): void {
     const c = this.creatures;
     if (c.horsemen.length + c.mummies.length === 0 && !c.banshee) return;
     const layout = this.state.layout;
-    // A rider moves every frame; what stands in a Crypt is placed once.
+    // A rider moves every frame; what stands in a Crypt is placed once, and wanders around that spot.
     if (this.placed?.of !== c || this.placed.layout !== layout) this.placed = { of: c, layout, list: drawnCreatures(layout, c, this.state.time).map((p) => ({ ...p, id: `haunt:${p.id}` })) };
-    for (const e of this.placed.list) out.set(e.id, e);
+    for (const e of this.placed.list) {
+      const w = this.wanderOf(e.id, e, style);
+      if (!w || !style) {
+        out.set(e.id, e);
+        continue;
+      }
+      stepWander(w, dt, e, this.grid, style, Math.random, WANDER_KINDS.get(e.kind) ?? 1);
+      out.set(e.id, { ...e, x: e.x + w.ox, y: e.y + w.oy, flip: w.to ? w.flip : e.flip });
+    }
   }
 
   /** The person whose Join_Card this Player accepted, until they stand beside them. */
@@ -878,6 +947,7 @@ export class Game {
 
   /** Stop a mouse walk: the route, the steering, and anything waiting to open on arrival. */
   private cancelWalk(): void {
+    this.followFam = null;
     this.me.path = undefined;
     const p = this.walk.pending;
     if (p?.kind === "inspect" && this.state.highlight === p.id) this.state.highlight = undefined;
@@ -961,6 +1031,7 @@ export class Game {
    * once close enough to it, and let a finished walk's marker fade.
    */
   private updateMouseWalk(): void {
+    this.updateFollow();
     const w = this.walk;
     const t = this.state.time;
     const r = this.renderer;
@@ -1023,6 +1094,20 @@ export class Game {
     return rect.x + rect.w < c.left || rect.y + rect.h < c.top || rect.x > c.right || rect.y > c.bottom ? null : rect;
   }
 
+  /** Creatures open GitHub only for signed-in Players: the Demo Realm's repositories aren't real. */
+  private githubLinks(): boolean {
+    return useUi.getState().entry?.kind === "player";
+  }
+
+  /** Whether a canvas point is on a creature that opens something on GitHub (the hover cursor). */
+  linkAt(cx: number, cy: number): boolean {
+    const r = this.renderer;
+    if (!r || !this.ready || this.replay || !this.githubLinks()) return false;
+    const hit = r.pick(cx, cy, this.state);
+    const e = hit ? this.entity(hit) : undefined;
+    return !!e && !!creatureLink(e);
+  }
+
   /** Whether a canvas point is on (or right around) your own character: a press there drags it (Requirement 61.5). */
   onSelf(cx: number, cy: number): boolean {
     const r = this.renderer;
@@ -1037,6 +1122,7 @@ export class Game {
   grabSelf(cx: number, cy: number): void {
     const r = this.renderer;
     if (!r || !this.ready || this.replay) return;
+    this.followFam = null;
     this.walk.pending = null;
     const w = r.screenToWorld(cx, cy);
     const t = this.state.time;
@@ -1093,6 +1179,7 @@ export class Game {
   clickWorld(cx: number, cy: number): void {
     const r = this.renderer;
     if (!r || !this.ready || this.replay) return;
+    this.followFam = null;
     const was = this.walk.pending;
     if (was?.kind === "inspect" && this.state.highlight === was.id) this.state.highlight = undefined;
     this.walk.pending = null;
@@ -1106,6 +1193,18 @@ export class Game {
     const hit = r.pick(cx, cy, this.state);
     if (hit) {
       const e = this.entity(hit)!;
+      // Signed in, a creature standing for an issue or pull request opens it on GitHub, in a new tab.
+      if (this.githubLinks()) {
+        const link = creatureLink(e);
+        if (link?.kind === "url") {
+          openInNewTab(link.url);
+          return;
+        }
+        if (link?.kind === "list" && (e.kind === "horseman" || e.kind === "mummy")) {
+          useUi.getState().set({ panel: { kind: "creature", creature: e.kind, pulls: e.pulls } });
+          return;
+        }
+      }
       if (e.kind === "npc" || e.kind === "player") {
         if (e.kind === "player" || e.guild !== "resident") this.approach(e.id, "card");
         else this.walkTo(e.x, e.y + 1, true);

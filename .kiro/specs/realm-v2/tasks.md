@@ -208,7 +208,16 @@ Starts when development is done, and no later than 4 Dec, 2 PM IST. The env chec
 - [x] 5.12 `[Claude]` Stop tracking the local-only `.claude/` folder; keep its local ignored copy [P0]
 - [x] 5.13 `[Claude]` The GitHub App from `/setup` is public, so any company connects its own organization from the Portal (general-purpose demo) [P0]
 - [x] 5.14 `[Claude]` Render free plan: migrations run in the start command (no pre-deploy step on free); region Ohio, next to Neon [P0]
-- [x] 5.15 `[Claude]` Server on a Hugging Face Docker Space (free, no card): `deploy/huggingface/`, deploy guide step 2a; app URL https://repo-realm.vercel.app in README and Devpost [P0]
+- [x] 5.15 `[Claude]` App URL https://repo-realm.vercel.app (guest Demo Realm) in README and Devpost [P0]
+- [x] 5.16 `[Claude]` Owner's decision: self-hosted. The public link is the guest Demo Realm; the full version runs on a company's own infrastructure and is shown in the video; Hugging Face Space dropped [P0]
+- [x] 5.17 `[Claude]` Share a local run through one tunnel: the Vite dev server passes the Server's paths to localhost:8787 and accepts `*.devtunnels.ms` [P0]
+- [x] 5.18 `[Claude]` New pull requests show at once: `reviewPeriodMs` defaults to 0, so every open, non-draft PR waiting for review has a Headless Horseman until reviewed, drafted, or closed [P0]
+- [x] 5.19 `[Claude]` Click a creature to open GitHub in a new tab (signed in): Gremlin → issue, Merge Lich / Horseman / Mummy → PR (a list for several), Banshee → Actions; github.com only; hand cursor on hover [P0]
+- [x] 5.20 `[Claude]` Creatures feel alive: Gremlins, Ghosts, Mummies, the Banshee, and the Lich wander near their spot and stop for a while (drawing only; still on Spookiness Low, while claimed, or replaying); Forest creatures walk and rest on their own beat [P0]
+- [x] 5.21 `[Claude]` Fix: the Will-o'-wisp sprite is forgotten when an Area is cleared, so travelling while a wisp leads no longer crashes the renderer [P0]
+- [x] 5.22 `[Claude]` Medium blog post with nine screenshots of the Demo Realm: `docs/blog/` [P0]
+- [x] 5.23 `[Claude]` README brought up to date with no to-do lists: self-hosted wording, clickable and wandering creatures, Forest labels, chat Expand, sharing a local run through one tunnel, Neon instead of local Postgres, a Status section of what is built and checked live, the team [P0]
+- [x] 5.24 `[Claude]` Summoning Kiro no longer loses you: the nearest enemy (your Room first) instead of the Crypt's first, real Kiro heads for the target's Room, you follow it automatically (any key, click, or drag stops), and it waits with "This way!" when you fall behind [P0]
 
 ## Notes
 
