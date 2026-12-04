@@ -30,6 +30,7 @@ export type Panel =
   | { kind: "leaderboard"; guildId: string }
   | { kind: "topic"; zoneId: string }
   | { kind: "almanac" }
+  | { kind: "chat" }
   /** A Pillar or Gravestone: the file it stands for (Diff_View "Latest change"). */
   | { kind: "file"; repo: string; path: string; prop: "pillar" | "grave" }
   | null;

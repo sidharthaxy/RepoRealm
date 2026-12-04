@@ -666,71 +666,120 @@ export function EncounterPrompt() {
 
 /* ---------------- Chat ---------------- */
 
-export function ChatPanel() {
+function ChatThread({
+  listClassName,
+  limit,
+  autoFocus = false,
+  keepFocus = false,
+  active = true,
+}: {
+  listClassName: string;
+  limit: number;
+  autoFocus?: boolean;
+  keepFocus?: boolean;
+  active?: boolean;
+}) {
   const chat = useUi((s) => s.chat);
   const channel = useUi((s) => s.channel);
   const focus = useUi((s) => s.chatFocus);
-  const [open, setOpen] = useState(true);
   const [text, setText] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (focus) {
-      setOpen(true);
-      window.setTimeout(() => input.current?.focus(), 0);
-    }
-  }, [focus]);
+    if (autoFocus || focus) window.setTimeout(() => input.current?.focus(), 0);
+  }, [autoFocus, focus]);
   useEffect(() => {
     list.current?.scrollTo({ top: 1e6 });
-  }, [chat, open]);
+  }, [chat, active]);
+  return (
+    <>
+      <div ref={list} className={`overflow-auto px-2 py-1 leading-snug scrollbar-pixel ${listClassName}`} aria-live="polite">
+        {chat.slice(-limit).map((m) => (
+          <div key={m.id} className="mb-1">
+            <span className={m.tone === "familiar" ? "text-familiar" : m.tone === "system" ? "text-parch-300" : "text-gold-300"}>{m.from}</span>
+            <span className="text-parch-100">: {m.body}</span>
+          </div>
+        ))}
+      </div>
+      <form
+        className="flex gap-1 p-1"
+        onSubmit={(e) => {
+          e.preventDefault();
+          game.sendChat(text);
+          setText("");
+          if (!keepFocus) {
+            input.current?.blur();
+            useUi.getState().set({ chatFocus: false });
+          }
+        }}
+      >
+        <input
+          ref={input}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onBlur={() => useUi.getState().set({ chatFocus: false })}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              input.current?.blur();
+              if (keepFocus) close();
+            }
+          }}
+          maxLength={500}
+          placeholder="Press Enter to chat…"
+          className="min-w-0 flex-1 border-[3px] border-ink bg-parch-100 px-2 py-1 font-ui text-[14px] text-ink outline-none placeholder:text-parch-500"
+          aria-label={`Message ${channel}`}
+        />
+      </form>
+    </>
+  );
+}
+
+export function ChatPanel() {
+  const channel = useUi((s) => s.channel);
+  const focus = useUi((s) => s.chatFocus);
+  const expanded = useUi((s) => s.panel?.kind === "chat");
+  const [open, setOpen] = useState(true);
+  useEffect(() => {
+    if (focus && !expanded) setOpen(true);
+  }, [focus, expanded]);
+  if (expanded) return null;
   return (
     <div className="pointer-events-auto absolute bottom-4 left-4 w-[min(380px,40vw)]" data-tour="chat">
       <div className="frame frame-dark p-0" style={{ borderWidth: "calc(5 * var(--px))" }}>
         <div className="flex items-center gap-2 bg-wood-800 px-2 py-1">
           <Icon name="chat" size={18} />
           <span className="ink-text-sm flex-1 font-pixel text-[11px] text-parch-100">{channel || "#realm"}</span>
-          <button className="cursor-pointer border-0 bg-transparent font-pixel text-[11px] text-parch-300" onClick={() => setOpen(!open)} aria-expanded={open}>
+          <button
+            className="cursor-pointer border-0 bg-transparent font-pixel text-[11px] text-parch-300 hover:text-glint"
+            onClick={() => useUi.getState().set({ panel: { kind: "chat" } })}
+            aria-label="Expand chat"
+            title="Expand chat"
+          >
+            EXPAND
+          </button>
+          <button className="cursor-pointer border-0 bg-transparent font-pixel text-[11px] text-parch-300 hover:text-glint" onClick={() => setOpen(!open)} aria-expanded={open}>
             {open ? "HIDE" : "SHOW"}
           </button>
         </div>
-        {open && (
-          <>
-            <div ref={list} className="h-40 overflow-auto px-2 py-1 text-[14px] leading-snug scrollbar-pixel" aria-live="polite">
-              {chat.slice(-40).map((m) => (
-                <div key={m.id} className="mb-1">
-                  <span className={m.tone === "familiar" ? "text-familiar" : m.tone === "system" ? "text-parch-300" : "text-gold-300"}>{m.from}</span>
-                  <span className="text-parch-100">: {m.body}</span>
-                </div>
-              ))}
-            </div>
-            <form
-              className="flex gap-1 p-1"
-              onSubmit={(e) => {
-                e.preventDefault();
-                game.sendChat(text);
-                setText("");
-                input.current?.blur();
-                useUi.getState().set({ chatFocus: false });
-              }}
-            >
-              <input
-                ref={input}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                onBlur={() => useUi.getState().set({ chatFocus: false })}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") input.current?.blur();
-                }}
-                maxLength={500}
-                placeholder="Press Enter to chat…"
-                className="min-w-0 flex-1 border-[3px] border-ink bg-parch-100 px-2 py-1 font-ui text-[14px] text-ink outline-none placeholder:text-parch-500"
-                aria-label={`Message ${channel}`}
-              />
-            </form>
-          </>
-        )}
+        {open && <ChatThread listClassName="h-40 text-[14px]" limit={40} active={open} />}
       </div>
     </div>
+  );
+}
+
+/** Expanded chat window, sized to match the Almanac modal. */
+export function ChatExpandedPanel() {
+  const channel = useUi((s) => s.channel);
+  const collapse = () => {
+    useUi.getState().set({ chatFocus: false });
+    close();
+  };
+  return (
+    <Modal width="min(1060px, 96vw)">
+      <Panel style="dark" title={channel || "#realm"} onClose={collapse} icon="chat">
+        <ChatThread listClassName="h-[min(460px,56vh)] text-[15px]" limit={60} autoFocus keepFocus />
+      </Panel>
+    </Modal>
   );
 }
 
