@@ -36,6 +36,8 @@ export interface WorldState {
   portals: Record<string, PortalHealth>;
   /** Main is red in this Crypt: green fog (Requirement 43.3). */
   redMain?: boolean;
+  /** In a Hall: what waits inside each readable Crypt ("1 Horseman · main is red"). */
+  portalHaunts?: Record<string, string>;
   /** The Will_o_Wisp leading to a claim or an accepted Join_Card (Requirement 44.1). */
   wisp?: { x: number; y: number };
   /** Whether the local player is a visitor (Foyer only). */
@@ -54,4 +56,19 @@ export interface WorldState {
    * `at` is when it appeared; `doneAt`, when the walk ended (the marker then fades).
    */
   walkMarker?: { x: number; y: number; exact: boolean; at: number; doneAt?: number };
+}
+
+/** What waits inside each Crypt a Hall's Portals lead to, as its signpost says it (Requirement 55.2). */
+export function portalHaunts(c: { horsemen: { repo: string }[]; mummies: { repo: string }[]; bansheeIn?: string[] }): Record<string, string> {
+  const words = new Map<string, string[]>();
+  const say = (repo: string, text: string) => words.set(repo, [...(words.get(repo) ?? []), text]);
+  const count = (xs: { repo: string }[], one: string, many: string) => {
+    const n = new Map<string, number>();
+    for (const x of xs) n.set(x.repo, (n.get(x.repo) ?? 0) + 1);
+    for (const [repo, k] of n) say(repo, k === 1 ? `1 ${one}` : `${k} ${many}`);
+  };
+  for (const repo of c.bansheeIn ?? []) say(repo, "main is red");
+  count(c.horsemen, "Horseman", "Horsemen");
+  count(c.mummies, "Mummy", "Mummies");
+  return Object.fromEntries([...words].map(([repo, w]) => [repo, w.join(" · ")]));
 }

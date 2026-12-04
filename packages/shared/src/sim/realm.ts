@@ -1817,7 +1817,8 @@ export class RealmSim {
     const g = kind === "hall" ? this.guildOf(id) : undefined;
     const repos = (g ? this.portalRepos(g) : kind === "crypt" ? [id] : []).filter((r) => this.canRead(p, r));
     const refs = (pick: (c: Creatures) => Creatures["horsemen"]) => repos.flatMap((repo) => pick(this.creaturesOf(repo)).map((x) => ({ repo, pr: x.pr, title: x.title, url: x.url })));
-    return { horsemen: refs((c) => c.horsemen), mummies: kind === "crypt" ? refs((c) => c.mummies) : [], banshee: kind === "crypt" && repos.some((r) => this.creaturesOf(r).banshee) };
+    // A Hall draws no creature, but its Portals say which Crypts have one (Requirement 55.2).
+    return { horsemen: refs((c) => c.horsemen), mummies: refs((c) => c.mummies), banshee: kind === "crypt" && repos.some((r) => this.creaturesOf(r).banshee), ...(kind === "hall" ? { bansheeIn: repos.filter((r) => this.creaturesOf(r).banshee) } : {}) };
   }
 
   /** Keep each Player's claimed set in step with what the records say. */

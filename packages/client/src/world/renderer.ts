@@ -405,6 +405,10 @@ export class IsoRenderer {
         const [x, y] = p.facing ? [isoX(p.i + 0.5, p.j + 1), isoY(p.i + 0.5, p.j + 1, 32)] : [isoX(p.i + 0.5, p.j + 0.5), isoY(p.i + 0.5, p.j + 0.5, 30)];
         if (p.signpost) {
           this.addStaticLabel(p.label, x, y, p.signpost.startsWith("portal-") ? hex("#9ad8ff") : hex("#ffd870"));
+          // What waits inside this Portal's Crypt (Requirement 55.2).
+          const inside = state.portalHaunts?.[layout.zones.find((z) => z.id === p.signpost)?.target?.id ?? ""];
+          // Shown as you come near, so neighbouring Portals don't talk over each other.
+          if (inside) this.addStaticLabel(inside, x, y - 10, hex("#ffb444"), { x: p.i + 0.5, y: p.j + 0.5, r: 4 });
           // Its Keeper's name, as you come near (Requirement 50.3).
           const keeper = state.keepers[layout.zones.find((z) => z.id === p.signpost)?.target?.id ?? ""];
           if (keeper) this.addKeeper(keeper, x, y + 11, { x: p.i + 0.5, y: p.j + 0.5, r: 4.5 }, 34);
@@ -700,19 +704,19 @@ export class IsoRenderer {
           break;
         case "horseman":
           this.setBody(v, this.forge.haunt("horseman", Math.floor(t * 8) % 4, e.flip));
-          label = near(e, 3.5) ? (e.pulls.length > 1 ? `${e.pulls.length} reviews waiting` : `PR #${e.pulls[0]?.pr ?? ""} waits for review`) : undefined;
+          label = e.pulls.length > 1 ? `${e.pulls.length} PRs wait for review` : `PR #${e.pulls[0]?.pr ?? ""} waits for review`;
           labelColor = hex("#ffb444");
           labelZ = 62;
           break;
         case "mummy":
           this.setBody(v, this.forge.haunt("mummy", Math.floor(t * 1.5 + v.seed) % 2, e.flip));
-          label = near(e, 3) ? `PR #${e.pulls[0]?.pr ?? ""}` : undefined;
+          label = `PR #${e.pulls[0]?.pr ?? ""}: dependency update`;
           labelColor = hex("#ece2c8");
           break;
         case "banshee":
           this.setBody(v, this.forge.haunt("banshee", Math.floor(t * 5) % 4, e.flip), Math.sin(t * 1.8) * 2 - 6);
           v.body.alpha = 0.92;
-          label = near(e, 4) ? "main is red" : undefined;
+          label = "main is red";
           labelColor = hex("#9ccb52");
           labelZ = 54;
           break;

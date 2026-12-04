@@ -112,6 +112,8 @@ export interface AreaCreatures {
   horsemen: CreatureRef[];
   mummies: CreatureRef[];
   banshee: boolean;
+  /** In a Hall: the Crypts whose main is red (their Portals say so). */
+  bansheeIn?: string[];
 }
 
 /** The Keeper of a Crypt (Requirement 50): a name and a portrait, never a permission. */

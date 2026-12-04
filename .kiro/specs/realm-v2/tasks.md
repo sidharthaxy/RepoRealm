@@ -148,7 +148,7 @@ Owner's decisions, 4 Dec, 1:50 AM IST: visuals first, then sign-in; Google only,
 - [x] 4.13 `[Claude]` Requirements 54–56 and these tasks [P1]
 - [x] 4.14 `[Claude]` Themed surroundings for every Area, lava glow by Spookiness [P1]
   - _Requirements: 54.1–54.3_
-- [ ] 4.15 `[Claude]` Creatures only in their own Crypt with signs; Portal markers in Halls [P1]
+- [x] 4.15 `[Claude]` Creatures only in their own Crypt with signs; Portal markers in Halls [P1]
   - _Requirements: 55.1–55.3_
 - [ ] 4.16 `[Claude]` Google sign-in on the Server (code flow, fixture), Player without GitHub [P1]
   - _Requirements: 56.1–56.4_

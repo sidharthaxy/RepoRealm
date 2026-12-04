@@ -35,7 +35,7 @@ describe("creatures per viewer", () => {
     s.setRepoCreatures("hush", c({ horsemen: [7], mummies: [8], banshee: true }));
     s.setRepoCreatures("altar", c({ horsemen: [3] }));
     const out = s.drain();
-    expect(to(out, "a").filter((n) => n.kind === "creatures").at(-1)).toEqual({ kind: "creatures", creatures: { horsemen: [{ repo: "altar", ...ref(3) }], mummies: [], banshee: false } });
+    expect(to(out, "a").filter((n) => n.kind === "creatures").at(-1)).toEqual({ kind: "creatures", creatures: { horsemen: [{ repo: "altar", ...ref(3) }], mummies: [], banshee: false, bansheeIn: [] } });
     expect(JSON.stringify(to(out, "a"))).not.toContain("hush");
     expect(s.snapshot("a", 1, (e) => e)!.creatures!.horsemen.map((h) => h.pr)).toEqual([3]);
     expect(s.snapshot("k", 1, (e) => e)!.creatures!.horsemen.map((h) => h.pr)).toEqual([3, 7]);
@@ -48,10 +48,12 @@ describe("creatures per viewer", () => {
     expect(JSON.stringify([s.cryptEnemies("altar"), [...s.entitiesOf("hall:web").keys()]])).toBe(before);
   });
 
-  it("show Mummies and the Banshee only inside their Crypt", () => {
+  it("stand only inside their Crypt; a Hall is told which Crypts have them (Requirement 55)", () => {
     const s = sim();
     s.setRepoCreatures("altar", c({ horsemen: [1], mummies: [2], banshee: true }));
-    expect(s.snapshot("a", 1, (e) => e)!.creatures).toMatchObject({ mummies: [], banshee: false });
+    const hall = s.snapshot("a", 1, (e) => e)!.creatures!;
+    expect(hall).toMatchObject({ horsemen: [{ pr: 1 }], mummies: [{ pr: 2 }], banshee: false, bansheeIn: ["altar"] });
+    expect(drawnCreatures(s.layout("hall:web"), hall, 0)).toEqual([]);
     s.act("a", { type: "travel", to: { kind: "crypt", id: "altar" } });
     expect(s.snapshot("a", 1, (e) => e)!.creatures).toMatchObject({ mummies: [{ pr: 2 }], banshee: true });
   });
@@ -104,12 +106,14 @@ describe("drawing", () => {
   const all: AreaCreatures = { horsemen: [1, 2, 3].map((n) => ({ repo: "altar", ...ref(n) })), mummies: [4, 5, 6, 7, 8].map((n) => ({ repo: "altar", ...ref(n) })), banshee: true };
   const s = sim();
 
-  it("is one Horseman per Hall and three creatures per Room, whatever the counts", () => {
-    const hall = drawnCreatures(s.layout("hall:web"), all, 3);
-    expect(hall).toHaveLength(CONFIG.horsemenPerHallMax);
-    expect(hall[0]!.pulls).toHaveLength(3);
+  it("stands only in its own Crypt, three per Room at most, whatever the counts (Requirement 55.1)", () => {
+    expect(drawnCreatures(s.layout("hall:web"), all, 3)).toEqual([]);
     const crypt = drawnCreatures(s.layout("crypt:altar"), all, 3);
-    expect(crypt.map((x) => x.kind)).toEqual(["banshee", "mummy", "mummy"]);
+    expect(crypt.map((x) => x.kind)).toEqual(["banshee", "horseman", "mummy"]);
+    expect(crypt[1]!.pulls).toHaveLength(3);
+    // Another repository's creatures never stand here.
+    const elsewhere = { horsemen: all.horsemen.map((h) => ({ ...h, repo: "hush" })), mummies: all.mummies.map((m) => ({ ...m, repo: "hush" })), banshee: false };
+    expect(drawnCreatures(s.layout("crypt:altar"), elsewhere, 0)).toEqual([]);
     expect(drawnCreatures(s.layout("crypt:altar"), { ...all, banshee: false }, 0)).toHaveLength(CONFIG.creaturesPerRoomMax);
     for (const id of ["tavern:gh-1", "forest:web"]) expect(drawnCreatures(s.layout(id), all, 0)).toEqual([]);
     expect(drawnCreatures(s.layout("hall:web"), { horsemen: [], mummies: [], banshee: true }, 0)).toEqual([]);
@@ -145,12 +149,14 @@ describe("the Demo_Realm", () => {
 
   it("has one of each creature, where a Guest finds them", () => {
     const s = demo();
-    expect(drawnCreatures(s.layout("hall:frontend"), s.snapshot("me", 1, (e) => e)!.creatures!, 0).map((x) => x.kind)).toEqual(["horseman"]);
+    const inHall = s.snapshot("me", 1, (e) => e)!.creatures!;
+    expect(drawnCreatures(s.layout("hall:frontend"), inHall, 0)).toEqual([]);
+    expect(inHall.horsemen.length + inHall.mummies.length + (inHall.bansheeIn?.length ?? 0)).toBe(3);
     const inside = (repo: string) => {
       s.act("me", { type: "travel", to: { kind: "crypt", id: repo } });
       return drawnCreatures(s.layout(`crypt:${repo}`), s.snapshot("me", 1, (e) => e)!.creatures!, 0).map((x) => x.kind);
     };
-    expect([...inside("hollowmere-web"), ...inside("hollowmere-api")].sort()).toEqual(["banshee", "mummy"]);
+    expect([...inside("hollowmere-web"), ...inside("hollowmere-api")].sort()).toEqual(["banshee", "horseman", "mummy"]);
     const hall = s.request("me", { kind: "map" })!.places.find((p) => p.label === "Frontend Guild Hall")!.counts;
     expect(hall).toMatchObject({ horsemen: 1, mummies: 1, banshee: 1 });
   });

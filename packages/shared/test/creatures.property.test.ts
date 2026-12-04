@@ -78,15 +78,15 @@ describe("Property 19: creatures", () => {
     );
   });
 
-  it("draws at most three in a Room and one Horseman in a Hall", () => {
+  it("draws at most three in a Room, and none in a Hall", () => {
     const layout = generateCryptLayout({ repo: "r", files: ["src/a.ts", "lib/b.ts", "x.ts"].map((path) => ({ path, bytes: 4000, lastModified: T0 })), at: T0 });
     const ref = (pr: number) => ({ repo: "r", pr, title: "t", url: "" });
     fc.assert(
       fc.property(fc.uniqueArray(fc.integer({ min: 1, max: 99 }), { maxLength: 12 }), fc.boolean(), fc.double({ min: 0, max: 1000, noNaN: true }), (prs, banshee, t) => {
         const all = { horsemen: prs.map(ref), mummies: prs.map(ref), banshee };
         const drawn = drawnCreatures(layout, all, t);
-        expect(drawn.length).toBe(Math.min(CONFIG.creaturesPerRoomMax, prs.length + (banshee ? 1 : 0)));
-        expect(drawnCreatures({ ...layout, kind: "hall" }, all, t).length).toBe(Math.min(CONFIG.horsemenPerHallMax, prs.length));
+        expect(drawn.length).toBe(Math.min(CONFIG.creaturesPerRoomMax, prs.length + (prs.length ? 1 : 0) + (banshee ? 1 : 0)));
+        expect(drawnCreatures({ ...layout, kind: "hall" }, all, t)).toEqual([]);
       }),
     );
   });

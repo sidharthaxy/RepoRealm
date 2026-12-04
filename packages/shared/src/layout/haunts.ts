@@ -53,14 +53,13 @@ export interface PlacedCreature {
 }
 
 /**
- * The creatures to draw in an Area: at most one Headless_Horseman in a Hall, and in a Crypt's
- * Lobby (where the manifests and the main branch's Vault are) the Banshee and Mummies, at most
- * three in the Room. A creature that isn't drawn still counts on the Realm_Map.
+ * The creatures to draw in an Area (Requirement 55): only in their own Crypt, in its Lobby (where the
+ * pull requests and the main branch's Vault are): the Banshee, then a Headless_Horseman, then Mummies,
+ * at most three in the Room. A Guild_Hall draws none; its Portal says what waits inside. A creature that
+ * isn't drawn still counts on the Realm_Map. `t` is kept for callers; nothing moves on a path now.
  */
 export function drawnCreatures(layout: AreaLayout, c: AreaCreatures, t: number): PlacedCreature[] {
-  if (layout.kind === "hall") {
-    return c.horsemen.length === 0 ? [] : [{ id: "horseman", kind: "horseman" as const, ...horsemanAt(layout, t), pulls: c.horsemen, repo: c.horsemen[0]!.repo }].slice(0, CONFIG.horsemenPerHallMax);
-  }
+  void t;
   if (layout.kind !== "crypt" || !layout.rooms.some((r) => r.id === "")) return [];
   const repo = layout.id.slice(6);
   const out: PlacedCreature[] = [];
@@ -72,6 +71,9 @@ export function drawnCreatures(layout: AreaLayout, c: AreaCreatures, t: number):
     taken.add(`${Math.floor(at.x)},${Math.floor(at.y)}`);
     out.push({ id: "banshee", kind: "banshee", ...at, flip: false, pulls: [], repo });
   }
-  for (const m of c.mummies.slice(0, CONFIG.creaturesPerRoomMax - out.length)) out.push({ id: `mummy:${m.pr}`, kind: "mummy", ...spot(`mummy:${m.pr}`), flip: m.pr % 2 === 0, pulls: [m], repo });
+  const repoOf = (x: CreatureRef) => x.repo === repo;
+  const horsemen = c.horsemen.filter(repoOf);
+  if (horsemen.length && out.length < CONFIG.creaturesPerRoomMax) out.push({ id: "horseman", kind: "horseman", ...spot("horseman"), flip: false, pulls: horsemen, repo });
+  for (const m of c.mummies.filter(repoOf).slice(0, CONFIG.creaturesPerRoomMax - out.length)) out.push({ id: `mummy:${m.pr}`, kind: "mummy", ...spot(`mummy:${m.pr}`), flip: m.pr % 2 === 0, pulls: [m], repo });
   return out;
 }

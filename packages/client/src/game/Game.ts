@@ -34,7 +34,7 @@ import { calendarNotified } from "../calendar/store.ts";
 import { connectWorld, sameEntry, type Entry } from "../net/connect.ts";
 import type { SourceStatus, WorldSource } from "../net/source.ts";
 import { useUi } from "../store/ui.ts";
-import type { WorldState } from "../world/model.ts";
+import { portalHaunts, type WorldState } from "../world/model.ts";
 import type { IsoRenderer } from "../world/renderer.ts";
 import { addCard, removeCard } from "../ui/joinCards.ts";
 import { Input } from "./input.ts";
@@ -617,6 +617,12 @@ export class Game {
     this.creatures = c;
     // A Banshee's wail: tense music and green fog (Requirement 43.3).
     this.state.redMain = c.banshee;
+    // A Hall's Portals say which Crypts have creatures: their signposts are drawn again.
+    const inside = portalHaunts(c);
+    if (JSON.stringify(inside) !== JSON.stringify(this.state.portalHaunts ?? {})) {
+      this.state.portalHaunts = inside;
+      this.renderer?.invalidate();
+    }
     if (ui().redMain !== c.banshee) ui().set({ redMain: c.banshee });
   }
 
@@ -626,7 +632,7 @@ export class Game {
     if (c.horsemen.length + c.mummies.length === 0 && !c.banshee) return;
     const layout = this.state.layout;
     // A rider moves every frame; what stands in a Crypt is placed once.
-    if (layout.kind === "hall" || this.placed?.of !== c || this.placed.layout !== layout) this.placed = { of: c, layout, list: drawnCreatures(layout, c, this.state.time).map((p) => ({ ...p, id: `haunt:${p.id}` })) };
+    if (this.placed?.of !== c || this.placed.layout !== layout) this.placed = { of: c, layout, list: drawnCreatures(layout, c, this.state.time).map((p) => ({ ...p, id: `haunt:${p.id}` })) };
     for (const e of this.placed.list) out.set(e.id, e);
   }
 
