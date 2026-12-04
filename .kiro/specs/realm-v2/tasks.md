@@ -205,6 +205,7 @@ Starts when development is done, and no later than 4 Dec, 2 PM IST. The env chec
 - [ ] 5.9 `[You]` Demo video under 3 minutes [P0]
 - [ ] 5.10 `[You]` Submission checklist: public repo, MIT, `.kiro/` committed, app URL, video, category Frankenstein, bonus prizes; submit by 4 Dec, 10 PM IST [P0]
 - [x] 5.11 `[Claude]` Stop tracking the local-only `CLAUDE.md`; keep its local ignored copy [P0]
+- [x] 5.12 `[Claude]` Stop tracking the local-only `.claude/` folder; keep its local ignored copy [P0]
 
 ## Notes
 
