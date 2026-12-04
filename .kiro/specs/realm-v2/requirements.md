@@ -373,3 +373,50 @@ closed.
 3. Without Google settings the button SHALL be hidden; `GOOGLE_FIXTURE=1` SHALL offer a pretend Google account for local tests.
 4. No passwords SHALL be stored.
 
+
+### Requirement 57: Who may sign in with Google
+
+**User Story:** As a company admin or project manager, I want to say which email addresses may sign in, so that
+people who aren't developers can join without an invite link, and nobody else can.
+
+#### Acceptance Criteria
+
+1. A company admin SHALL keep a list of allowed sign-ins for the Realm: single email addresses, or a whole company
+   domain written `@company.com`. A domain that anyone can sign up for (gmail.com, outlook.com and the like) SHALL be refused.
+2. A project manager SHALL add and remove single email addresses for the Guilds of the Projects they manage, never a
+   domain and never for the whole Realm. An entry may name a Guild made in a Project; the person then lands in it.
+3. A Google account SHALL be let in only when it is already a member of a Realm, its verified email matches an entry
+   that is still good (its maker may still add it, its Guild is open), or it carries an open invite (Requirement 52).
+   Anyone else SHALL see "Ask your company admin to add your email" and no Player SHALL be made.
+4. At sign-in, and when an entry is added for someone already in the Realm, matching entries SHALL make them a member
+   and put them in the entry's Guild, once per entry: someone later taken out of that Guild is not put back by it.
+   Someone removed from the Realm comes back only through an entry made after the removal.
+5. Removing an entry SHALL stop new sign-ins through it; it SHALL never remove a member (that is `member:remove`).
+6. RepoRealm SHALL store the verified email of a Google account, lowercased, to match entries, and show it only to
+   admins and the managers who may add entries. GitHub accounts keep joining through GitHub (Requirement 50).
+   Requirement 56.1 and 56.2 change accordingly.
+
+### Requirement 58: A portal for every role
+
+**User Story:** As anyone in the company, I want one place that shows what my role lets me see and change.
+
+#### Acceptance Criteria
+
+1. A Portal panel SHALL open from a HUD button and from the Realm Map's Company tab (no new shortcut). It SHALL show
+   one tab per role the viewer has: Admin (people, admins, allowed sign-ins including domains, every Project, the
+   change log), Projects (the Projects they manage: teams, repositories, allowed emails for their Guilds, invites),
+   Team (the Guilds they lead: members, invites), and Me (their Projects, Guilds, managers and Guildmasters, and how
+   they signed in). Everyone has Me.
+2. Every button SHALL appear only for who may use it; the Server decides again (Requirement 53).
+3. The Guest's Demo_Realm SHALL offer the same Portal on its own copy of the company.
+
+### Requirement 59: Name boards over doors
+
+**User Story:** As a player, I want to read where a door or Portal leads without labels floating over each other.
+
+#### Acceptance Criteria
+
+1. The name of a door, Portal, Guild_Hall, Crypt, or War_Room SHALL be painted on a wooden board fixed above its
+   doorway, in the pixel font at a legible size, at most two lines, with "…" when longer.
+2. Boards SHALL stay where they are (no bobbing) and SHALL not overlap one another in any built-in layout.
+3. Labels of people, Keepers, and creatures stay as they are and appear only when near.

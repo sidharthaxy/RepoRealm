@@ -155,6 +155,19 @@ Owner's decisions, 4 Dec, 1:50 AM IST: visuals first, then sign-in; Google only,
 - [x] 4.17 `[Claude]` Google button on the title screen; README, testing guide [P1]
   - _Requirements: 56.1, 56.3_
 
+### Phase 4d: Sign-in control, role portals, name boards [P1]
+
+Owner's request, 4 Dec: admins and project managers choose which emails may sign in; a portal for every role; names on
+boards over doors. Before the owner adds the GitHub and Google keys.
+
+- [x] 4.18 `[Claude]` Requirements 57–59 and these tasks [P1]
+- [ ] 4.19 `[Claude]` Name boards over doors and Portals [P1]
+  - _Requirements: 59.1–59.3_
+- [ ] 4.20 `[Claude]` Allowed sign-ins: reducer, table, Google gate, admission at sign-in [P1]
+  - _Requirements: 57.1–57.6_
+- [ ] 4.21 `[Claude]` Portal panel with Admin, Projects, Team, and Me; docs [P1]
+  - _Requirements: 58.1–58.3, 57.1, 57.2_
+
 ### Phase 5: Keys and launch [P0]
 
 Starts when development is done, and no later than 4 Dec, 2 PM IST. The env checklist is in `progress/PROGRESS.md`.
