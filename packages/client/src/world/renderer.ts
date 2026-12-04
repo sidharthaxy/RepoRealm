@@ -333,7 +333,9 @@ export class IsoRenderer {
     for (const c of [this.backdrop, this.backFx, this.objects, this.glowLayer, this.fogLayer, this.flyLayer, this.labelLayer]) {
       for (const child of c.removeChildren()) child.destroy({ children: true });
     }
+    // Both lived in the glow layer, destroyed above: made again when next needed.
     this.walkMarkerSprite = null;
+    this.wispSprite = null;
     for (const s of this.lightSprites) s.destroy();
     this.lightSprites = [];
     this.glowSprites = [];
