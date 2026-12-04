@@ -10,7 +10,7 @@ import { archway, bones, brazier, chest, cobweb, grave, pillar, vaultDoor, wallT
 import { broom, bush, campfire, deadTree, fence, hut, lantern, log, mushroom, pine, pumpkin, rock, tree } from "./props/forest.ts";
 import { crier, scarecrow } from "./props/haunt.ts";
 import { bench, barrel, candelabra, candle, cauldron, chair, counter, crate, firewood, food, plant, signPost, standingBoard, stool, table, velvetRope, waystone } from "./props/tavern.ts";
-import { pixelText } from "./text.ts";
+import { nameBoard, pixelText } from "./text.ts";
 import { keeperPortrait } from "./ui.ts";
 import { P } from "./palette.ts";
 import type { C } from "./color.ts";
@@ -344,6 +344,14 @@ export class Forge {
         })),
       );
     return a;
+  }
+
+  /** A door's or Portal's name board (Requirement 39.3). */
+  board(name: string): SpriteArt {
+    return this.art(`board:${name}`, () => {
+      const b = nameBoard(name);
+      return { buf: b, ax: Math.floor(b.w / 2), ay: b.h };
+    });
   }
 
   keeperPortrait(id: string, look: Look): SpriteArt {

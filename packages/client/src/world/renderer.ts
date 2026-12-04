@@ -6,6 +6,7 @@ import { surroundTile } from "../forge/surroundings.ts";
 import { bakeBackdrop, BAKED_PROPS, wallBlock } from "../forge/ground.ts";
 import { Forge, fogTexture, lightTexture, propArt, toTexture, type SpriteArt } from "../forge/index.ts";
 import { HH, HW, isoX, isoY } from "../forge/iso.ts";
+import { boardAt } from "./boards.ts";
 import { P } from "../forge/palette.ts";
 import { hex } from "../forge/color.ts";
 import { ambientFor, AMBIENT, blendColor, FLAME_KINDS, forestVoid, hasDaylight, layoutLights, PORTAL_GLOW, WINDOW_LIGHT, type LightDef, type PhaseColors } from "./lights.ts";
@@ -143,7 +144,7 @@ export class IsoRenderer {
   private flames: FlameView[] = [];
   private shafts: Sprite[] = [];
   private overlays: { s: Sprite; frames: Texture[]; fps: number; sky?: SkyKind; portal?: { place: string; frames: (h: PortalHealth) => Texture[] } }[] = [];
-  private staticLabels: { s: Sprite; x: number; y: number; near?: { x: number; y: number; r: number } }[] = [];
+  private staticLabels: { s: Sprite; x: number; y: number; near?: { x: number; y: number; r: number }; board?: boolean }[] = [];
   private fog: { s: Sprite; x: number; y: number; room?: string; drift: number; base: number }[] = [];
   private entities = new Map<string, EntityView>();
   private particles: Particle[] = [];
@@ -404,7 +405,10 @@ export class IsoRenderer {
       if (p.kind === "sign" && p.label) {
         const [x, y] = p.facing ? [isoX(p.i + 0.5, p.j + 1), isoY(p.i + 0.5, p.j + 1, 32)] : [isoX(p.i + 0.5, p.j + 0.5), isoY(p.i + 0.5, p.j + 0.5, 30)];
         if (p.signpost) {
-          this.addStaticLabel(p.label, x, y, p.signpost.startsWith("portal-") ? hex("#9ad8ff") : hex("#ffd870"));
+          // The name on a board above its door or Portal, where neighbouring names can't run into each other.
+          const zone = layout.zones.find((z) => z.id === p.signpost);
+          const board = zone ? boardAt(zone) : { x, y: y - 6 };
+          this.addBoard(p.label, board.x, board.y);
           // What waits inside this Portal's Crypt (Requirement 55.2).
           const inside = state.portalHaunts?.[layout.zones.find((z) => z.id === p.signpost)?.target?.id ?? ""];
           // Shown as you come near, so neighbouring Portals don't talk over each other.
@@ -451,6 +455,14 @@ export class IsoRenderer {
     s.anchor.set(0.5, 1);
     this.labelLayer.addChild(s);
     this.staticLabels.push({ s, x, y, near });
+  }
+
+  /** A name board, always shown and always readable. */
+  private addBoard(text: string, x: number, y: number): void {
+    const s = new Sprite(this.forge.board(text).tex);
+    s.anchor.set(0.5, 0.5);
+    this.labelLayer.addChild(s);
+    this.staticLabels.push({ s, x, y, board: true });
   }
 
   /** A Keeper's name, with their portrait `up` pixels above it. */
@@ -1191,7 +1203,7 @@ export class IsoRenderer {
     for (const l of this.staticLabels) {
       let y = l.y + this.world.y;
       // A signpost's name (always shown) dips below the Area title instead of running through it.
-      if (!l.near && y < titleBand && y > titleBand - 60) y = titleBand;
+      if (!l.near && !l.board && y < titleBand && y > titleBand - 60) y = titleBand;
       l.s.position.set(Math.round(l.x + this.world.x), Math.round(y));
       if (l.near) {
         const vis = !!self && Math.hypot(self.x - l.near.x, self.y - l.near.y) < l.near.r;

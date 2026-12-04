@@ -18,6 +18,7 @@
 | 4 | Town Crier, `post_notice`, Crew job | P1 | ✅ Built: 4.1, 4.3 (4.2, 4.4 are in the Kiro queue) | 4 Dec, 2 PM |
 | 4b | Company, projects, teams (Req 51–53) | P1 | ✅ Built and unit tested; database parts wait for the teammate | 4 Dec, 11 AM |
 | 4c | Themed surroundings, creatures in their Crypt, Google sign-in (Req 54–56) | P1 | ✅ Built; Google sign-in needs a real client to test | 4 Dec, 1 PM |
+| 4d | Allowed sign-ins, role portals, name boards (Req 57–59) | P1 | 🟨 4.18, 4.19 done | 4 Dec, 3 PM |
 | 5 | Keys, live checks, push, deploy, recording, write-up, video, submit | P0 | 🟨 Neon connected; migrations applied; database tests running (5.2) | 4 Dec, 10 PM |
 
 Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked · ✂️ cut
@@ -228,3 +229,5 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 4 Dec, 10:46 | 4.16 | Google sign-in on the Server: code flow with openid email profile, ID token issuer/audience/expiry checked, pretend Google (GOOGLE_FIXTURE=1), Players without GitHub never asked about on GitHub; migration v2_google (not run) | (this commit) |
 | 4 Dec, 10:48 | 4.17 | Sign in with Google on the title screen when the Server offers it, Google wording for invites; README, Devpost, testing guide, render.yaml, env checklist | (this commit) |
 | 4 Dec, 11:45 | 5.2 | Neon: migrations applied to `neondb` and `reporealm_test`; full stack checked (GitHub and Google sign-in, Company tab, invite with confirmation); fixed: players wait up to 90 s for a Realm, Company tab retries; company and creature database tests pass; the rest running | (this commit) |
+| 4 Dec, 12:35 | 4.18 | Requirements 57–59 and Phase 4d tasks (owner's request: allowed sign-ins, role portals, name boards) | (previous commit) |
+| 4 Dec, 12:36 | 4.19 | Names of doors, Portals, Halls, and War Rooms on wooden boards above the lintel, two lines at most; tests: no two boards overlap in any built-in layout; checked offline | (this commit) |

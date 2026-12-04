@@ -161,7 +161,7 @@ Owner's request, 4 Dec: admins and project managers choose which emails may sign
 boards over doors. Before the owner adds the GitHub and Google keys.
 
 - [x] 4.18 `[Claude]` Requirements 57–59 and these tasks [P1]
-- [ ] 4.19 `[Claude]` Name boards over doors and Portals [P1]
+- [x] 4.19 `[Claude]` Name boards over doors and Portals [P1]
   - _Requirements: 59.1–59.3_
 - [ ] 4.20 `[Claude]` Allowed sign-ins: reducer, table, Google gate, admission at sign-in [P1]
   - _Requirements: 57.1–57.6_
