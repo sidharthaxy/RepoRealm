@@ -39,6 +39,7 @@ import type { IsoRenderer } from "../world/renderer.ts";
 import { addCard, removeCard } from "../ui/joinCards.ts";
 import { Input } from "./input.ts";
 import { describePrompt, type Interaction } from "./interact.ts";
+import { creatureLink, openInNewTab } from "./links.ts";
 import { buildReplayState, type ReplayView } from "./replay.ts";
 import { checkLiveOffers, resetStreams, streamNotified } from "./stream.ts";
 import { nearPath, pointAhead, wispTarget } from "./wisp.ts";
@@ -1023,6 +1024,20 @@ export class Game {
     return rect.x + rect.w < c.left || rect.y + rect.h < c.top || rect.x > c.right || rect.y > c.bottom ? null : rect;
   }
 
+  /** Creatures open GitHub only for signed-in Players: the Demo Realm's repositories aren't real. */
+  private githubLinks(): boolean {
+    return useUi.getState().entry?.kind === "player";
+  }
+
+  /** Whether a canvas point is on a creature that opens something on GitHub (the hover cursor). */
+  linkAt(cx: number, cy: number): boolean {
+    const r = this.renderer;
+    if (!r || !this.ready || this.replay || !this.githubLinks()) return false;
+    const hit = r.pick(cx, cy, this.state);
+    const e = hit ? this.entity(hit) : undefined;
+    return !!e && !!creatureLink(e);
+  }
+
   /** Whether a canvas point is on (or right around) your own character: a press there drags it (Requirement 61.5). */
   onSelf(cx: number, cy: number): boolean {
     const r = this.renderer;
@@ -1106,6 +1121,18 @@ export class Game {
     const hit = r.pick(cx, cy, this.state);
     if (hit) {
       const e = this.entity(hit)!;
+      // Signed in, a creature standing for an issue or pull request opens it on GitHub, in a new tab.
+      if (this.githubLinks()) {
+        const link = creatureLink(e);
+        if (link?.kind === "url") {
+          openInNewTab(link.url);
+          return;
+        }
+        if (link?.kind === "list" && (e.kind === "horseman" || e.kind === "mummy")) {
+          useUi.getState().set({ panel: { kind: "creature", creature: e.kind, pulls: e.pulls } });
+          return;
+        }
+      }
       if (e.kind === "npc" || e.kind === "player") {
         if (e.kind === "player" || e.guild !== "resident") this.approach(e.id, "card");
         else this.walkTo(e.x, e.y + 1, true);

@@ -282,7 +282,7 @@ export function WorldView() {
           if (e.buttons || !renderer) return;
           const r = e.currentTarget.getBoundingClientRect();
           const [x, y] = [e.clientX - r.left, e.clientY - r.top];
-          e.currentTarget.style.cursor = renderer.overBoard(x, y) ? "pointer" : game.onSelf(x, y) ? "grab" : "";
+          e.currentTarget.style.cursor = renderer.overBoard(x, y) || game.linkAt(x, y) ? "pointer" : game.onSelf(x, y) ? "grab" : "";
         }}
       />
       <div className="pointer-events-none absolute inset-0" style={{ boxShadow: "inset 0 0 160px 40px rgb(5 4 10 / 0.75)" }} />
