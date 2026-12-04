@@ -240,6 +240,11 @@ export class IsoRenderer {
     this.sceneRT = RenderTexture.create({ width: NATIVE_W + 2, height: NATIVE_H + 2, scaleMode: "nearest" });
     this.lightRT = RenderTexture.create({ width: NATIVE_W + 2, height: NATIVE_H + 2, scaleMode: "nearest" });
     this.surroundRT = RenderTexture.create({ width: NATIVE_W + 2, height: NATIVE_H + 2, scaleMode: "nearest" });
+    // These are resized on every zoom and window change. A sprite only notices its texture
+    // changing size when the texture is dynamic: without it, the old size stayed, the scene was
+    // squeezed and cut at the right and bottom, black showed past the ground, and the name boards
+    // (drawn apart) no longer lined up with their doors.
+    for (const rt of [this.sceneRT, this.lightRT, this.surroundRT]) rt.dynamic = true;
     this.surroundSprite = new Sprite(this.surroundRT);
     this.sceneSprite = new Sprite(this.sceneRT);
     this.lightSprite = new Sprite(this.lightRT);

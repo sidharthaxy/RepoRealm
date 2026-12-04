@@ -178,6 +178,8 @@ boards over doors. Before the owner adds the GitHub and Google keys.
   - _Requirements: 59.4, 62.1–62.3_
 - [x] 4.28 `[Claude]` E next to a teammate starts voice; Talk on cards; "Voice is on" banner and breathing microphone [P1]
   - _Requirements: 63.1–63.4_
+- [x] 4.30 `[Claude]` Zoom no longer cuts rooms or shows black bars, boards stay on their doors; drag your own character [P1]
+  - _Requirements: 61.4, 61.5_
 - [x] 4.29 `[Claude]` Web only (owner's decision, 4 Dec, 2:20 PM): Requirement 64, `/mcp` for Kiro CLI, Connect Kiro in the Portal, Familiar via Kiro, Ghosts from CI on main, `/setup` for the GitHub App, `docs/deploy.md` [P0]
   - _Requirements: 64.1–64.6_
 - [x] 4.24 `[Claude]` Roomier rooms: Crypt rooms about 25% larger, Halls, Tavern, and War Rooms too (owner's request) [P1]

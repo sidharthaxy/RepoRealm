@@ -89,7 +89,7 @@ const WALK = {
 
 interface MouseWalk {
   /** The button is held: the pointer, where it pointed in the world, when the route was last aimed. */
-  hold: { cx: number; cy: number; x: number; y: number; since: number; aimedAt: number } | null;
+  hold: { cx: number; cy: number; x: number; y: number; since: number; aimedAt: number; /** Dragging your character: the world spot under the pointer when it last moved. */ drag?: { x: number; y: number } } | null;
   /** Someone or something clicked from afar: its card or panel opens on arrival. */
   pending: { id: string; kind: "card" | "inspect"; tx: number; ty: number } | null;
   /** Progress toward the current waypoint, to notice a walk that is stuck. */
@@ -962,7 +962,8 @@ export class Game {
     const keyed = this.input.left || this.input.right || this.input.up || this.input.down;
     if (w.hold && r && !keyed && t - w.hold.since >= WALK.holdDelay && t - w.hold.aimedAt >= WALK.retarget) {
       w.hold.aimedAt = t;
-      const p = r.screenToWorld(w.hold.cx, w.hold.cy);
+      // A dragged character goes where the pointer pointed; the camera following it mustn't move that spot.
+      const p = w.hold.drag ?? r.screenToWorld(w.hold.cx, w.hold.cy);
       const far = Math.hypot(p.x - this.me.x, p.y - this.me.y) > 0.3;
       if (far && (Math.hypot(p.x - w.hold.x, p.y - w.hold.y) > 0.2 || !this.me.path)) {
         w.hold.x = p.x;
@@ -1017,11 +1018,32 @@ export class Game {
     return rect.x + rect.w < c.left || rect.y + rect.h < c.top || rect.x > c.right || rect.y > c.bottom ? null : rect;
   }
 
+  /** Whether a canvas point is on (or right around) your own character: a press there drags it (Requirement 61.5). */
+  onSelf(cx: number, cy: number): boolean {
+    const r = this.renderer;
+    const me = this.state.entities.get(this.state.selfId);
+    if (!r || !me || !this.ready || this.replay) return false;
+    const z = r.zoom;
+    const p = r.worldToScreen(me.x, me.y, 14);
+    return Math.abs(cx - p.x) <= 16 * z && cy >= p.y - 24 * z && cy <= p.y + 16 * z;
+  }
+
+  /** Start dragging your character: it walks toward the pointer until the button comes up. */
+  grabSelf(cx: number, cy: number): void {
+    const r = this.renderer;
+    if (!r || !this.ready || this.replay) return;
+    this.walk.pending = null;
+    const w = r.screenToWorld(cx, cy);
+    const t = this.state.time;
+    this.walk.hold = { cx, cy, x: w.x, y: w.y, since: t, aimedAt: t, drag: w };
+  }
+
   /** The mouse button moved while held (canvas pixels). */
   holdMove(cx: number, cy: number): void {
     if (!this.walk.hold) return;
     this.walk.hold.cx = cx;
     this.walk.hold.cy = cy;
+    if (this.walk.hold.drag && this.renderer) this.walk.hold.drag = this.renderer.screenToWorld(cx, cy);
   }
 
   /** The mouse button came up: the walk in progress finishes; steering stops. */

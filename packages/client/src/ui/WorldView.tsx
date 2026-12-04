@@ -208,6 +208,25 @@ export function WorldView() {
       const r = el.getBoundingClientRect();
       return [ev.clientX - r.left, ev.clientY - r.top];
     };
+    // Pressed on your own character: drag it, the way it used to work (Requirement 61.5).
+    if (game.onSelf(...local(e))) {
+      game.grabSelf(...local(e));
+      el.style.cursor = "grabbing";
+      const steer = (ev: PointerEvent) => game.holdMove(...local(ev));
+      const let_go = () => {
+        game.release();
+        el.style.cursor = "";
+        window.removeEventListener("pointermove", steer);
+        window.removeEventListener("pointerup", let_go);
+        window.removeEventListener("pointercancel", let_go);
+        window.removeEventListener("blur", let_go);
+      };
+      window.addEventListener("pointermove", steer);
+      window.addEventListener("pointerup", let_go);
+      window.addEventListener("pointercancel", let_go);
+      window.addEventListener("blur", let_go);
+      return;
+    }
     const start = { x: e.clientX, y: e.clientY };
     let last = start;
     let drag = false;
@@ -262,7 +281,8 @@ export function WorldView() {
         onPointerMove={(e) => {
           if (e.buttons || !renderer) return;
           const r = e.currentTarget.getBoundingClientRect();
-          e.currentTarget.style.cursor = renderer.overBoard(e.clientX - r.left, e.clientY - r.top) ? "pointer" : "";
+          const [x, y] = [e.clientX - r.left, e.clientY - r.top];
+          e.currentTarget.style.cursor = renderer.overBoard(x, y) ? "pointer" : game.onSelf(x, y) ? "grab" : "";
         }}
       />
       <div className="pointer-events-none absolute inset-0" style={{ boxShadow: "inset 0 0 160px 40px rgb(5 4 10 / 0.75)" }} />
