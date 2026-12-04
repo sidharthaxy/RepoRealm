@@ -141,6 +141,20 @@ Owner approved 3 Dec, 23:30. Offline and unit-tested here; the teammate runs the
   - _Requirements: 53.4_
 - [x] 4.12 `[Claude]` `docs/testing-guide.md` for the teammate: keys, database, GitHub, Kiro, what to check [P0]
 
+### Phase 4c: Look and sign-in [P1]
+
+Owner's decisions, 4 Dec, 1:50 AM IST: visuals first, then sign-in; Google only, no passwords; creatures inside their own Crypt.
+
+- [x] 4.13 `[Claude]` Requirements 54–56 and these tasks [P1]
+- [ ] 4.14 `[Claude]` Themed surroundings for every Area, lava glow by Spookiness [P1]
+  - _Requirements: 54.1–54.3_
+- [ ] 4.15 `[Claude]` Creatures only in their own Crypt with signs; Portal markers in Halls [P1]
+  - _Requirements: 55.1–55.3_
+- [ ] 4.16 `[Claude]` Google sign-in on the Server (code flow, fixture), Player without GitHub [P1]
+  - _Requirements: 56.1–56.4_
+- [ ] 4.17 `[Claude]` Google button on the title screen; README, testing guide [P1]
+  - _Requirements: 56.1, 56.3_
+
 ### Phase 5: Keys and launch [P0]
 
 Starts when development is done, and no later than 4 Dec, 2 PM IST. The env checklist is in `progress/PROGRESS.md`.

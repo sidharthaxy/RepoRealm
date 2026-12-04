@@ -336,3 +336,40 @@ closed.
    Player can read (Property 22).
 3. Forest creatures and Bounty_Board items SHALL be shown only for repositories the viewer can read.
 4. THE Demo_Realm SHALL show a company with Projects, managers, and teams that a Guest can explore.
+
+### Requirement 54: Surroundings that fit the place
+
+**User Story:** As a player, I want the space around a room to look like part of the world, not a flat colour.
+
+#### Acceptance Criteria
+
+1. Outside the floor and walls, every Area SHALL show a textured ground drawn by the Sprite Forge that fits its theme:
+   grass in the Forest, cobbles around the Tavern and Halls, rubble with lava cracks around a Crypt, earth around a War_Room.
+2. It SHALL move with the world, follow the time of day and lighting, and cost no more per frame than one sprite.
+3. Moving parts (the lava's glow) SHALL scale with Spookiness and stop at Low.
+
+### Requirement 55: Creatures in their own Crypt
+
+**User Story:** As a developer, I want a creature to stand where its repository is, so I know what it is about.
+
+#### Acceptance Criteria
+
+1. Headless_Horsemen, Mummies, and the Banshee SHALL be drawn only inside the Crypt of their repository, in its Lobby,
+   each with a sign naming what it stands for (a pull request number and title, or "main is red"). This replaces the
+   Hall ride of Requirement 43.6; the per-Room cap stays.
+2. In a Guild_Hall, a Portal whose Crypt has creatures SHALL show a small marker, for viewers who can read it.
+3. The Realm_Map and the Bestiary SHALL say where creatures are found.
+
+### Requirement 56: Sign in with Google
+
+**User Story:** As a team member who isn't a developer, I want to sign in with my Google account.
+
+#### Acceptance Criteria
+
+1. The title screen SHALL offer "Sign in with Google" beside GitHub, using Google's OAuth code flow on the Server with the
+   `openid email profile` scopes only. RepoRealm SHALL store the Google account id, name, and picture, never a Google token.
+2. A Google account SHALL join a Realm only through an invite (Requirement 52). It SHALL never read a repository: with no
+   GitHub account, GitHub grants it nothing (Requirement 53).
+3. Without Google settings the button SHALL be hidden; `GOOGLE_FIXTURE=1` SHALL offer a pretend Google account for local tests.
+4. No passwords SHALL be stored.
+

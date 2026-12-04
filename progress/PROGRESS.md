@@ -17,6 +17,7 @@
 | 3 | Creatures, wisps, glowing portals, Spookiness, Bestiary, keepers' props | P1 | ✅ Built (3.2 is in the Kiro queue) | 4 Dec, 11 AM |
 | 4 | Town Crier, `post_notice`, Crew job | P1 | ✅ Built: 4.1, 4.3 (4.2, 4.4 are in the Kiro queue) | 4 Dec, 2 PM |
 | 4b | Company, projects, teams (Req 51–53) | P1 | ✅ Built and unit tested; database parts wait for the teammate | 4 Dec, 11 AM |
+| 4c | Themed surroundings, creatures in their Crypt, Google sign-in (Req 54–56) | P1 | 🟨 In progress | 4 Dec, 1 PM |
 | 5 | Keys, live checks, push, deploy, recording, write-up, video, submit | P0 | 🟨 Docs first (5.7, 5.8); the rest waits for keys | 4 Dec, 10 PM |
 
 Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked · ✂️ cut
@@ -141,6 +142,8 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 3 Dec | The Crier counts only repositories its reader can read | Property 21 |
 | 3 Dec | Claude Code builds the `[Kiro]` tasks too; the teammate only tests and brings free-tier keys | Owner's choice; `docs/kiro.md` must say so |
 | 3 Dec | Companies, projects, and RepoRealm-made teams, with two keys: GitHub read is always required for a Crypt; RepoRealm can only narrow it | Owner's choice; replaces "admin-built Guilds are roadmap only" |
+| 4 Dec | Sign-in with Google beside GitHub; no email and password | No password storage or reset emails (no new service); invites gate who joins |
+| 4 Dec | Creatures stand only in their own Crypt, with signs; Halls show a marker on the Portal | A Horseman riding a shared Hall didn't say which repository it meant |
 | 3 Dec | Category stays Frankenstein | Matches the story |
 | 3 Dec | pnpm runs repo-local through corepack; stay on pnpm, not bun | Lockfile, CI, Render, and hooks all use pnpm; owner chose it |
 | 3 Dec | Performance: keep new work fast (lazy chunks, cheap map); no rewrites of existing code | Owner's choice; deadline |
@@ -213,3 +216,4 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 3 Dec, 23:37 | 4.10 | Invite links (hash stored, single use, 7 days, named or confirmed), removal with tokens revoked and no way back by sync; DB tests written, skipped | (this commit) |
 | 3 Dec, 23:40 | 4.11 | Company tab of the Realm Map (own 3 kB chunk), Raven links in the URL fragment, demo company per Guest; checked offline: team, Guildmaster, removal, invite, phone width | (this commit) |
 | 3 Dec, 23:41 | 4.12 | docs/testing-guide.md; README, Devpost, and Kiro write-up updated for Phase 4b and for Claude Code writing the Kiro files; GITHUB_FIXTURE_LOGIN | (this commit) |
+| 4 Dec, 01:55 | 4.13 | Requirements 54–56 (surroundings, creatures in their Crypt, Google sign-in) and Phase 4c tasks | (this commit) |
