@@ -19,13 +19,13 @@
 | 4b | Company, projects, teams (Req 51–53) | P1 | ✅ Built and unit tested; database parts wait for the teammate | 4 Dec, 11 AM |
 | 4c | Themed surroundings, creatures in their Crypt, Google sign-in (Req 54–56) | P1 | ✅ Built; Google sign-in needs a real client to test | 4 Dec, 1 PM |
 | 4d | Allowed sign-ins, role portals, name boards, company mode (Req 57–60) | P1 | ✅ Built and tested on Neon | 4 Dec, 3 PM |
-| 5 | Keys, live checks, push, deploy, recording, write-up, video, submit | P0 | 🟨 5.1, 5.2, 5.11 done: every database test passes on Neon; owner's keys, push, deploy next | 4 Dec, 10 PM |
+| 5 | Keys, live checks, push, deploy, recording, write-up, video, submit | P0 | 🟨 5.1, 5.2, 5.11, 5.12 done: every database test passes on Neon; owner's keys, push, deploy next | 4 Dec, 10 PM |
 
 Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked · ✂️ cut
 
 ## Now
 
-- **Next `[Claude]` task:** none to build: fix what the teammate reports (5.2). Task 5.11 removes the local-only `CLAUDE.md` from tracked branch contents; its ignored local copy remains.
+- **Next `[Claude]` task:** none to build: fix what the teammate reports (5.2). Tasks 5.11–5.12 keep the local-only `CLAUDE.md` and `.claude/` out of tracked branch contents; local copies remain.
 - **Working on:** — (waiting for the owner's keys and the teammate's report)
 - **Owner's decisions, 3 Dec 23:30:** Claude Code builds everything, including the `[Kiro]` tasks; the teammate brings the keys and tests on their laptop; Phase 4b (company, projects, teams) is approved.
 - **Owner's decision, 4 Dec, 2:15 PM (Requirement 64):** web only. Users open a link; the owner deploys from dashboards (docs/deploy.md); Kiro CLI is the only local install.
@@ -250,3 +250,4 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 4 Dec, 15:30 | 4.32 | Private calls (Requirement 65): E next to a signed-in teammate or **Call privately** on their card sends a request card; on Talk, the two hear only each other (a voice group of two), others see a lock and hear nothing; a call bar with a timer and Hang up; ends on hang up, more than 8 tiles apart, a different place, a Sealed Chamber, leaving voice, or leaving; the old Talk is now **Room voice**; tests incl. a property that nobody else hears a call; checked offline | (this commit) |
 | 4 Dec, 15:45 | 4.33 | Room voice switch under the clock (signed-in only): On joins voice (hear and speak), Off closes it both ways, releases the microphone, and ends a private call; checked signed in on the local server | (this commit) |
 | 4 Dec, 15:46 | 5.11 | Stop tracking local-only `CLAUDE.md`; its ignored copy remains on this machine and won't appear in the branch's latest snapshot | (this commit) |
+| 4 Dec, 15:52 | 5.12 | Stop tracking local-only `.claude/`; its ignored copy remains on this machine and won't appear in the branch's latest snapshot | (this commit) |
