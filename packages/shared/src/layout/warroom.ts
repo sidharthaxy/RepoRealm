@@ -21,8 +21,8 @@ export const WAR_TABLE_ZONE = "war-table";
  * input gives the same room.
  */
 export function generateWarRoomLayout(input: WarRoomInput): AreaLayout {
-  const W = 16;
-  const H = 13;
+  const W = 18;
+  const H = 15;
   const [ga, gb] = input.guilds;
   const b = new LayoutBuilder(W, H, "hallwood");
   b.fillFloor(0, 10, 4, 3, "stone");

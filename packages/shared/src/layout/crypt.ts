@@ -81,7 +81,8 @@ const GAP_J = 3;
 const LAYER_GAP = 4;
 
 function measure(n: DirNode): void {
-  n.side = n.depth === 0 ? 13 : Math.min(11, Math.max(7, Math.ceil(Math.sqrt(n.files.length) * 2) + 5));
+  // Rooms got a little roomier on 4 Dec (owner's request): Lobby 16, others 9 to 14 tiles a side.
+  n.side = n.depth === 0 ? 16 : Math.min(14, Math.max(9, Math.ceil(Math.sqrt(n.files.length) * 2) + 7));
   for (const c of n.children) measure(c);
   const kids = n.children.reduce((s, c) => s + c.span, 0) + GAP_J * Math.max(0, n.children.length - 1);
   n.span = Math.max(n.side, kids);

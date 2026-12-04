@@ -9,8 +9,8 @@ export const TAVERN_TOPICS = ["Halloween party", "Vitest tips", "Rust vs Go", "W
  * five small Tables with topic signs, a notice board, and a Waystone.
  */
 export function generateTavernLayout(realmId: string): AreaLayout {
-  const W = 22;
-  const H = 18;
+  const W = 25;
+  const H = 20;
   const b = new LayoutBuilder(W, H, "stone");
 
   // Wooden platform behind and around the bar.

@@ -57,8 +57,8 @@ const warDoorAt = (k: number) => 12 + 3 * k;
 export function generateHallLayout(input: HallInput): AreaLayout {
   const crypts = portalOrder(input.crypts);
   const wars = warDoorOrder(input.warRooms ?? []);
-  const W = Math.max(18, 6 + crypts.length * 4 + 6);
-  const H = Math.max(16, warDoorAt(wars.length) + 1);
+  const W = Math.max(22, 6 + crypts.length * 4 + 8);
+  const H = Math.max(19, warDoorAt(wars.length) + 3);
   const b = new LayoutBuilder(W, H, "hallwood");
   b.fillFloor(W - 8, 11, 8, 5, "stone");
 
