@@ -109,6 +109,8 @@ export function webhookRoutes(deps: { db: Db; realms: Realms; secret: string | n
       if (cs.head_branch === repo.defaultBranch && cs.conclusion && cs.updated_at) {
         const suite = { id: cs.id, at: Date.parse(cs.updated_at), conclusion: cs.conclusion };
         jobs.push(realms.forRealm(realmId, (h) => h.suiteEvent(repoId, suite), (d) => persistSuite(d, realmId, repoId, suite)));
+        // Its failures are the Crypt's Ghosts, with no `rr test` (Requirement 64.5). A Realm nobody has open catches up next time.
+        jobs.push(realms.forRealm(realmId, (h) => h.ciSuiteEvent(repoId, suite), () => Promise.resolve()));
       }
       const also = (job: Promise<void>) => ({ done: Promise.all([...jobs, job]).then(() => undefined) });
       if (prs.length) return also(realms.forRealm(realmId, (h) => h.checkSuiteEvent(repoId, cs.id, prs), (d, gh) => persistCheckSuite(d, gh, realmId, repoId, cs.id, prs)));

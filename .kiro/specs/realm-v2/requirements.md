@@ -485,3 +485,25 @@ accident.
 3. When voice turns on, a banner SHALL say so and how many people near can hear; the microphone button SHALL breathe with
    a green ring while it is live (still when motion is reduced). Leaving voice SHALL say so briefly.
 4. Voice SHALL need no new keys: public STUN, and TURN only through the existing optional `TURN_URLS`/`TURN_SECRET`.
+
+### Requirement 64: Web only
+
+**User Story:** As a company, I want RepoRealm to be a website: set up once in web dashboards, used by opening a link,
+with Kiro CLI the only thing on anyone's computer.
+
+#### Acceptance Criteria
+
+1. Nobody SHALL need to run a script or install anything to set up or use RepoRealm, except Kiro CLI for those who want
+   their agent in the world. `docs/deploy.md` SHALL take the owner through Neon, Render, Vercel, and GitHub by clicking.
+2. The Server SHALL offer `/setup`: GitHub's app-manifest flow for the owner's organization (read permissions only), then
+   the six settings to paste into the host's environment, shown once. Once the Server has an App, the page SHALL only say
+   how to install it. It replaces `setup:github-app` for deployments.
+3. The Server SHALL serve the MCP tools at `POST /mcp` (Streamable HTTP, stateless, JSON answers) with a Repo_Token as a
+   Bearer header, with the same validation, rate limits, and rules as `POST /api/mcp/:tool`. The Portal's Me tab SHALL make
+   a Repo_Token for the current Realm, show the Kiro config with it once, and list and revoke keys.
+4. Without a Familiar_Bridge, a tool call that reads a repository the Player can read SHALL bring their Familiar into its
+   Crypt; `report_progress` and `dispatch_agent_to_room` then work as with the bridge. Ten quiet minutes SHALL send it home.
+5. A completed check suite on a repository's default branch SHALL stand in for a Test_Run: each failure annotation is a
+   Ghost in its file's Room, a failed check without one is a Ghost in `.github/workflows`, at most 40 per suite; a green
+   suite banishes the CI Ghosts. Other Ghosts are left alone. No tool or agent can make or remove one.
+6. The `rr` CLI and the stdio MCP server stay as optional extras (local Ghosts, lint traps, streams, a bridged Familiar).

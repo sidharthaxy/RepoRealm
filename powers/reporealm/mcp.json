@@ -2,10 +2,10 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
   "mcpServers": {
     "reporealm": {
-      "type": "stdio",
-      "command": "node",
-      "args": ["packages/mcp-server/bin/reporealm-mcp.mjs"],
-      "env": { "RR_SERVER_URL": "http://localhost:8787" }
+      "url": "${RR_SERVER_URL}/mcp",
+      "headers": {
+        "Authorization": "Bearer ${RR_TOKEN}"
+      }
     }
   }
 }

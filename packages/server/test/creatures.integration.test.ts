@@ -31,7 +31,8 @@ describe.skipIf(!DB_URL)("creature webhooks", () => {
     const c = h.client(mira);
     await c.open();
     type Counts = { horsemen: number; mummies: number; banshee: number };
-    const counts = async () => (await c.req<{ places: { label: string; counts: Counts }[] }>({ kind: "map" })).places.find((p) => p.label === "spellbook-web")!.counts;
+    // While the Realm reloads after a change the map can briefly be unavailable: that reads as "not yet".
+    const counts = async (): Promise<Counts> => (await c.req<{ places: { label: string; counts: Counts }[] } | null>({ kind: "map" }))?.places.find((p) => p.label === "spellbook-web")?.counts ?? { horsemen: -1, mummies: -1, banshee: -1 };
     // The open pull requests GitHub lists are the fixture's, so ours are put there too.
     const repo = h.gh.org.repos.find((r) => r.id === 7001)!;
     expect(repo.pulls).toEqual([]);
@@ -39,7 +40,7 @@ describe.skipIf(!DB_URL)("creature webhooks", () => {
     await expect.poll(async () => (await counts()).horsemen, { timeout: slow(5000) }).toBeGreaterThan(0);
     for (const number of [90, 95]) expect((await h.webhook("pull_request_review", { action: "submitted", pull_request: pull(number), review: { submitted_at: ago(0) }, repository, installation }, d())).status).toBe(202);
     await expect.poll(async () => (await counts()).horsemen, { timeout: slow(5000) }).toBe(0);
-    expect((await counts()).banshee).toBe(1);
+    await expect.poll(async () => (await counts()).banshee, { timeout: slow(5000) }).toBe(1);
     expect((await h.webhook("check_suite", { action: "completed", check_suite: { id: 6, conclusion: "success", head_branch: "main", head_sha: "c".repeat(40), updated_at: ago(0) }, repository, installation }, d())).status).toBe(202);
     await expect.poll(async () => (await counts()).banshee, { timeout: slow(5000) }).toBe(0);
     c.close();

@@ -154,7 +154,7 @@ Every place sits in ground that fits it: grass around the Forest, cobbles and pu
 
 | Enemy | Comes from | Goes away when |
 |---|---|---|
-| **Ghost** (cyan, tattered, angry) | A failing test in the latest run that included its file (`rr test`) | A later run shows the test passing |
+| **Ghost** (cyan, tattered, angry) | A failure GitHub Actions reported on the main branch, in its file's Room (or `.github/workflows` when the check named no file); optionally a local `rr test` run | The next run on main passes (or shows that test passing) |
 | **Gremlin** | An open GitHub issue, placed in a Room by an `area:<path>` label or the first path in the body | The issue closes |
 | **Merge Lich** | A pull request with failing tests (PR test runs, `check_suite` webhooks) | Its tests pass (HP 0) and the Vault opens |
 | **Spike trap** | Lint errors in a file (`rr lint`, ESLint or oxlint) | The file lints clean |
@@ -382,6 +382,8 @@ packages/
 
 ## 🕯️ Run it locally
 
+**To use RepoRealm for your company, you don't run anything:** deploy it once from web dashboards with [docs/deploy.md](docs/deploy.md) (Vercel, Render, Neon, and a GitHub App made from the server's `/setup` page), then everyone just opens the link. This section is for working on RepoRealm itself.
+
 You need Node 20+ and pnpm (`corepack enable pnpm`).
 
 ### Guest mode only
@@ -418,9 +420,11 @@ The example `.env` sets `GITHUB_FIXTURE=1`, so **Sign in with GitHub** signs you
 
 ---
 
-## 🔮 The `rr` CLI, Kiro, and MCP
+## 🔮 Kiro, MCP, and the optional `rr` CLI
 
-In this repo, run the CLI with `pnpm rr <command>`. In another repository, use `node <path-to-RepoRealm>/packages/cli/bin/rr.mjs <command>`. Add `--server <url>` to point it at another server (default: your saved login, `RR_SERVER_URL`, or http://localhost:8787).
+**Web only (the default).** RepoRealm is a website: deploy it once ([docs/deploy.md](docs/deploy.md)), and people only open the link and sign in. Ghosts come from the repository's own GitHub Actions checks on the main branch, so nobody runs tests for RepoRealm. Kiro CLI is the one thing on a computer: **Portal → Me → Connect Kiro** makes a key and the config for `~/.kiro/settings/mcp.json`, and Kiro reaches the Server's `POST /mcp` (MCP over Streamable HTTP) directly. When Kiro reads a Crypt, your Familiar appears there and shows its progress; after 10 quiet minutes it goes home.
+
+**The `rr` CLI is optional**, for developers who want more: Ghosts from local test runs, lint spike traps, live terminal streams, and a Familiar whose actions you approve in the world. In this repo, run it with `pnpm rr <command>`. In another repository, use `node <path-to-RepoRealm>/packages/cli/bin/rr.mjs <command>`. Add `--server <url>` to point it at another server (default: your saved login, `RR_SERVER_URL`, or http://localhost:8787).
 
 | Command | What it does |
 |---|---|

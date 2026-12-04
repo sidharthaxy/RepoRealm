@@ -1,3 +1,4 @@
+import type { CiFailure } from "@reporealm/shared";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -231,6 +232,21 @@ export class AppGitHub implements GitHubApi {
     const [owner, name] = r.fullName.split("/") as [string, string];
     const runs = await kit.paginate(kit.rest.checks.listForSuite, { owner, repo: name, check_suite_id: suiteId, per_page: 100 });
     return runs.filter((c) => c.conclusion === "failure" || c.conclusion === "timed_out").length;
+  }
+
+  async ciFailures(installationId: number, r: GhRepo, suiteId: number): Promise<CiFailure[]> {
+    const kit = await this.kit(installationId);
+    const [owner, name] = r.fullName.split("/") as [string, string];
+    const runs = await kit.paginate(kit.rest.checks.listForSuite, { owner, repo: name, check_suite_id: suiteId, per_page: 100 });
+    const out: CiFailure[] = [];
+    // A few failed checks and a page of annotations each: enough for a Crypt, few calls.
+    for (const c of runs.filter((x) => x.conclusion === "failure" || x.conclusion === "timed_out").slice(0, 8)) {
+      const { data } = await kit.rest.checks.listAnnotations({ owner, repo: name, check_run_id: c.id, per_page: 50 });
+      const failing = data.filter((a) => a.annotation_level === "failure");
+      if (failing.length === 0) out.push({ check: c.name, path: null, title: c.output?.title ?? "", message: c.output?.summary ?? `${c.name} failed.` });
+      for (const a of failing) out.push({ check: c.name, path: a.path && a.path !== ".github" ? a.path : null, title: a.title ?? "", message: a.message ?? "" });
+    }
+    return out;
   }
 
   async commitChecks(installationId: number, r: GhRepo, sha: string): Promise<GhCommitChecks> {

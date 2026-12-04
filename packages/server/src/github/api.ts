@@ -1,3 +1,4 @@
+import type { CiFailure } from "@reporealm/shared";
 import type { CodeownersPath } from "@reporealm/shared";
 
 /**
@@ -106,6 +107,8 @@ export interface GitHubApi {
   lastReview(installationId: number, repo: GhRepo, pr: number): Promise<number | null>;
   /** Failed check runs in a check suite (Merge_Lich HP without Test_Runs). */
   failedChecks(installationId: number, repo: GhRepo, suiteId: number): Promise<number>;
+  /** The failed check runs of a suite and their failure annotations (Requirement 64.5). */
+  ciFailures(installationId: number, repo: GhRepo, suiteId: number): Promise<CiFailure[]>;
   /**
    * A commit's checks and what it changed (Loot_Buffs, Requirement 30.1). `green` when every
    * check suite that ran completed with success, neutral, or skipped.
@@ -208,6 +211,7 @@ export function timedGitHub(gh: GitHubApi, ms = GITHUB_TIMEOUT_MS): GitHubApi {
     openPulls: (id, repo) => t("openPulls", gh.openPulls(id, repo)),
     lastReview: (id, repo, pr) => t("lastReview", gh.lastReview(id, repo, pr)),
     failedChecks: (id, repo, suiteId) => t("failedChecks", gh.failedChecks(id, repo, suiteId)),
+    ciFailures: (id, repo, suiteId) => t("ciFailures", gh.ciFailures(id, repo, suiteId)),
     commitChecks: (id, repo, sha) => t("commitChecks", gh.commitChecks(id, repo, sha)),
     commitAuthor: (id, repo, sha) => t("commitAuthor", gh.commitAuthor(id, repo, sha)),
     // Like `tree`: git steps have their own no-output timeout, the API call its fetch timeout.

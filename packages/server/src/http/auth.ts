@@ -26,6 +26,9 @@ const DevicePollSchema = z.object({ deviceCode: z.string().min(10).max(200) });
 const UserCodeSchema = z.object({ userCode: z.string().min(4).max(20) });
 const ApproveSchema = z.object({ userCode: z.string().min(4).max(20), realmId: z.string().min(1).max(100) });
 const LoginCodeSchema = z.object({ code: z.string().min(10).max(200) });
+const NewTokenSchema = z.object({ realmId: z.string().min(1).max(100), label: z.string().max(80).optional() });
+/** Live Repo_Tokens one Player may hold. */
+const MAX_TOKENS = 20;
 
 export interface AuthDeps {
   env: Env;
@@ -228,6 +231,26 @@ export function authRoutes(deps: AuthDeps): Router {
   });
 
   /* ---------------- Repo_Tokens (revocable, Requirement 26.2) ---------------- */
+
+  /**
+   * Connect Kiro from the browser (Requirement 64.3): a new Repo_Token for one Realm the Player is
+   * in, shown once. It works for `POST /mcp` and everything `rr login` gave before.
+   */
+  r.post("/api/tokens", authLimit, session, async (req, res) => {
+    const body = parseBody(NewTokenSchema, req, res);
+    if (!body) return;
+    try {
+      const me = (req as SessionRequest).session;
+      const member = await db.orgMember.findUnique({ where: { realmId_playerId: { realmId: body.realmId, playerId: me.sub } }, include: { realm: true } });
+      if (!member?.realm.installationId) return sendError(res, 403, "no_access", "You aren't a member of that Realm.");
+      const live = await db.repoToken.count({ where: { playerId: me.sub, revokedAt: null } });
+      if (live >= MAX_TOKENS) return sendError(res, 429, "too_many_tokens", `You have ${MAX_TOKENS} keys. Revoke one you no longer use first.`);
+      const { token, id } = await createRepoToken(db, body.realmId, me.sub, body.label?.trim() || "Kiro");
+      res.json({ id, token, realmName: member.realm.name });
+    } catch (err) {
+      handleError(res, err, log);
+    }
+  });
 
   r.get("/api/tokens", session, async (req, res) => {
     try {

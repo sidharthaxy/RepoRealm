@@ -47,7 +47,7 @@ export async function signInOptions(): Promise<{ github: boolean; google: boolea
   return r.ok ? { github: !!r.data.github, google: !!r.data.google } : { github: true, google: false };
 }
 
-async function api<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<{ ok: true; data: T } | { ok: false; status: number; message: string }> {
+async function api<T>(method: "GET" | "POST" | "DELETE", path: string, body?: unknown): Promise<{ ok: true; data: T } | { ok: false; status: number; message: string }> {
   const url = serverUrl();
   if (!url) return { ok: false, status: 0, message: "No RepoRealm server is configured." };
   const token = sessionToken();
@@ -114,3 +114,19 @@ export const LOGIN_ERRORS: Record<string, string> = {
   not_allowed: "That Google account isn't on your company's list. Ask your company admin or project manager to add your email, or open the invite link they sent you.",
   not_configured: "This RepoRealm server isn't connected to a GitHub App yet. Guest mode still works.",
 };
+
+/* ---------------- Connect Kiro (Requirement 64.3) ---------------- */
+
+export interface KiroKey {
+  id: string;
+  realmId: string;
+  realmName: string;
+  label: string;
+  createdAt: string;
+  revoked: boolean;
+}
+
+/** A new key for Kiro in one Realm, shown once. */
+export const newKiroKey = (realmId: string, label = "Kiro") => api<{ id: string; token: string; realmName: string }>("POST", "/api/tokens", { realmId, label });
+export const listKiroKeys = () => api<{ tokens: KiroKey[] }>("GET", "/api/tokens");
+export const revokeKiroKey = (id: string) => api<{ ok: boolean }>("DELETE", `/api/tokens/${encodeURIComponent(id)}`);

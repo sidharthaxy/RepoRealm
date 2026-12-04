@@ -1,3 +1,4 @@
+import type { CiFailure } from "@reporealm/shared";
 import { cannedLatestDiff, cannedPullDiff, cannedPullFiles, DEMO_DIFF_REPO, DEMO_NOW, generateHistory, hashString, isDiffPath, REPOS, type HistoryCommit } from "@reporealm/shared";
 import type { GhAccount, GhCommit, GhCommitAuthor, GhCommitChecks, GhDiff, GhIssue, GhPermission, GhPull, GhPullFile, GhRepo, GhTeam, GhTreeFile, GhUser, GitHubApi } from "./api.ts";
 
@@ -212,6 +213,13 @@ export class FixtureGitHub implements GitHubApi {
 
   async failedChecks(installationId: number, repo: GhRepo, suiteId: number): Promise<number> {
     return this.repoOf(installationId, repo).checks[suiteId] ?? 0;
+  }
+
+  /** Failures the fixture's CI reported, by suite id (tests set them). */
+  ciFailuresBySuite: Record<number, CiFailure[]> = {};
+
+  async ciFailures(_installationId: number, _repo: GhRepo, suiteId: number): Promise<CiFailure[]> {
+    return (this.ciFailuresBySuite[suiteId] ?? []).map((f) => ({ ...f }));
   }
 
   async commitChecks(installationId: number, repo: GhRepo, sha: string): Promise<GhCommitChecks> {

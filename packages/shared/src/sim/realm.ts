@@ -2341,7 +2341,9 @@ export class RealmSim {
   private remoteSummon(p: SimPlayer, targetId?: string): void {
     const toast = (text: string) => this.notify(p.id, { kind: "toast", text, icon: "familiar" });
     const r = p.familiar.remote;
-    if (!r || r.lostUntil !== undefined) return toast("No Familiar yet: run `rr familiar` in your repository to bring Kiro into the world.");
+    if (!r || r.lostUntil !== undefined) return toast("No Familiar yet: Portal → Me → Connect Kiro, then ask Kiro CLI in your repository to use the reporealm tools.");
+    // Kiro over the web takes its work from Kiro CLI, not from a summon here (Requirement 64.4).
+    if (r.via === "kiro") return toast("Kiro is working from Kiro CLI: ask it there to fix this, and watch it here.");
     if (p.areaId !== `crypt:${r.repo}`) return toast(`Kiro works in the Crypt of ${r.repo}. Walk through its Portal first.`);
     if (r.busy) return toast("Kiro is already working on something. One summon at a time.");
     const target = this.summonTarget(p, targetId);
@@ -2356,6 +2358,14 @@ export class RealmSim {
   /** Host commands from the Familiar_Bridge. None of them touch an enemy (rule 8). */
   familiarConnect(playerId: string, repo: string): void {
     this.players.get(playerId)?.familiar.remoteConnect(repo);
+  }
+
+  /** Kiro called a tool over the web for a repository the Player can read (Requirement 64.4). */
+  familiarKiroSeen(playerId: string, repo: string): boolean {
+    const p = this.players.get(playerId);
+    if (!p || !this.world.repos[repo] || !p.readable.has(repo)) return false;
+    p.familiar.kiroSeen(repo);
+    return true;
   }
 
   familiarDisconnect(playerId: string): void {

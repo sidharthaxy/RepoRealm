@@ -141,6 +141,8 @@ In v2 the same files steered Claude Code: its `CLAUDE.md` points at `.kiro/steer
 | `post_notice` | Pin a short note to the notice board of one of its developer's Guilds |
 | `apply_commit_damage` | Claim a commit it made, so Merge Lich damage XP is credited when that commit's tests pass |
 
+**Web only (v2, Requirement 64).** So that nobody has to clone or run anything, the Server also serves the same five tools at `POST /mcp` (MCP over Streamable HTTP, stateless, JSON answers), with a Repo_Token as a Bearer header. The Portal's **Connect Kiro** makes the key and the exact `~/.kiro/settings/mcp.json` entry (`url` and `headers`, which Kiro CLI supports for remote servers), and the RepoRealm Power points at the same endpoint. When Kiro reads a Crypt this way, the player's Familiar appears there and shows its `report_progress` notes. Claude Code wrote this; `[TO FILL: Kiro CLI connected to the deployed /mcp, what it did]`.
+
 Together with ACP, MCP is what makes Familiars possible. ACP shows us what Kiro is doing; MCP lets Kiro read the world and act in it without screen-scraping, using the same access rules as a person. Without MCP, Kiro would only see the files, not which tests are failing for the team, which Room it is in, or whether a PR is blocked.
 
 The boundary is as important as the tools. No MCP tool can change an enemy: damage only comes from a real test run (rule 8, Property 6). `apply_commit_damage` only records a claim, and after the security review only for commits the Player actually authored.

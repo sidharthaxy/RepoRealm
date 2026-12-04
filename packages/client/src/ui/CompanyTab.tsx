@@ -3,6 +3,9 @@ import { useEffect, useState, type ReactNode } from "react";
 import { game } from "../game/Game.ts";
 import { useUi } from "../store/ui.ts";
 import { addableRepos, allowedOn, companyRole, inviteLink, ledTeams, managedProjects, myRoles, myTeams, notIn, PORTAL_TAB_LABELS, portalTabs, timeLeft, type PortalTab } from "./companyModel.ts";
+import { listKiroKeys, newKiroKey, revokeKiroKey, type KiroKey } from "../net/account.ts";
+import { serverUrl } from "../net/connect.ts";
+import { KIRO_CONFIG_PATH, KIRO_FIRST_PROMPT, kiroMcpConfig } from "./kiro.ts";
 import { useRequest } from "./Panels.tsx";
 import { Btn, Icon, Label } from "./Pixel.tsx";
 
@@ -458,11 +461,80 @@ function TeamTab({ v }: { v: CompanyView }) {
   );
 }
 
+/** Connect Kiro (Requirement 64.3): a key made here, and the config to paste into Kiro CLI. Shown once. */
+function ConnectKiro() {
+  const entry = useUi((s) => s.entry);
+  const [made, setMade] = useState<{ token: string; realmName: string } | null>(null);
+  const [keys, setKeys] = useState<KiroKey[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const realmId = entry?.kind === "player" ? entry.realmId : null;
+  const refresh = () => void listKiroKeys().then((r) => r.ok && setKeys(r.data.tokens.filter((k) => !k.revoked && k.realmId === realmId)));
+  useEffect(refresh, [realmId]);
+  if (!realmId) return <p className="text-[14px]">Sign in to connect Kiro: it works on your company's repositories with your access.</p>;
+  const config = made ? kiroMcpConfig(serverUrl() ?? location.origin, made.token) : "";
+  return (
+    <section className="mb-3 border-[3px] border-ink bg-parch-200 px-2 py-2" aria-label="Connect Kiro">
+      <h3 className="m-0 flex items-center gap-2 text-[17px] font-bold">
+        <Icon name="familiar" size={18} /> Connect Kiro
+      </h3>
+      <p className="my-1 text-[13px]">Kiro CLI is the only thing on your computer. Make a key, paste the config below into <span className="font-mono">{KIRO_CONFIG_PATH}</span>, and Kiro can read your Crypts, send your Familiar, and report progress here.</p>
+      {made ? (
+        <div className="mt-1">
+          <pre className="m-0 max-h-48 overflow-auto bg-parch-50 px-2 py-1 font-mono text-[12px] leading-snug">{config}</pre>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <Btn tone="moss" onClick={() => void navigator.clipboard?.writeText(config).then(() => setCopied(true), () => setCopied(false))}>
+              {copied ? "Copied" : "Copy config"}
+            </Btn>
+            <Btn onClick={() => (setMade(null), setCopied(false))}>Done</Btn>
+          </div>
+          <p className="mt-1 text-[12px]">The key is shown only now. Then, in your project folder, run Kiro and ask: <i>{KIRO_FIRST_PROMPT}</i></p>
+        </div>
+      ) : (
+        <Btn
+          tone="moss"
+          disabled={busy}
+          onClick={() => {
+            setBusy(true);
+            setNote(null);
+            void newKiroKey(realmId).then((r) => {
+              setBusy(false);
+              if (r.ok) {
+                setMade({ token: r.data.token, realmName: r.data.realmName });
+                refresh();
+              } else setNote(r.message);
+            });
+          }}
+        >
+          {busy ? "Making a key…" : "Make a key for Kiro"}
+        </Btn>
+      )}
+      {note && <p className="mt-1 text-[13px] text-crimson-700">{note}</p>}
+      {keys.length > 0 && (
+        <ul className="m-0 mt-2 flex list-none flex-col gap-1 p-0">
+          {keys.map((k) => (
+            <li key={k.id} className="flex flex-wrap items-center gap-2 bg-parch-50 px-2 py-1 text-[13px]">
+              <span className="min-w-0 flex-1">
+                {k.label} · made {new Date(k.createdAt).toLocaleDateString()}
+              </span>
+              <Sure ask="Revoke" title="Kiro stops working with this key at once" onYes={() => void revokeKiroKey(k.id).then(refresh)}>
+                Revoke
+              </Sure>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function MeTab({ v }: { v: CompanyView }) {
   const me = useUi((s) => s.me);
   const teams = myTeams(v);
   return (
     <>
+      <ConnectKiro />
       <p className="mb-2 mt-0 text-[14px]">{v.sandbox ? "You're a guest in the Demo Realm." : me ? `Signed in ${me.player.via === "google" ? "with Google" : `with GitHub as @${me.player.login}`}.` : ""}</p>
       <Label>Your roles</Label>
       <ul className="m-0 mb-3 flex list-none flex-col gap-1 p-0 text-[15px]">

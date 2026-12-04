@@ -18,6 +18,7 @@ export { generateWarRoomLayout, WAR_TABLE_ZONE, type WarRoomInput } from "./layo
 export * from "./physics/movement.ts";
 export { clearLine, findPath, planWalk, smoothPath, type WalkPlan } from "./physics/path.ts";
 export { roomHaunt } from "./domain/haunt.ts";
+export { ciTestRun, CI_GHOSTS_MAX, CI_MARK, isCiGhost, type CiFailure } from "./domain/ciGhosts.ts";
 export { applyTestRun, applyFileDeleted, claimGhost, releaseGhost, expireClaims, touchClaims, newerRun, clampRunAt, RUN_AT_WINDOW, EMPTY_GHOSTS, type GhostRec, type GhostState, type GhostChanges, type TestRunEvent, type FileRun, type ClaimResult } from "./domain/ghosts.ts";
 export { applyIssueEvent, claimIssue, releaseIssue, expireIssueClaims, openIssues, roomHintOf, EMPTY_GREMLINS, type IssueRec, type IssueEvent, type IssueMilestone, type GremlinState, type GremlinChanges } from "./domain/gremlins.ts";
 export { applyPrEvent, applyPrRun, applyCheckSuite, activeLiches, acceptsPrRuns, EMPTY_LICHES, type PrRec, type PrEvent, type PrRunEvent, type CheckSuiteEvent, type LichState, type LichChanges, type LichStatus } from "./domain/lich.ts";

@@ -105,35 +105,29 @@ her in.
 | Make someone a Guildmaster of Beacon Crew | Their Portal has Team and Me; they can invite and remove members |
 | Restart the server | Projects, teams, members, and the sign-in list are still there |
 
-## 4. Real GitHub (60 minutes)
+## 4. Deploy and real GitHub, all in the browser (60 minutes, with the owner)
 
-1. A free GitHub organization with 2 or 3 repositories and a CODEOWNERS file with `* @someone`. Teams on GitHub aren't needed
-   any more: teams are made in the Portal.
-2. Remove `GITHUB_FIXTURE=1` and create the read-only App:
+RepoRealm is web only: nobody runs a script to set it up or use it. Follow [docs/deploy.md](deploy.md) step by step:
+Neon, Render (Blueprint), Vercel, then **`<Render URL>/setup`** to create the read-only GitHub App and paste its six
+settings into Render. Use a free test organization with 2 or 3 repositories that have a GitHub Actions workflow running
+tests, and a CODEOWNERS file with `* @someone`.
 
-```bash
-pnpm --filter @reporealm/server setup:github-app --org <your-org>
-```
-
-3. Install the App on the organization, then run `pnpm --filter @reporealm/server webhooks` in a third terminal.
-
-When you install the App, choose **Only select repositories** and pick the ones RepoRealm may read.
-
-- [ ] Sign in as an organization owner: you are the admin. Your repositories are listed as "not in a project yet".
+- [ ] `/setup` creates the App; GitHub shows **read** permissions only. If it shows any write permission, stop and tell us.
+- [ ] After Render redeploys, `/setup` only says how to install it. Install it with **Only select repositories**.
+- [ ] Sign in on the Vercel link as an organization owner: you are the admin. Your repositories are listed as "not in a project yet".
 - [ ] Create a project and a team, add a repository: its Crypt appears, and the CODEOWNERS user (once in the project) is its Keeper.
 - [ ] Invite a GitHub account (in the organization or not) and a Google account (by email): both land in the team and can
       enter only that project's Crypts.
+- [ ] Push a failing test to `main`: when Actions finishes, a Ghost rises in that test file's Room (or in `.github/workflows`
+      when the check names no file). Push the fix: it's banished. Nobody ran anything locally.
 - [ ] Open an issue: a Gremlin. Open a pull request with a failing check: the Merge Lich.
 - [ ] Add a repository to the App on GitHub (App settings → Repository access): it shows up in the Portal within seconds.
-- [ ] `pnpm rr login`, then `pnpm rr test` with a failing test: a Ghost rises. Fix it: the Ghost goes.
-
-The App must only ask for **read** permissions. If GitHub shows any write permission, stop and tell us.
+- [ ] On a phone and in a private window, the guest link works and the guided tour starts.
 
 ### Real Google sign-in (15 minutes)
 
 In Google Cloud Console make an OAuth client of type **Web application** with the redirect URI
-`http://localhost:8787/auth/google/callback` (and later the Render URL plus `/auth/google/callback`). Put `GOOGLE_CLIENT_ID` and
-`GOOGLE_CLIENT_SECRET` in `.env` and remove `GOOGLE_FIXTURE`. The consent screen may stay in **Testing** with your test users
+`<Render URL>/auth/google/callback`. Put `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in Render's Environment. The consent screen may stay in **Testing** with your test users
 added. Check: sign in with a Gmail account that isn't on the list (turned away), add its address in the Portal, sign in again
 (let in, into the team you picked), and confirm no Crypt opens. Google must say the email is verified; an unverified one is never matched.
 
@@ -145,16 +139,19 @@ We wrote these from Kiro's documentation and have not seen them run. Note exactl
 - [ ] Ask `ghost-hunter` to edit `package.json`: refused.
 - [ ] Hooks: after editing a file in `packages/shared/src/domain`, the rule 8 reminder appears, and not for other files. After a spec
       task, the property tests run. When Kiro stops, the Familiar says "Done".
-- [ ] Powers → Add Custom Power → Import power from a folder → `powers/reporealm`. It installs, and `get_dungeon_state` answers.
-- [ ] `pnpm rr familiar`, then **F** on a Ghost in the world. Answer its raised hand with **Y**. Does the terminal say
-      "Using the ghost-hunter agent"? **Record this run for the video.**
+- [ ] **Connect Kiro (the web-only way):** on the deployed site, Portal → Me → **Connect Kiro** → **Make a key for Kiro** →
+      **Copy config**, paste into `~/.kiro/settings/mcp.json`. In a clone of a test repository, run Kiro CLI and ask it to
+      "use the reporealm tools: get_dungeon_state for this repository, then fix a Ghost and report_progress as you go".
+      With RepoRealm open in the browser in that Crypt, the Familiar appears and shows its progress. **Record this for the video.**
+- [ ] Revoke the key in the Portal: Kiro's next call is refused.
+- [ ] Powers → Add Custom Power → Import power from a folder → `powers/reporealm`, with `RR_SERVER_URL` and `RR_TOKEN` set. It installs, and `get_dungeon_state` answers.
+- [ ] Optional, the local bridge: `pnpm rr familiar`, then **F** on a Ghost in the world. Answer its raised hand with **Y**.
 - [ ] `docs/crew/town-crier.md`: make the Crew job and run it once. The notice appears in the Tavern.
 - [ ] One small real task in Kiro Web.
 
-## 6. Deploy (60 minutes, with the owner)
+## 6. Deploy
 
-Render (Blueprint in `render.yaml`), Vercel (`packages/client`), and Neon branch `main`. Values are in the env checklist in
-`progress/PROGRESS.md`. Check that the guest link works on a phone and in a private window.
+Done in section 4: Render, Vercel, and Neon from their dashboards ([docs/deploy.md](deploy.md)).
 
 ## 7. Report
 

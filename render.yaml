@@ -17,6 +17,7 @@ services:
       paths:
         - packages/server/**
         - packages/shared/**
+        - packages/mcp-server/**
         - pnpm-lock.yaml
         - render.yaml
     envVars:

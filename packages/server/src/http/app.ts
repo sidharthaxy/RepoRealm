@@ -17,6 +17,7 @@ import { calendarRoutes } from "./calendar.ts";
 import { companyRoutes } from "./company.ts";
 import { guildRoutes } from "./guilds.ts";
 import { mcpRoutes } from "../mcp/routes.ts";
+import { setupRoutes } from "./setup.ts";
 import { ingestRoutes } from "./ingest.ts";
 import { bearer, sendError } from "./util.ts";
 import { voiceRoutes } from "./voice.ts";
@@ -67,6 +68,8 @@ export function createApp(deps: AppDeps) {
     res.json({ token, name: claims.name, guild: claims.guildId });
   });
 
+  // Connect GitHub from the browser (Requirement 64.2).
+  app.use(setupRoutes({ env, log }));
   if (db && gh) app.use(authRoutes({ env, tokens, db, gh, google: deps.google, realms, device: deps.device, loginCodes: deps.loginCodes, log }));
   if (db && gh) app.use(calendarRoutes({ tokens, db, realms, log }));
   if (db && gh) app.use(companyRoutes({ tokens, db, realms, log }));

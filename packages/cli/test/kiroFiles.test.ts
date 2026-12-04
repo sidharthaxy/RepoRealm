@@ -67,14 +67,17 @@ describe("hooks", () => {
 });
 
 describe("the Power", () => {
-  it("has a manifest, the same MCP server as the workspace, and skills", () => {
+  it("has a manifest, the Server's web MCP endpoint (nothing to run locally), and skills", () => {
     const p = JSON.parse(read("powers/reporealm/plugin.json")) as Record<string, unknown>;
     expect(p).toMatchObject({ name: "reporealm", version: "1.0.0" });
     for (const k of ["ghost", "failing test", "merge lich", "flaky"]) expect(p.keywords).toContain(k);
-    const mcp = (f: string) => (JSON.parse(read(f)) as { mcpServers: Record<string, { command: string; args: string[] }> }).mcpServers.reporealm!;
+    const mcp = (f: string) => (JSON.parse(read(f)) as { mcpServers: Record<string, { command?: string; args?: string[]; url?: string; headers?: Record<string, string> }> }).mcpServers.reporealm!;
+    // Web only (Requirement 64.3): the Power reaches POST /mcp; the workspace config runs this repository's own server.
     const [power, ws] = [mcp("powers/reporealm/mcp.json"), mcp(".kiro/settings/mcp.json")];
-    expect([power.command, power.args]).toEqual([ws.command, ws.args]);
-    expect(existsSync(path.join(ROOT, power.args[0]!))).toBe(true);
+    expect(power.command).toBeUndefined();
+    expect(power.url).toMatch(/\/mcp$/);
+    expect(power.headers?.Authorization).toBe("Bearer ${RR_TOKEN}");
+    expect(existsSync(path.join(ROOT, ws.args![0]!))).toBe(true);
     for (const s of ["hunt-ghosts", "fight-the-lich"]) expect(front(`powers/reporealm/skills/${s}/SKILL.md`).yaml).toMatch(new RegExp(`^name: ${s}$`, "m"));
   });
 });

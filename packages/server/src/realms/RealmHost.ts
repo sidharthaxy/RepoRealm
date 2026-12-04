@@ -11,6 +11,7 @@ import {
   ALLIANCE_PROPOSAL_MS,
   type AllianceProposal,
   applyCheckSuite,
+  ciTestRun,
   clampRunAt,
   applyFileDeleted,
   applyGreenPush,
@@ -589,6 +590,28 @@ export class RealmHost {
       if (submittedAt !== null) reviews.push({ number: h.pr, submittedAt });
     }
     await this.creatureEvent(repo, (s) => reviews.reduce(applyReview, s));
+  }
+
+  /**
+   * A completed `check_suite` on the default branch: its failures are the repository's Ghosts,
+   * so nobody runs `rr test` (Requirement 64.5). Green banishes the CI Ghosts. Never enemies of
+   * another kind, and nothing GitHub didn't report.
+   */
+  ciSuiteEvent(repoId: number, suite: { id: number; at: number; conclusion: string }): Promise<void> {
+    return this.queue.run(async () => {
+      const repo = this.repoById(repoId);
+      if (!repo) return;
+      const realm = await this.deps.db.realm.findUnique({ where: { id: this.realmId }, select: { installationId: true } });
+      if (!realm?.installationId) return;
+      const red = suite.conclusion === "failure" || suite.conclusion === "timed_out";
+      const failures = red ? await this.gh.ciFailures(realm.installationId, repo, suite.id) : [];
+      if (!red && suite.conclusion !== "success") return;
+      const before = this.ghosts.get(repo.id) ?? EMPTY_GHOSTS;
+      const run = ciTestRun(failures, Object.values(before.ghosts), { id: suite.id, at: clampRunAt(suite.at, this.now()) });
+      if (run.testFiles.length === 0) return;
+      const res = applyTestRun(before, run);
+      await this.commitGhosts(repo, res.state, res.changes);
+    });
   }
 
   /** A completed `check_suite`: failed check runs stand in for Test_Runs (Requirement 8.6). */
