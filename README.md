@@ -196,7 +196,7 @@ Haunted Rooms dim by up to 85 %, turn green, and fill with fog, and their torche
 
 ### Work tools
 
-- **Familiars:** your Kiro agent in the world, summoned with **F** or from a Ghost, Gremlin, or Lich card. See [Kiro Familiars](#kiro-familiars).
+- **Familiars:** your Kiro agent in the world, summoned with **F** or from a Ghost, Gremlin, or Lich card. It goes for the enemy nearest you, you walk along behind it, and it waits if you fall behind. See [Kiro Familiars](#kiro-familiars).
 - **MCP server:** five tools Kiro can call from any session. See [MCP tools](#mcp-tools).
 - **Terminal Streams** (`rr stream -- <command>`): share a command's live output, read-only and with secrets redacted, with everyone in your Room. Your character gets a red LIVE tag, and others press **E** next to you to watch in an xterm panel.
 - **Diff View:** open a PR's changed files from the Lich card, or "Latest change" from a Ghost or Pillar card. Everyone in the Room sees the same diff, which always links to GitHub.
@@ -486,7 +486,7 @@ They stay silent until you run `pnpm rr login`. After that, if Kiro breaks a tes
 
 1. Install the [Kiro CLI](https://kiro.dev/cli/) and run `kiro-cli login`.
 2. Run `pnpm rr login`, then, in your repository, `pnpm rr familiar`. Kiro appears as your Familiar in that repo's Crypt.
-3. Press **F** in the Crypt (or **Summon Familiar** on a Ghost, Gremlin, or Merge Lich card). Kiro gets a prompt built from the target and starts working: reading shows as studying scrolls, edits as attacks, shell commands as spells.
+3. Press **F** in the Crypt (or **Summon Familiar** on a Ghost, Gremlin, or Merge Lich card). Without a card, Kiro takes the enemy nearest you (your own Room first), heads for its Room, and **you follow it automatically** ("Following Kiro"; any key, click, or drag stops that). If you fall behind, Kiro waits for you with a "This way!". There it gets a prompt built from the target and starts working: reading shows as studying scrolls, edits as attacks, shell commands as spells.
 4. When Kiro needs permission, the Familiar raises its hand. Press **Y** or **N** in the world, or answer in the terminal. No answer in 2 minutes means no.
 
 Custom agents: if Kiro offers the workspace's `ghost-hunter` or `lich-raider` agent (`.kiro/agents/`) as a session mode, as the CLI's V3 engine can, a summon onto a Ghost or a Merge Lich switches to it; otherwise the summon runs as usual. On the V2 engine, start one yourself: `pnpm rr familiar --agent "kiro-cli acp --agent ghost-hunter"`.

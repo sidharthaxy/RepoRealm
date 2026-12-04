@@ -150,7 +150,7 @@ export function WorldView() {
           s.set({ panel: { kind: "bounty" } });
           break;
         case "f":
-          game.act({ type: "summon" });
+          game.summonFamiliar();
           break;
         case "c":
           s.set({ panel: { kind: "card", personId: "you" } });

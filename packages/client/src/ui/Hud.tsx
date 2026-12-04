@@ -211,7 +211,7 @@ const ACTIONS: { key: string; icon: Parameters<typeof Icon>[0]["name"]; label: s
   { key: "T", icon: "waystone", label: "Guilds & people", run: () => useUi.getState().set({ panel: { kind: "map", tab: "people" } }) },
   { key: "B", icon: "bounty", label: "Bounty", run: () => useUi.getState().set({ panel: { kind: "bounty" } }) },
   { key: "Q", icon: "emote", label: "Emote", run: () => useUi.getState().set({ panel: { kind: "emotes" } }) },
-  { key: "F", icon: "familiar", label: "Familiar", run: () => game.act({ type: "summon" }), tone: "spirit" },
+  { key: "F", icon: "familiar", label: "Familiar", run: () => game.summonFamiliar(), tone: "spirit" },
   { key: "C", icon: "card", label: "Card", run: () => useUi.getState().set({ panel: { kind: "card", personId: "you" } }) },
   { key: "Meet", icon: "meet", label: "Meet: gather people", run: () => useUi.getState().set({ panel: { kind: "meet" } }), tone: "moss" },
   { key: "K", icon: "calendar", label: "Almanac", run: openAlmanac },

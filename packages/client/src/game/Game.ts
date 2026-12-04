@@ -40,6 +40,7 @@ import { addCard, removeCard } from "../ui/joinCards.ts";
 import { Input } from "./input.ts";
 import { describePrompt, type Interaction } from "./interact.ts";
 import { creatureLink, openInNewTab } from "./links.ts";
+import { followStep, startFollow, type FollowState } from "./followFamiliar.ts";
 import { newWander, stepWander, WANDER_KINDS, WANDER_STYLES, type Wander, type WanderStyle } from "../world/wander.ts";
 import { buildReplayState, type ReplayView } from "./replay.ts";
 import { checkLiveOffers, resetStreams, streamNotified } from "./stream.ts";
@@ -221,6 +222,29 @@ export class Game {
 
   act(a: ClientAction): void {
     this.source?.act(a);
+  }
+
+  /** Following your Familiar to where it was summoned; null when not. */
+  private followFam: FollowState | null = null;
+
+  /** Summon your Familiar (F, the HUD, a Ghost or Lich card), and walk along behind it. */
+  summonFamiliar(ghostId?: string): void {
+    this.act(ghostId ? { type: "summon", ghostId } : { type: "summon" });
+    this.followFam = this.replay ? null : startFollow(this.state.time);
+  }
+
+  /** Each frame while following: walk after Kiro until it is at work and you stand beside it. */
+  private updateFollow(): void {
+    const f = this.followFam;
+    if (!f) return;
+    const selfId = this.state.selfId;
+    let fam: Entity | undefined;
+    for (const e of this.state.entities.values()) if (e.kind === "familiar" && e.owner === selfId) fam = e;
+    const wasWalking = f.walked;
+    const step = followStep(f, this.state.time, this.me, fam?.kind === "familiar" ? fam : null);
+    if (!wasWalking && f.walked) ui().toast("Following Kiro. Move or click to stop.", "familiar");
+    if (step.kind === "end") this.followFam = null;
+    else if (step.kind === "walk") this.walkTo(step.x, step.y, false, this.state.layout.w * this.state.layout.h);
   }
 
   request<K extends Request["kind"]>(r: Extract<Request, { kind: K }>): Promise<ResponseOf[K] | null> {
@@ -546,6 +570,7 @@ export class Game {
     // The keys always win over a mouse walk.
     if (keyed) {
       if (me.path || this.walk.pending) this.cancelWalk();
+      this.followFam = null;
     } else if (me.path && me.path.length > 0) dir = this.steer(me.path);
     me.vx = easeVelocity(me.vx, dir.x * MOVE.speed, dt);
     me.vy = easeVelocity(me.vy, dir.y * MOVE.speed, dt);
@@ -922,6 +947,7 @@ export class Game {
 
   /** Stop a mouse walk: the route, the steering, and anything waiting to open on arrival. */
   private cancelWalk(): void {
+    this.followFam = null;
     this.me.path = undefined;
     const p = this.walk.pending;
     if (p?.kind === "inspect" && this.state.highlight === p.id) this.state.highlight = undefined;
@@ -1005,6 +1031,7 @@ export class Game {
    * once close enough to it, and let a finished walk's marker fade.
    */
   private updateMouseWalk(): void {
+    this.updateFollow();
     const w = this.walk;
     const t = this.state.time;
     const r = this.renderer;
@@ -1095,6 +1122,7 @@ export class Game {
   grabSelf(cx: number, cy: number): void {
     const r = this.renderer;
     if (!r || !this.ready || this.replay) return;
+    this.followFam = null;
     this.walk.pending = null;
     const w = r.screenToWorld(cx, cy);
     const t = this.state.time;
@@ -1151,6 +1179,7 @@ export class Game {
   clickWorld(cx: number, cy: number): void {
     const r = this.renderer;
     if (!r || !this.ready || this.replay) return;
+    this.followFam = null;
     const was = this.walk.pending;
     if (was?.kind === "inspect" && this.state.highlight === was.id) this.state.highlight = undefined;
     this.walk.pending = null;
