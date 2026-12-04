@@ -1,6 +1,6 @@
 # RepoRealm: Devpost write-up (draft, task 37)
 
-> Draft, updated 3 Dec 2026 for v2. The owner adds the app URL, the video, and screenshots. Placeholders: `[APP URL]` (guest link), `[VIDEO URL]`, and `[TO FILL: …]` for Kiro work that isn't done yet. Replace or delete every one before submitting.
+> Draft, updated 3 Dec 2026 for v2. The owner adds the app URL, the video, and screenshots. Placeholders: `https://repo-realm.vercel.app` (guest link), `[VIDEO URL]`, and `[TO FILL: …]` for Kiro work that isn't done yet. Replace or delete every one before submitting.
 
 ## Tagline
 
@@ -104,7 +104,7 @@ TypeScript, Node.js, Express, Socket.io, Prisma, PostgreSQL, Neon, Zod, pino, Oc
 
 ## Try it out
 
-- App (guest mode, no sign-up): `[APP URL]`
+- App (guest mode, no sign-up): `https://repo-realm.vercel.app`
 - Repository: https://github.com/sidharthaxy/RepoRealm
 - Video: `[VIDEO URL]`
 

@@ -8,7 +8,7 @@
 
 Your GitHub organization, turned into a haunted pixel-art world. Failing tests rise as Ghosts, a failing pull request summons the Merge Lich, and your Kiro agent works beside you as a Familiar. A **Kiroween 2026** hackathon entry in the **Frankenstein** category.
 
-**Live demo:** `[APP URL]` (guest link, no sign-up; filled in at deploy). Until then, [run it locally](#-run-it-locally) in two commands.
+**Live demo:** [https://repo-realm.vercel.app](https://repo-realm.vercel.app) (click **Enter as Guest**, no sign-up), or sign in with GitHub or Google. To run it yourself, see [run it locally](#-run-it-locally).
 
 ![The Haunted Tavern at night: candles lit, the hearth burning, people at the feast table, chat on the left](docs/screenshots/tavern-night.png)
 
