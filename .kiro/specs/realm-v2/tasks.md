@@ -210,6 +210,7 @@ Starts when development is done, and no later than 4 Dec, 2 PM IST. The env chec
 - [x] 5.14 `[Claude]` Render free plan: migrations run in the start command (no pre-deploy step on free); region Ohio, next to Neon [P0]
 - [x] 5.15 `[Claude]` App URL https://repo-realm.vercel.app (guest Demo Realm) in README and Devpost [P0]
 - [x] 5.16 `[Claude]` Owner's decision: self-hosted. The public link is the guest Demo Realm; the full version runs on a company's own infrastructure and is shown in the video; Hugging Face Space dropped [P0]
+- [x] 5.17 `[Claude]` Share a local run through one tunnel: the Vite dev server passes the Server's paths to localhost:8787 and accepts `*.devtunnels.ms` [P0]
 
 ## Notes
 
