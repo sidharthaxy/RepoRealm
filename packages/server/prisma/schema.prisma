@@ -13,10 +13,13 @@ datasource db {
   provider = "postgresql"
 }
 
-/// A person who signed in with GitHub. Only these profile fields are kept (Requirement 1.5).
+/// A person who signed in with GitHub or Google. Only these profile fields are kept (Requirements 1.5, 56.1).
 model Player {
   id        String   @id @default(cuid())
-  githubId  Int      @unique
+  /// Set for a GitHub account; null for a Google one, which GitHub grants nothing.
+  githubId  Int?     @unique
+  /// Google's account id (`sub`) for a Google sign-in (Requirement 56).
+  googleSub String?  @unique
   login     String
   name      String?
   avatarUrl String?

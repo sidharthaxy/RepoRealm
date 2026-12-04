@@ -33,6 +33,11 @@ const EnvSchema = z.object({
   GITHUB_FIXTURE: optional,
   /** Who the next fixture sign-in is (default mira; `nia` is outside the organization). */
   GITHUB_FIXTURE_LOGIN: optional,
+  /** Sign in with Google (Requirement 56): a Web OAuth client. Without both, the button is hidden. */
+  GOOGLE_CLIENT_ID: optional,
+  GOOGLE_CLIENT_SECRET: optional,
+  /** "1" for a pretend Google account in local tests. */
+  GOOGLE_FIXTURE: optional,
   /**
    * Proximity voice relay (Requirement 25.2): comma-separated `turn:`/`turns:` URLs and the
    * shared secret for time-limited TURN REST credentials. Without both, voice uses STUN only.
@@ -57,6 +62,9 @@ export type Env = Omit<z.infer<typeof EnvSchema>, "JWT_SECRET"> & {
   clientUrl: string;
   github: GitHubAppEnv | null;
   githubFixture: boolean;
+  /** Sign in with Google, when configured. */
+  google: { clientId: string; clientSecret: string } | null;
+  googleFixture: boolean;
   /** Verifies webhook signatures (the App's secret; fixture mode may set one alone). */
   webhookSecret: string | null;
 };
@@ -106,11 +114,13 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     : null;
   const githubFixture = env.GITHUB_FIXTURE === "1";
   if (githubFixture && env.NODE_ENV === "production") throw new Error("GITHUB_FIXTURE cannot be used in production.");
+  if (env.GOOGLE_FIXTURE === "1" && env.NODE_ENV === "production") throw new Error("GOOGLE_FIXTURE cannot be used in production.");
+  const google = env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } : null;
   // Sessions signed with a key anyone can read would let anyone sign in as anyone: a real key
   // is needed in production, with a GitHub App, or with a database that isn't on this machine.
   const why = env.NODE_ENV === "production" ? "in production" : github ? "when a GitHub App is configured" : env.DATABASE_URL && !isLocalDatabase(env.DATABASE_URL) ? "when DATABASE_URL isn't on this machine" : null;
   if (why && !env.JWT_SECRET) throw new Error(`JWT_SECRET must be set ${why} (at least 32 characters).`);
   // Local development and tests (fixture GitHub, local database) get a fixed, obviously non-secret key.
   const JWT_SECRET = env.JWT_SECRET ?? "dev-only-secret-do-not-use-in-production-0000";
-  return { ...env, JWT_SECRET, origins, clientUrl: origins[0] ?? "http://localhost:5173", github, githubFixture, webhookSecret: github?.webhookSecret ?? env.GITHUB_WEBHOOK_SECRET ?? null };
+  return { ...env, JWT_SECRET, origins, clientUrl: origins[0] ?? "http://localhost:5173", github, google, googleFixture: env.GOOGLE_FIXTURE === "1", githubFixture, webhookSecret: github?.webhookSecret ?? env.GITHUB_WEBHOOK_SECRET ?? null };
 }

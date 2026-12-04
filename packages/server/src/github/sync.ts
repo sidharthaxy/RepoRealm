@@ -53,7 +53,7 @@ export async function syncRealm(db: Db, gh: GitHubApi, installationId: number): 
 
   // Members.
   // Someone an admin removed from the Realm stays out until an admin lets them back in (Requirement 52.4).
-  const gone = new Set((await db.removedMember.findMany({ where: { realmId }, include: { player: { select: { githubId: true } } } })).map((r) => r.player.githubId));
+  const gone = new Set((await db.removedMember.findMany({ where: { realmId }, include: { player: { select: { githubId: true } } } })).flatMap((r) => (r.player.githubId === null ? [] : [r.player.githubId])));
   const members = (await gh.members(installationId, account)).filter((u) => !gone.has(u.id));
   const playerIds = new Map<number, string>();
   for (const u of members) playerIds.set(u.id, await upsertPlayer(db, u));

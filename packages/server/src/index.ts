@@ -1,3 +1,4 @@
+import { FixtureGoogle, RealGoogle } from "./auth/google.ts";
 import { existsSync } from "node:fs";
 import { createServer } from "node:http";
 import { pino } from "pino";
@@ -22,8 +23,9 @@ const db = env.DATABASE_URL ? createDb(env.DATABASE_URL) : null;
 const gh: GitHubApi | null = env.github ? new AppGitHub(env.github, env.MIRROR_DIR) : env.githubFixture ? new FixtureGitHub(undefined, env.SERVER_URL) : null;
 if (gh instanceof FixtureGitHub && env.GITHUB_FIXTURE_LOGIN) gh.defaultLogin = env.GITHUB_FIXTURE_LOGIN;
 // Debug actions (teleport, jump to an Area) exist for development and tests only.
+const google = env.google ? new RealGoogle(env.google) : env.googleFixture ? new FixtureGoogle(env.SERVER_URL) : null;
 const realms = new Realms({ db, gh, log, allowDebug: env.NODE_ENV !== "production" });
-const app = createApp({ env, tokens, realms, log, db, gh, device: new DeviceFlow(), loginCodes: new LoginCodes() });
+const app = createApp({ env, tokens, realms, log, db, gh, google, device: new DeviceFlow(), loginCodes: new LoginCodes() });
 const http = createServer(app);
 const io = attachRealtime(http, { env, tokens, realms, db, log });
 

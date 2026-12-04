@@ -1,3 +1,4 @@
+import type { GoogleApi } from "../auth/google.ts";
 import cors from "cors";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { rateLimit } from "express-rate-limit";
@@ -34,6 +35,8 @@ export interface AppDeps {
   /** GitHub Realms need both; without them the Server runs the Demo_Realm only. */
   db?: Db | null;
   gh?: GitHubApi | null;
+  /** Sign in with Google (Requirement 56), when configured. */
+  google?: GoogleApi | null;
   device: DeviceFlow;
   loginCodes: LoginCodes;
 }
@@ -64,7 +67,7 @@ export function createApp(deps: AppDeps) {
     res.json({ token, name: claims.name, guild: claims.guildId });
   });
 
-  if (db && gh) app.use(authRoutes({ env, tokens, db, gh, realms, device: deps.device, loginCodes: deps.loginCodes, log }));
+  if (db && gh) app.use(authRoutes({ env, tokens, db, gh, google: deps.google, realms, device: deps.device, loginCodes: deps.loginCodes, log }));
   if (db && gh) app.use(calendarRoutes({ tokens, db, realms, log }));
   if (db && gh) app.use(companyRoutes({ tokens, db, realms, log }));
   if (db && gh) app.use(guildRoutes({ tokens, realms, log }));

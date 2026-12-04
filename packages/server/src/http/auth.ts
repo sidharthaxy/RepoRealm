@@ -8,7 +8,9 @@ import { createRepoToken, listRepoTokens, revokeRepoToken, verifyRepoToken } fro
 import type { TokenService } from "../auth/tokens.ts";
 import type { Db } from "../db.ts";
 import type { Env } from "../env.ts";
+import type { GoogleApi } from "../auth/google.ts";
 import type { GitHubApi } from "../github/api.ts";
+import { GOOGLE_LOGIN_PREFIX, isGoogleLogin } from "../realms/world.ts";
 import { realmIdFor, upsertPlayer } from "../github/sync.ts";
 import type { Realms } from "../realms/Realms.ts";
 import { bearer, cookie, handleError, parseBody, requireSession, sendError, type SessionRequest } from "./util.ts";
@@ -28,6 +30,8 @@ export interface AuthDeps {
   tokens: TokenService;
   db: Db;
   gh: GitHubApi;
+  /** Sign in with Google (Requirement 56), when configured. */
+  google?: GoogleApi | null;
   realms: Realms;
   device: DeviceFlow;
   loginCodes: LoginCodes;
@@ -37,6 +41,7 @@ export interface AuthDeps {
 /** GitHub sign-in, sessions, `GET /api/me`, the device flow for `rr login`, and Repo_Token management. */
 export function authRoutes(deps: AuthDeps): Router {
   const { env, tokens, db, gh, realms, device, loginCodes, log } = deps;
+  const google = deps.google ?? null;
   const r = express.Router();
   const callbackUrl = `${env.SERVER_URL.replace(/\/$/, "")}/auth/github/callback`;
   const authLimit = rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: "draft-8", legacyHeaders: false });
@@ -82,6 +87,46 @@ export function authRoutes(deps: AuthDeps): Router {
     }
   });
 
+  /* ---------------- Google sign-in (Requirement 56) ---------------- */
+
+  const googleCallback = `${env.SERVER_URL.replace(/\/$/, "")}/auth/google/callback`;
+  const GOOGLE_NONCE = "rr_google";
+
+  /** Which sign-ins this Server offers, for the title screen. */
+  r.get("/auth/providers", (_req, res) => {
+    res.json({ github: true, google: !!google });
+  });
+
+  r.get("/auth/google/login", authLimit, async (_req, res) => {
+    if (!google) return res.redirect(302, back({ login_error: "not_configured" }));
+    const nonce = randomBytes(18).toString("base64url");
+    const state = await tokens.issueState(nonce);
+    res.cookie(GOOGLE_NONCE, nonce, { httpOnly: true, sameSite: "lax", secure: env.NODE_ENV === "production", maxAge: 10 * 60_000, path: "/auth/google" });
+    res.redirect(302, google.authorizeUrl(state, googleCallback));
+  });
+
+  r.get("/auth/google/callback", authLimit, async (req, res) => {
+    const code = typeof req.query.code === "string" ? req.query.code : "";
+    const state = typeof req.query.state === "string" ? req.query.state : "";
+    const nonce = cookie(req, GOOGLE_NONCE) ?? "";
+    res.clearCookie(GOOGLE_NONCE, { path: "/auth/google" });
+    if (!google || !code || !(await tokens.verifyState(state, nonce))) return res.redirect(302, back({ login_error: "state" }));
+    try {
+      const u = await google.exchangeCode(code, googleCallback);
+      // A Google account joins Realms only by invite, and is never a GitHub account (Requirement 56.2).
+      const p = await db.player.upsert({
+        where: { googleSub: u.sub },
+        create: { googleSub: u.sub, login: `${GOOGLE_LOGIN_PREFIX}${u.sub}`, name: u.name, avatarUrl: u.picture },
+        update: { name: u.name, avatarUrl: u.picture },
+      });
+      const token = await tokens.issueSession({ id: p.id, login: p.login, name: p.name || u.name });
+      res.redirect(302, back({ login: loginCodes.issue(token) }));
+    } catch (err) {
+      log.warn({ err }, "Google sign-in failed");
+      res.redirect(302, back({ login_error: "google" }));
+    }
+  });
+
   /** The browser trades the one-time code from the redirect for its session token. */
   r.post("/auth/session", authLimit, (req, res) => {
     const body = parseBody(LoginCodeSchema, req, res);
@@ -103,7 +148,7 @@ export function authRoutes(deps: AuthDeps): Router {
         realmsOut.push({ id: m.realm.id, name: m.realm.name, login: m.realm.login, kind: m.realm.kind, guilds: guilds.map((g) => ({ id: g.guild.slug, name: g.guild.name, guildmaster: g.role === "maintainer" })) });
       }
       res.json({
-        player: { id: player.id, login: player.login, name: player.name ?? player.login, avatarUrl: player.avatarUrl },
+        player: { id: player.id, login: isGoogleLogin(player.login) ? "" : player.login, name: player.name ?? player.login, avatarUrl: player.avatarUrl, via: isGoogleLogin(player.login) ? "google" : "github" },
         realms: realmsOut.sort((a, b) => a.name.localeCompare(b.name)),
         installUrl: gh.installUrl(),
       });

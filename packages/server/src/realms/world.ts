@@ -63,7 +63,8 @@ const ACCESS_TTL_MS = 10 * 60_000;
 
 /** Ask GitHub for a Player's permission on a repository and cache the answer. */
 export async function readPermission(db: Db, gh: GitHubApi, installationId: number | null, r: GhRepo, player: { id: string; login: string }, now = Date.now()): Promise<GhPermission> {
-  const level = installationId ? await gh.permission(installationId, { id: r.id, name: r.name, fullName: r.fullName, defaultBranch: r.defaultBranch, private: r.private }, player.login) : "none";
+  // A Google account has no GitHub login: GitHub grants it nothing, and its name is never asked about (Requirement 56.2).
+  const level = isGoogleLogin(player.login) ? "none" : installationId ? await gh.permission(installationId, { id: r.id, name: r.name, fullName: r.fullName, defaultBranch: r.defaultBranch, private: r.private }, player.login) : "none";
   const at = new Date(now);
   await db.repoAccess.upsert({ where: { playerId_repoId: { playerId: player.id, repoId: r.id } }, create: { playerId: player.id, repoId: r.id, level, checkedAt: at }, update: { level, checkedAt: at } });
   return level;
@@ -96,6 +97,10 @@ export async function playerAccess(db: Db, gh: GitHubApi, realmId: string, playe
   const mine = projectsOf(roles, memberships.map((m) => companyGuild(m.guild)));
   return { guilds: memberships.map((m) => m.guild.slug), guildmasterOf: [...roles.leadOf], admin: roles.admin, readable: readableIn(readable, (r) => project.get(r), mine, roles.admin).sort() };
 }
+
+/** Logins of Google players: the colon can't be in a GitHub username, so one never names a GitHub account. */
+export const GOOGLE_LOGIN_PREFIX = "google:";
+export const isGoogleLogin = (login: string): boolean => login.startsWith(GOOGLE_LOGIN_PREFIX);
 
 export const companyGuild = (g: { slug: string; source: string; projectId: string | null }): CompanyGuild => ({ id: g.slug, source: g.source === "realm" ? "realm" : "github", projectId: g.projectId });
 

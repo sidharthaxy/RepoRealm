@@ -24,7 +24,7 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked · ✂️
 
 ## Now
 
-- **Next `[Claude]` task:** 4.16 Google sign-in on the Server
+- **Next `[Claude]` task:** 4.17 Google button on the title screen
 - **Working on:** —
 - **Owner's decisions, 3 Dec 23:30:** Claude Code builds everything, including the `[Kiro]` tasks; the teammate brings the keys and tests on their laptop; Phase 4b (company, projects, teams) is approved.
 - **Blocked by:** nothing to build. The teammate needs the pushed branch and follows `docs/testing-guide.md`; Claude Code fixes what they report.
@@ -219,3 +219,4 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 4 Dec, 01:55 | 4.13 | Requirements 54–56 (surroundings, creatures in their Crypt, Google sign-in) and Phase 4c tasks | (this commit) |
 | 4 Dec, 10:42 | 4.14 | Themed ground around every Area (grass, cobbles, lava rubble, earth), its own soft light; lights masked to the rooms; lava breath by Spookiness; snapshot and seam tests; checked offline | (this commit) |
 | 4 Dec, 10:44 | 4.15 | Horsemen, Mummies, Banshee only in their own Crypt's Lobby with signs; a Hall's Portal says what waits inside as you come near; Bestiary says where; checked offline | (this commit) |
+| 4 Dec, 10:46 | 4.16 | Google sign-in on the Server: code flow with openid email profile, ID token issuer/audience/expiry checked, pretend Google (GOOGLE_FIXTURE=1), Players without GitHub never asked about on GitHub; migration v2_google (not run) | (this commit) |

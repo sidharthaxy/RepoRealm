@@ -179,7 +179,7 @@ describe.skipIf(!DB_URL)("Layer 2: GitHub Realms, Ghosts, and the CLI path (data
     ]);
     // The user-to-server token is never stored (Requirement 1.5): only these profile fields exist.
     const p = await db.player.findFirstOrThrow({ where: { login: "mira" } });
-    expect(Object.keys(p).sort()).toEqual(["avatarUrl", "className", "createdAt", "githubId", "id", "login", "name", "settings"]);
+    expect(Object.keys(p).sort()).toEqual(["avatarUrl", "className", "createdAt", "githubId", "googleSub", "id", "login", "name", "settings"]);
     // Guests can't open a GitHub Realm.
     const guest = ((await (await fetch(`${base}/auth/guest`, { method: "POST" })).json()) as { token: string }).token;
     const g = new Client(guest);
