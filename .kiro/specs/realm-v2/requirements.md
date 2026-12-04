@@ -420,3 +420,23 @@ people who aren't developers can join without an invite link, and nobody else ca
    doorway, in the pixel font at a legible size, at most two lines, with "…" when longer.
 2. Boards SHALL stay where they are (no bobbing) and SHALL not overlap one another in any built-in layout.
 3. Labels of people, Keepers, and creatures stay as they are and appear only when near.
+
+### Requirement 60: Company mode
+
+**User Story:** As a company admin, I want to connect GitHub once and decide in RepoRealm which repositories each project
+has and who is in it, without mirroring every GitHub team and permission.
+
+#### Acceptance Criteria
+
+1. A Realm SHALL be in company mode by default (`ACCESS_MODE=company`; `github` keeps the v1 behaviour of Requirements 2
+   and 53). In company mode the company's read-only GitHub App reads the repositories it was given; only the GitHub
+   organization's owners (the account owner for a personal account) come from GitHub, as the first admins; GitHub teams
+   are not mirrored, and everyone else joins through the Portal (allowed sign-ins, invites).
+2. An admin, or a Project's manager, SHALL put any repository the App reads into the Project, without a GitHub
+   permission of their own; moving one out of another Project needs a say there too.
+3. A Crypt SHALL open to the members of its Project's teams, its managers, and admins, and to nobody else; a repository
+   in no Project opens to nobody. No one's own GitHub access is asked (Property 23). This replaces the two keys of
+   Requirement 53.1 in company mode: a Google account in a Project sees that Project's code.
+4. Keepers, MCP, the Familiar, and `rr` SHALL follow the same rule. GitHub stays read-only.
+5. The Portal SHALL say which repositories are in no Project yet, and the title screen SHALL tell someone with no Realm
+   to ask for an invite.

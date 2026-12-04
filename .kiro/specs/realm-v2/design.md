@@ -187,6 +187,21 @@ read in RepoRealm are a subset of those GitHub lets them read; adding any role, 
 never adds one; and only people allowed by the role rules can make each change.
 **Validates: Requirements 51.3, 51.4, 52.3, 53.1, 53.2**
 
+### Property 23: Company mode
+For any Projects, roles, and Guild memberships in a company-mode Realm: a Player reads exactly the
+repositories of the Projects they manage or have a team in (every placed one as an admin), never one
+in no Project; and only an admin or the Project's manager places a repository.
+**Validates: Requirements 60.2, 60.3**
+
+## Company mode (Req 60)
+
+- `Realm.accessMode` ("company" for new Realms from `ACCESS_MODE`, "github" for v1 Realms and the v1 tests).
+- Sync: repositories as before; members are only the owners (admins); no GitHub-team Guilds.
+- `readPermission` answers "read" without asking GitHub; `playerAccess` narrows with `readableInCompany`
+  instead of `readableIn`; `inProjectOf` refuses a repository in no Project.
+- `applyCompany` places repositories with `canPlaceRepo` when `CompanyState.mode` is "company", and the
+  company view offers managers every repository.
+
 ## Company, projects, and teams (Req 51–53)
 
 - **Two keys.** `readableIn(githubReadable, projectOfRepo, projectsOf, admin)` in `shared/src/access.ts`
