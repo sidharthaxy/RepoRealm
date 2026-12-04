@@ -7,28 +7,58 @@ their agent in the world (step 6).
 | Piece | Where | Cost |
 |---|---|---|
 | Website (the game in the browser) | Vercel | free |
-| Game server (live world, sign-in, webhooks) | Render | free plan |
+| Game server (live world, sign-in, webhooks) | a Hugging Face Space (Docker), or Render | free, no card (Render may ask for one) |
 | Database | Neon | free |
 | Reading your repositories | a read-only GitHub App you create from the server's setup page | free |
 
 Vercel can't run the game server itself: the world needs connections that stay open, which Vercel's
-functions don't keep. That's why the server is on Render.
+functions don't keep. That's why the server runs on its own: on a Hugging Face Space (step 2a, free,
+no card) or on Render (step 2).
 
 ## 1. Database (Neon), 5 minutes
 
 Create a Neon project. Copy two connection strings: the **pooled** one (`DATABASE_URL`) and the
 **direct** one (`DIRECT_URL`).
 
+## 2a. Game server on a Hugging Face Space (free, no card), 10 minutes
+
+The two files are in `deploy/huggingface/`. The Space downloads this (public) repository from GitHub
+and builds it on Hugging Face's machines; nothing is installed on your computer.
+
+1. huggingface.co → **New Space** → name `reporealm-server` · SDK **Docker** · template **Blank** ·
+   hardware **CPU basic (free)** · visibility **Public** (GitHub's webhooks and the website must reach it).
+2. **Files** → **+ Add file → Create a new file**: `Dockerfile`, paste `deploy/huggingface/Dockerfile`,
+   commit. Then open `README.md` in the Space, replace it with `deploy/huggingface/README.md`, commit.
+3. **Settings → Variables and secrets** → **New secret** for each (same names as in step 2 below):
+   `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET` (run `openssl rand -hex 32`), `SERVER_URL` =
+   `https://<user>-reporealm-server.hf.space` (the address under **⋮ → Embed this Space → Direct URL**),
+   `CLIENT_ORIGIN` = your Vercel address, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`.
+4. The Space builds (5–10 minutes; **Logs** shows it) and starts. Open `SERVER_URL/healthz`: it says ok.
+   Changing a secret restarts the Space. New code on GitHub `main`: **Settings → Factory rebuild**.
+5. Free Spaces sleep after about two days without visitors; the first visit wakes them.
+
+Then continue with step 3. In step 4, paste the six GitHub values as six **secrets** in the Space
+(the private key as one line with `\n`, exactly as shown).
+
 ## 2. Game server (Render), 10 minutes
 
-1. Render → **New** → **Blueprint** → pick this GitHub repository. It reads `render.yaml`.
-2. Fill in when asked:
-   - `DATABASE_URL`, `DIRECT_URL`: from Neon.
-   - `CLIENT_ORIGIN`: your Vercel address (step 3), e.g. `https://reporealm.vercel.app`. You can come back and set it.
-   - `SERVER_URL`: this service's own address, e.g. `https://reporealm-server.onrender.com`.
+Use **New → Web Service** (free, no card). (A Blueprint from `render.yaml` sets the same things but
+Render asks for a card for Blueprints.)
+
+1. Render → **New** → **Web Service** → this GitHub repository, branch `main`.
+2. Settings:
+   - **Name** `reporealm-server` · **Region** the one nearest your Neon database (Ohio for us-east-2) · **Language** Node · **Root Directory** empty · **Instance type** Free
+   - **Build Command** `corepack enable && pnpm install --frozen-lockfile --filter @reporealm/server... && pnpm --filter @reporealm/server db:generate`
+   - **Start Command** `pnpm --filter @reporealm/server db:deploy && pnpm --filter @reporealm/server start` (creates or updates the database tables, then starts)
+3. **Environment Variables:**
+   - `NODE_VERSION` `24` · `NODE_ENV` `production` · `COREPACK_ENABLE_DOWNLOAD_PROMPT` `0` · `LOG_LEVEL` `info`
+   - `JWT_SECRET`: click **Generate** (or any random 64 characters).
+   - `DATABASE_URL` (Neon, pooled), `DIRECT_URL` (Neon, direct).
+   - `SERVER_URL`: this service's address, e.g. `https://reporealm-server.onrender.com`.
+   - `CLIENT_ORIGIN`: your Vercel address (step 3); set a placeholder and come back.
    - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`: your Google OAuth client (optional; Sign in with Google).
-   - Leave the `GITHUB_APP_*` values empty: step 4 makes them.
-3. Deploy. The database tables are created on the first deploy. Open `SERVER_URL/healthz`: it says ok.
+   - Leave the `GITHUB_APP_*` values out: step 4 makes them.
+4. **Advanced → Health Check Path** `/healthz`. Create the service. Open `SERVER_URL/healthz`: it says ok.
 
 ## 3. Website (Vercel), 5 minutes
 

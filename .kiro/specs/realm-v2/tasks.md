@@ -208,6 +208,7 @@ Starts when development is done, and no later than 4 Dec, 2 PM IST. The env chec
 - [x] 5.12 `[Claude]` Stop tracking the local-only `.claude/` folder; keep its local ignored copy [P0]
 - [x] 5.13 `[Claude]` The GitHub App from `/setup` is public, so any company connects its own organization from the Portal (general-purpose demo) [P0]
 - [x] 5.14 `[Claude]` Render free plan: migrations run in the start command (no pre-deploy step on free); region Ohio, next to Neon [P0]
+- [x] 5.15 `[Claude]` Server on a Hugging Face Docker Space (free, no card): `deploy/huggingface/`, deploy guide step 2a; app URL https://repo-realm.vercel.app in README and Devpost [P0]
 
 ## Notes
 
