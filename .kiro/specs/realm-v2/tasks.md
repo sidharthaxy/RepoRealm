@@ -152,7 +152,7 @@ Owner's decisions, 4 Dec, 1:50 AM IST: visuals first, then sign-in; Google only,
   - _Requirements: 55.1–55.3_
 - [x] 4.16 `[Claude]` Google sign-in on the Server (code flow, fixture), Player without GitHub [P1]
   - _Requirements: 56.1–56.4_
-- [ ] 4.17 `[Claude]` Google button on the title screen; README, testing guide [P1]
+- [x] 4.17 `[Claude]` Google button on the title screen; README, testing guide [P1]
   - _Requirements: 56.1, 56.3_
 
 ### Phase 5: Keys and launch [P0]

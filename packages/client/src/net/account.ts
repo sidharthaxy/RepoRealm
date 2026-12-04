@@ -16,7 +16,8 @@ export interface MeRealm {
 }
 
 export interface Me {
-  player: { id: string; login: string; name: string; avatarUrl: string | null };
+  /** `login` is empty for a Google account; `via` says how they signed in (older Servers leave it out). */
+  player: { id: string; login: string; name: string; avatarUrl: string | null; via?: "github" | "google" };
   realms: MeRealm[];
   installUrl: string;
 }
@@ -33,9 +34,15 @@ export function signOut(): void {
   localStorage.removeItem(SESSION_KEY);
 }
 
-export function signInUrl(): string | null {
+export function signInUrl(via: "github" | "google" = "github"): string | null {
   const url = serverUrl();
-  return url ? `${url}/auth/github/login` : null;
+  return url ? `${url}/auth/${via}/login` : null;
+}
+
+/** Which sign-ins the Server offers (Requirement 56.3): Google only when it is set up. */
+export async function signInOptions(): Promise<{ github: boolean; google: boolean }> {
+  const r = await api<{ github: boolean; google: boolean }>("GET", "/auth/providers");
+  return r.ok ? { github: !!r.data.github, google: !!r.data.google } : { github: true, google: false };
 }
 
 async function api<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<{ ok: true; data: T } | { ok: false; status: number; message: string }> {
@@ -101,5 +108,6 @@ export async function deviceDeny(userCode: string) {
 export const LOGIN_ERRORS: Record<string, string> = {
   state: "Sign-in took too long or came from another tab. Try again.",
   github: "GitHub didn't complete the sign-in. Try again.",
+  google: "Google didn't complete the sign-in. Try again.",
   not_configured: "This RepoRealm server isn't connected to a GitHub App yet. Guest mode still works.",
 };

@@ -17,14 +17,14 @@
 | 3 | Creatures, wisps, glowing portals, Spookiness, Bestiary, keepers' props | P1 | ✅ Built (3.2 is in the Kiro queue) | 4 Dec, 11 AM |
 | 4 | Town Crier, `post_notice`, Crew job | P1 | ✅ Built: 4.1, 4.3 (4.2, 4.4 are in the Kiro queue) | 4 Dec, 2 PM |
 | 4b | Company, projects, teams (Req 51–53) | P1 | ✅ Built and unit tested; database parts wait for the teammate | 4 Dec, 11 AM |
-| 4c | Themed surroundings, creatures in their Crypt, Google sign-in (Req 54–56) | P1 | 🟨 In progress | 4 Dec, 1 PM |
+| 4c | Themed surroundings, creatures in their Crypt, Google sign-in (Req 54–56) | P1 | ✅ Built; Google sign-in needs a real client to test | 4 Dec, 1 PM |
 | 5 | Keys, live checks, push, deploy, recording, write-up, video, submit | P0 | 🟨 Docs first (5.7, 5.8); the rest waits for keys | 4 Dec, 10 PM |
 
 Legend: ⬜ not started · 🟨 in progress · ✅ done · ⛔ blocked · ✂️ cut
 
 ## Now
 
-- **Next `[Claude]` task:** 4.17 Google button on the title screen
+- **Next `[Claude]` task:** none to build: fix what the teammate reports (5.2)
 - **Working on:** —
 - **Owner's decisions, 3 Dec 23:30:** Claude Code builds everything, including the `[Kiro]` tasks; the teammate brings the keys and tests on their laptop; Phase 4b (company, projects, teams) is approved.
 - **Blocked by:** nothing to build. The teammate needs the pushed branch and follows `docs/testing-guide.md`; Claude Code fixes what they report.
@@ -89,7 +89,8 @@ Put values straight into files and dashboards, never into chat.
 | `SERVER_URL` (repository variable) | RepoRealm repo settings | Render URL (turns on keep-alive) |
 | `RR_SERVER_URL`, `RR_TOKEN` | Secrets in the test-org repos | Render URL; `rr login` |
 | Kiro login | the teammate's laptop | `kiro-cli login` |
-| Not needed | — | `TURN_URLS`, `TURN_SECRET`, `VITE_GOOGLE_CLIENT_ID`, `KIRO_API_KEY` |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | `.env`, Render | Google Cloud OAuth client (Web), redirect `<SERVER_URL>/auth/google/callback`; optional |
+| Not needed | — | `TURN_URLS`, `TURN_SECRET`, `VITE_GOOGLE_CLIENT_ID` (the same client ID would also turn on the Almanac's Google Calendar), `KIRO_API_KEY` |
 
 ## Kiro credit plan (500 credits on the teammate's account, model Auto)
 
@@ -158,7 +159,7 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 - **GitHub App event:** a dev App made before Phase 3 must add the `pull_request_review` event by hand (the manifest has it now). Horsemen leave on reviews only with it.
 - **Red main with several CI apps:** the Banshee follows the latest finished suite on the default branch, so one app's later success hides another's failure (Req 43.3 as written).
 - **The agents, Power, hooks, and Crew prompt are built from the Kiro docs only**, like 2.9. Whether Kiro V3 lists custom agents as session modes is not documented; check it in the live run (5.6).
-- **Four migrations** (`v2_keepers`, `v2_creatures`, `v2_crier`, `v2_company`) have not run on a database yet; they and the 100 skipped database tests run on the teammate's laptop or in CI on a pull request (5.2). Expect some database tests to need fixing.
+- **Five migrations** (`v2_keepers`, `v2_creatures`, `v2_crier`, `v2_company`, `v2_google`) have not run on a database yet; they and the 100 skipped database tests run on the teammate's laptop or in CI on a pull request (5.2). Expect some database tests to need fixing.
 
 - **Keys at the end** compress Phase 5: push, deploy, live checks, recording, and video all fall on 4 Dec. Start Phase 5 by 2 PM IST even if Phase 3 or 4 is unfinished (cut line in `tasks.md`).
 - **Testing happens only on the teammate's laptop.** The database, real GitHub, and Kiro have not been seen working with v2. If the laptop isn't available by 4 Dec, 2 PM IST, open a pull request so CI at least runs the database tests. Never describe a fake-agent run as a live Kiro run in the video or write-up.
@@ -220,3 +221,4 @@ and caches kept in `node_modules/.cache` (git-ignored). Before running `pnpm` in
 | 4 Dec, 10:42 | 4.14 | Themed ground around every Area (grass, cobbles, lava rubble, earth), its own soft light; lights masked to the rooms; lava breath by Spookiness; snapshot and seam tests; checked offline | (this commit) |
 | 4 Dec, 10:44 | 4.15 | Horsemen, Mummies, Banshee only in their own Crypt's Lobby with signs; a Hall's Portal says what waits inside as you come near; Bestiary says where; checked offline | (this commit) |
 | 4 Dec, 10:46 | 4.16 | Google sign-in on the Server: code flow with openid email profile, ID token issuer/audience/expiry checked, pretend Google (GOOGLE_FIXTURE=1), Players without GitHub never asked about on GitHub; migration v2_google (not run) | (this commit) |
+| 4 Dec, 10:48 | 4.17 | Sign in with Google on the title screen when the Server offers it, Google wording for invites; README, Devpost, testing guide, render.yaml, env checklist | (this commit) |

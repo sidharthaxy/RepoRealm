@@ -134,7 +134,7 @@ The **Demo guide** panel plays these moments in the guest Demo Realm, one button
 
 ### The world
 
-The world follows your own clock. Windows show the sky outside (moon and snow at night, then dawn, day, and dusk), and the Haunted Forest brightens by day. Wherever daylight reaches, the hearth, candles, lanterns, and jack-o'-lanterns go out while the sun is up and light one by one at dusk. Crypts are underground with no windows, so their torches burn at every hour unless a Room is haunted. Click the clock under the counters to pick **Fast cycle** (a whole day every 4 minutes) or a fixed hour.
+Every place sits in ground that fits it: grass around the Forest, cobbles and puddles around the Tavern and Halls, rubble with glowing lava cracks around a Crypt. The world follows your own clock. Windows show the sky outside (moon and snow at night, then dawn, day, and dusk), and the Haunted Forest brightens by day. Wherever daylight reaches, the hearth, candles, lanterns, and jack-o'-lanterns go out while the sun is up and light one by one at dusk. Crypts are underground with no windows, so their torches burn at every hour unless a Room is haunted. Click the clock under the counters to pick **Fast cycle** (a whole day every 4 minutes) or a fixed hour.
 
 <table>
   <tr>
@@ -162,7 +162,7 @@ The world follows your own clock. Windows show the sky outside (moon and snow at
 | **Mummy** | An open Dependabot or Renovate pull request | It merges or closes |
 | **Banshee** (green fog, tense music) | The latest check suite on the default branch failed | A later one succeeds |
 
-The last three are warnings, not fights: **E** opens the pull request on GitHub, nobody gets XP, and each Player only sees them for repositories they can read. At most one Horseman rides in a Hall and three creatures stand in a Room; the Realm Map counts them all. The crypt's Keeper hears about a new Horseman or Banshee when online. The map's **Bestiary** tab says what everything means.
+The last three are warnings, not fights: they stand in their own Crypt's Lobby with a sign naming the pull request (or "main is red"), **E** opens the pull request on GitHub, nobody gets XP, and each Player only sees them for repositories they can read. In the Guild Hall, walk up to a Portal to see what waits inside. At most one Horseman rides in a Hall and three creatures stand in a Room; the Realm Map counts them all. The crypt's Keeper hears about a new Horseman or Banshee when online. The map's **Bestiary** tab says what everything means.
 
 Haunted Rooms dim by up to 85 %, turn green, and fill with fog, and their torches go out. XP comes only from finished work: a claimed Ghost banished (25), Lich damage (15 per point, to the commit author), a Gremlin's issue closed (40), and opening a loot chest (5).
 
@@ -179,6 +179,7 @@ Haunted Rooms dim by up to 85 %, turn green, and fill with fog, and their torche
 - **Sealed Chamber:** focus mode from Settings. No encounters, cards, or flares reach you. The Almanac can seal you automatically during "Focus time" events.
 - **Keepers:** every Crypt has at most one **Keeper**, the person to ask about it, shown on its Portal's signpost, the Lobby's plaque, and the Realm Map. The default is the first `*` user in CODEOWNERS who is in the Realm and can read the repo, else a team maintainer; a Guildmaster or an organization owner can change it. **Ask the Keeper** sends a Join Card. A Portal you can't read says only "Private repository" and whom to ask. A Keeper gets no extra access.
 - **Company and projects** (Realm Map, **Company** tab): a company admin creates **projects** and chooses their **managers**; a manager founds **teams**, adds repositories they maintain on GitHub, and invites people with a **Raven**, a single-use link that works for any GitHub account. GitHub teams still sync on their own. **Two keys:** roles here organize people and can take access away, but a Crypt always needs read access on GitHub too (Property 22). Removing someone is private and immediate. In the Demo Realm every Guest gets their own copy to try.
+- **Sign in with Google** for people who don't use GitHub (designers, PMs, QA): they join with an invite and get the Tavern, Halls, chat, Meets, and the Almanac. They never read code, because GitHub grants a Google account nothing. No passwords are stored.
 - **Foyers and Alliances:** visit another Guild's Foyer from the Realm Map (**Tab**, or **T** for Guilds and people). Guildmasters set it to open, knock, or hidden. Guilds that share a repo are allies, and Guildmasters can also form a manual Alliance with a **War Room**: a lantern-lit map room with a war table and a Bounty Board of issues carrying the Alliance's label.
 - **Proximity voice** (**V**, signed-in Players): WebRTC to the nearest people in the same Room or at the same Table (at most 6 peers, 10-tile radius), with volume that falls off with distance. Nothing about voice is stored.
 
@@ -407,6 +408,7 @@ The example `.env` sets `GITHUB_FIXTURE=1`, so **Sign in with GitHub** signs you
 |---|---|
 | **Real GitHub** | Remove `GITHUB_FIXTURE=1`, run `pnpm --filter @reporealm/server setup:github-app [--org <org>]` (it creates a read-only App from a manifest and writes its keys to `.env`), install the App on an organization, then run `pnpm --filter @reporealm/server webhooks` to forward webhooks from smee.io. |
 | **Google Calendar in the Almanac** | Create a Google OAuth client (Web) with the Calendar API enabled and `http://localhost:5173` as an authorised origin, then set `VITE_GOOGLE_CLIENT_ID` in `packages/client/.env.local` (see `packages/client/.env.example`). Without it, the Almanac shows the demo calendar. |
+| **Sign in with Google** | Create a Google OAuth client (Web) with `<SERVER_URL>/auth/google/callback` as a redirect URI and set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `packages/server/.env`. Or set `GOOGLE_FIXTURE=1` to sign in as a pretend Google account, Rosa Vale. |
 | **Voice across networks** | Public STUN works on most home networks. For a TURN relay, set `TURN_URLS` and `TURN_SECRET` in `packages/server/.env`. |
 
 ---

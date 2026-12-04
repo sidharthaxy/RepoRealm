@@ -35,11 +35,12 @@ Open http://localhost:5173/?guest=1 and play the ten **Demo guide** steps in ord
 - [ ] **Company** tab: create a project, make a manager, found a team, send a Raven, remove someone, archive and reopen.
 - [ ] Settings → **Spookiness** Low, Normal, Max: fog, bats, and flicker change.
 - [ ] **Town Crier** in the Tavern, and the **Bestiary** tab.
+- [ ] Around each place there's ground, not black: grass, cobbles, lava rubble. In a Crypt's Lobby, creatures carry signs; in the Hall, walking up to a Portal says what waits inside.
 - [ ] It stays smooth, and the browser console has no errors.
 
 ## 2. Database tests (30 minutes) — most important
 
-These 100 tests and four migrations have **never run**. Expect some to fail; that is what we need to know.
+These 100 tests and five migrations have **never run**. Expect some to fail; that is what we need to know.
 
 1. Make a free project at [neon.tech](https://neon.tech) with branches `dev` and `test`.
 2. Copy the **direct** URL of branch `test` (not the `-pooler` one). The tests empty every table in it, so never use `dev` or a real database.
@@ -78,7 +79,8 @@ pnpm dev:server
 pnpm dev
 ```
 
-**Sign in with GitHub** signs you in as `mira`. To be someone else, set `GITHUB_FIXTURE_LOGIN` in `.env`, restart the server, and
+**Sign in with GitHub** signs you in as `mira`. Add `GOOGLE_FIXTURE=1` to `.env` and **Sign in with Google** appears; it signs
+you in as Rosa Vale, a Google account that isn't on GitHub. To be someone else, set `GITHUB_FIXTURE_LOGIN` in `.env`, restart the server, and
 sign in from another browser profile: `tobias` (organization owner), `wren`, `oskar`, `pip`, or `nia` (not in the organization).
 
 | Check | Expected |
@@ -92,6 +94,7 @@ sign in from another browser profile: `tobias` (organization owner), `wren`, `os
 | Send a Raven with no username; open it as `pip` | Mira is told, and must press **Let in** |
 | As `tobias`, remove Nia from the company while she is online | She is out at once, and can't come back with the old link or a new one from Mira |
 | As `mira`, try to make herself manager of another project, or change the GitHub team "Web" | Not offered |
+| As Rosa (Google), open a Raven Mira sent with no username | Mira confirms her; Rosa gets the Hall, Tavern, and chat, and every Crypt says "Private repository" |
 | Restart the server | Projects, teams, and members are still there |
 
 ## 4. Real GitHub (60 minutes)
@@ -114,6 +117,13 @@ pnpm --filter @reporealm/server setup:github-app --org <your-org>
 - [ ] `pnpm rr login`, then `pnpm rr test` with a failing test: a Ghost rises. Fix it: the Ghost goes.
 
 The App must only ask for **read** permissions. If GitHub shows any write permission, stop and tell us.
+
+### Real Google sign-in (15 minutes)
+
+In Google Cloud Console make an OAuth client of type **Web application** with the redirect URI
+`http://localhost:8787/auth/google/callback` (and later the Render URL plus `/auth/google/callback`). Put `GOOGLE_CLIENT_ID` and
+`GOOGLE_CLIENT_SECRET` in `.env` and remove `GOOGLE_FIXTURE`. The consent screen may stay in **Testing** with your test users
+added. Check: sign in with a Gmail account, open a Raven, and confirm no Crypt opens.
 
 ## 5. Kiro (45 minutes, about 60 credits)
 
