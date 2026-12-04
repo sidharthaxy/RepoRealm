@@ -440,3 +440,17 @@ has and who is in it, without mirroring every GitHub team and permission.
 4. Keepers, MCP, the Familiar, and `rr` SHALL follow the same rule. GitHub stays read-only.
 5. The Portal SHALL say which repositories are in no Project yet, and the title screen SHALL tell someone with no Realm
    to ask for an invite.
+
+### Requirement 61: Looking around
+
+**User Story:** As a player on a laptop, I want to look around the world like in a map or a game, without zooming by
+accident.
+
+#### Acceptance Criteria
+
+1. Two fingers on a trackpad, or a mouse wheel, SHALL move the view, never zoom. A pinch SHALL zoom one step at a time
+   and SHALL not zoom the page.
+2. Pressing and dragging on the world SHALL move the view; a click without a drag walks there as before.
+3. Zoom in, zoom out, and "Back to you" SHALL be buttons beside Settings; `+` and `-` keep working. Walking brings the
+   view back to the player; the view goes at most about 12 tiles from them.
+4. The world SHALL fill its window whenever the window or the space around it changes size, with no empty band.

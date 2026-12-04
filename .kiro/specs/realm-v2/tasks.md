@@ -170,6 +170,8 @@ boards over doors. Before the owner adds the GitHub and Google keys.
 - [x] 4.22 `[Claude]` Requirement 60 and these tasks (owner's decision, 4 Dec, 1 PM: connect GitHub once; Projects decide) [P1]
 - [x] 4.23 `[Claude]` Company mode: `Realm.accessMode`, sync of owners only, Projects open Crypts, managers place any repository; Property 23; DB test [P1]
   - _Requirements: 60.1–60.5_
+- [x] 4.25 `[Claude]` Looking around: scroll pans, pinch zooms, drag to look, view buttons, world fills a resized window [P1]
+  - _Requirements: 61.1–61.4_
 - [x] 4.24 `[Claude]` Roomier rooms: Crypt rooms about 25% larger, Halls, Tavern, and War Rooms too (owner's request) [P1]
 
 ### Phase 5: Keys and launch [P0]

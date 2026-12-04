@@ -16,6 +16,9 @@ import type { Entity, FxEvent, WorldState } from "./model.ts";
 import { lookFor, POSE_FRAMES, type Look } from "../forge/characters.ts";
 import type { FamiliarPose } from "../forge/monsters.ts";
 
+/** How far the view may be pushed from the player, in world pixels (about 12 tiles). */
+const PAN_LIMIT = 400;
+
 const NATIVE_W = 480;
 const NATIVE_H = 270;
 
@@ -248,6 +251,43 @@ export class IsoRenderer {
     this.app.stage.addChild(this.view);
     this.resize();
     window.addEventListener("resize", () => this.resize());
+    // The window isn't the only thing that resizes the world (a side pane, the browser's own zoom):
+    // without this the canvas kept its old size and the page's black showed at the right and bottom.
+    this.resizeObserver = new ResizeObserver(() => {
+      this.app.resize();
+      this.resize();
+    });
+    this.resizeObserver.observe(this.host);
+  }
+
+  private resizeObserver: ResizeObserver | null = null;
+
+  /* ---------------- Looking around (Requirement 61) ---------------- */
+
+  /** How far the view is pushed from the player, in world pixels. */
+  private panX = 0;
+  private panY = 0;
+  /** A drag is in progress: the view stays where the hand puts it. */
+  dragging = false;
+  private lastSelf: { x: number; y: number } | null = null;
+
+  /** Move the view by a screen distance (a drag or a two-finger scroll). */
+  panBy(dxScreen: number, dyScreen: number): void {
+    const z = this.zoom;
+    const lim = PAN_LIMIT;
+    this.panX = Math.max(-lim, Math.min(lim, this.panX - dxScreen / z));
+    this.panY = Math.max(-lim, Math.min(lim, this.panY - dyScreen / z));
+  }
+
+  /** Back to the player. */
+  recenter(): void {
+    this.panX = 0;
+    this.panY = 0;
+  }
+
+  /** Whether the view has been moved away from the player. */
+  get panned(): boolean {
+    return Math.abs(this.panX) > 1 || Math.abs(this.panY) > 1;
   }
 
   private resize(): void {
@@ -298,6 +338,8 @@ export class IsoRenderer {
     this.vaultViews = [];
     this.chestViews.clear();
     this.camInit = false;
+    this.recenter();
+    this.lastSelf = null;
   }
 
   private buildArea(state: WorldState): void {
@@ -978,8 +1020,16 @@ export class IsoRenderer {
     // Camera follows the player with a little lag (a History_Replay has no player: its focus).
     const self = state.entities.get(state.selfId) ?? state.focus;
     if (self) {
-      const tx = isoX(self.x, self.y);
-      const ty = isoY(self.x, self.y) - 18;
+      // Walking brings the view back to the player; a drag holds it where it is.
+      const moved = this.lastSelf && Math.hypot(self.x - this.lastSelf.x, self.y - this.lastSelf.y) > 0.001;
+      this.lastSelf = { x: self.x, y: self.y };
+      if (moved && !this.dragging) {
+        const back = Math.exp(-dt * 4);
+        this.panX *= back;
+        this.panY *= back;
+      }
+      const tx = isoX(self.x, self.y) + this.panX;
+      const ty = isoY(self.x, self.y) - 18 + this.panY;
       if (!this.camInit) {
         this.camX = tx;
         this.camY = ty;

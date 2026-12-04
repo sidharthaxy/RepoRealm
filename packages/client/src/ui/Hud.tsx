@@ -239,6 +239,25 @@ function HudButton({ a }: { a: (typeof ACTIONS)[number] }) {
   );
 }
 
+/** Zoom in, back to you, zoom out (Requirement 61): for people without a trackpad or the + and - keys. */
+function ViewControls() {
+  const btn = "btn btn-wood flex flex-1 items-center justify-center !p-0 font-pixel text-[13px] leading-none text-parch-100";
+  const r = () => game.renderer;
+  return (
+    <div className="flex flex-col gap-0.5" style={{ width: "calc(14 * var(--px))" }} role="group" aria-label="View">
+      <button type="button" className={btn} onClick={() => r()?.setZoomBias(1)} aria-label="Zoom in (+)" title="Zoom in (+, or pinch)">
+        +
+      </button>
+      <button type="button" className={btn} onClick={() => r()?.recenter()} aria-label="Back to you" title="Back to you (drag or scroll to look around)">
+        ◎
+      </button>
+      <button type="button" className={btn} onClick={() => r()?.setZoomBias(-1)} aria-label="Zoom out (-)" title="Zoom out (-, or pinch)">
+        −
+      </button>
+    </div>
+  );
+}
+
 /** Things to do, then (apart) the system buttons. Every button shows its name on hover and focus (Requirement 39.1). */
 export function ActionBar() {
   const inCrypt = useUi((s) => s.areaKind === "crypt");
@@ -251,6 +270,7 @@ export function ActionBar() {
         <VoiceButton />
       </div>
       <div className="flex gap-2" role="group" aria-label="System">
+        <ViewControls />
         <HudButton a={SETTINGS_ACTION} />
         <MuteButton named />
       </div>

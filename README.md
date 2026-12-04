@@ -227,7 +227,9 @@ The Demo Realm runs the **same simulation and the same event paths** as a real R
 | V | Proximity voice: join, then mute and unmute |
 | Y / N | Allow or deny a Familiar's permission request |
 | Enter | Chat |
-| + / − or mouse wheel | Zoom |
+| Click | Walk there, or up to someone or something |
+| Drag, two-finger scroll, or mouse wheel | Look around (walking brings the view back; ◎ beside Settings too) |
+| Pinch, + / −, or the + / − buttons beside Settings | Zoom |
 | M | Mute music and sound |
 | Esc | Close a panel, or open Settings |
 

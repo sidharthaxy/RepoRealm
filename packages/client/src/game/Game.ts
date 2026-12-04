@@ -1035,9 +1035,8 @@ export class Game {
   }
 
   /**
-   * A press of the mouse button on the world (canvas pixels). People and things are walked
-   * up to, then their card or panel opens; the floor is walked to, and holding the button
-   * keeps steering toward the cursor until it is released.
+   * A click on the world (canvas pixels): people and things are walked up to, then their card
+   * or panel opens; the floor is walked to. A press that drags looks around instead (Requirement 61).
    */
   clickWorld(cx: number, cy: number): void {
     const r = this.renderer;

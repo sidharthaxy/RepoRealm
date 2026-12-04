@@ -12,6 +12,7 @@ import { HallLinks, HuntBanner, LeaderboardPanel, NoticesPanel, SeatBar, TopicPa
 import { answerCard, JoinCards } from "./JoinCard.tsx";
 import { cardKey } from "./joinCards.ts";
 import { tabKey } from "./mapModel.ts";
+import { isDrag, wheelAction } from "./viewControls.ts";
 import { StreamOffer, StreamWindow } from "./Stream.tsx";
 import { voiceKey } from "./Voice.tsx";
 import { DiffWindow, FilePanel } from "./Diff.tsx";
@@ -196,8 +197,8 @@ export function WorldView() {
   }, []);
 
   /**
-   * Press to walk; hold to keep steering toward the pointer. Moves and the release are
-   * followed on the window, so dragging over the HUD keeps steering.
+   * Click to walk there (or up to someone or something); press and drag to look around, like a
+   * map. Moves and the release are followed on the window, so a drag over the HUD keeps going.
    */
   const onPointer = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
@@ -206,10 +207,23 @@ export function WorldView() {
       const r = el.getBoundingClientRect();
       return [ev.clientX - r.left, ev.clientY - r.top];
     };
-    game.clickWorld(...local(e));
-    const move = (ev: PointerEvent) => game.holdMove(...local(ev));
-    const up = () => {
+    const start = { x: e.clientX, y: e.clientY };
+    let last = start;
+    let drag = false;
+    const move = (ev: PointerEvent) => {
+      if (!drag && isDrag(start, ev)) {
+        drag = true;
+        if (renderer) renderer.dragging = true;
+        el.style.cursor = "grabbing";
+      }
+      if (drag) renderer?.panBy(ev.clientX - last.x, ev.clientY - last.y);
+      last = { x: ev.clientX, y: ev.clientY };
+    };
+    const up = (ev: Event) => {
+      if (!drag && ev.type === "pointerup") game.clickWorld(...local(ev as PointerEvent));
       game.release();
+      if (renderer) renderer.dragging = false;
+      el.style.cursor = "";
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
@@ -221,13 +235,26 @@ export function WorldView() {
     window.addEventListener("blur", up);
   };
 
-  const onWheel = (e: React.WheelEvent) => {
-    renderer?.setZoomBias(e.deltaY < 0 ? 1 : -1);
-  };
+  // Two fingers on a trackpad (or a mouse wheel) move the view; a pinch zooms. Not passive, so a
+  // pinch doesn't zoom the whole page instead.
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    let pinch = 0;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const w = wheelAction(e, pinch);
+      pinch = w.pinch;
+      if (w.zoom) renderer?.setZoomBias(w.zoom);
+      if (w.pan) renderer?.panBy(w.pan.x, w.pan.y);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [ready]);
 
   return (
     <div className="relative h-full w-full select-none">
-      <div ref={host} className="absolute inset-0 touch-none" onPointerDown={onPointer} onWheel={onWheel} />
+      <div ref={host} className="absolute inset-0 touch-none" onPointerDown={onPointer} />
       <div className="pointer-events-none absolute inset-0" style={{ boxShadow: "inset 0 0 160px 40px rgb(5 4 10 / 0.75)" }} />
       {ready && (
         <div className="pointer-events-none absolute inset-0">
@@ -293,3 +320,4 @@ export function WorldView() {
     </div>
   );
 }
+
