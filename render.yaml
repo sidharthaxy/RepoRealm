@@ -6,12 +6,13 @@ services:
     name: reporealm-server
     plan: free
     numInstances: 1
-    region: oregon
+    # Ohio: next to the Neon database (us-east-2). Pick the region closest to your Neon project.
+    region: ohio
     branch: main
     buildCommand: corepack enable && pnpm install --frozen-lockfile --filter @reporealm/server... && pnpm --filter @reporealm/server db:generate
-    # Apply database migrations before each deploy goes live.
-    preDeployCommand: pnpm --filter @reporealm/server db:deploy
-    startCommand: pnpm --filter @reporealm/server start
+    # Apply database migrations, then start. (Render's free plan has no pre-deploy step; applying
+    # migrations that are already applied does nothing.)
+    startCommand: pnpm --filter @reporealm/server db:deploy && pnpm --filter @reporealm/server start
     healthCheckPath: /healthz
     buildFilter:
       paths:

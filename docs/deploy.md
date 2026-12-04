@@ -26,7 +26,8 @@ Create a Neon project. Copy two connection strings: the **pooled** one (`DATABAS
    - `DATABASE_URL`, `DIRECT_URL`: from Neon.
    - `CLIENT_ORIGIN`: your Vercel address (step 3), e.g. `https://reporealm.vercel.app`. You can come back and set it.
    - `SERVER_URL`: this service's own address, e.g. `https://reporealm-server.onrender.com`.
-   - Leave the `GITHUB_APP_*` and `GOOGLE_*` values empty for now.
+   - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`: your Google OAuth client (optional; Sign in with Google).
+   - Leave the `GITHUB_APP_*` values empty: step 4 makes them.
 3. Deploy. The database tables are created on the first deploy. Open `SERVER_URL/healthz`: it says ok.
 
 ## 3. Website (Vercel), 5 minutes
