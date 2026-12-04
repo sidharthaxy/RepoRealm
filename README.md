@@ -158,7 +158,7 @@ Every place sits in ground that fits it: grass around the Forest, cobbles and pu
 | **Gremlin** | An open GitHub issue, placed in a Room by an `area:<path>` label or the first path in the body | The issue closes |
 | **Merge Lich** | A pull request with failing tests (PR test runs, `check_suite` webhooks) | Its tests pass (HP 0) and the Vault opens |
 | **Spike trap** | Lint errors in a file (`rr lint`, ESLint or oxlint) | The file lints clean |
-| **Headless Horseman** | An open, non-draft pull request with no review for 72 hours (`pull_request`, `pull_request_review` webhooks) | A review, a draft, or a close |
+| **Headless Horseman** | An open, non-draft pull request waiting for its review, from the moment it opens (`reviewPeriodMs`, default 0; `pull_request`, `pull_request_review` webhooks) | A review, a draft, or a close |
 | **Mummy** | An open Dependabot or Renovate pull request | It merges or closes |
 | **Banshee** (green fog, tense music) | The latest check suite on the default branch failed | A later one succeeds |
 
